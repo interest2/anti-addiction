@@ -27,6 +27,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.book.mask.R;
+import com.book.mask.config.ChallengeType;
 import com.book.mask.constant.Const;
 
 import java.util.Locale;
@@ -96,7 +97,7 @@ final class ChallengeViewController {
         this.callbacks = callbacks;
     }
 
-    boolean show(ChallengeQuestionProvider.Question question) {
+    boolean show(ChallengeType type, ChallengeQuestionProvider.Question question) {
         if (!ensureInitialized()) {
             return false;
         }
@@ -104,7 +105,7 @@ final class ChallengeViewController {
         stopFocusTasks();
         shown = true;
         hideTopInfo();
-        renderQuestion(question);
+        renderQuestion(type, question);
         answerEdit.setText("");
         hideResult();
         challengeLayout.setTranslationY(0);
@@ -124,11 +125,11 @@ final class ChallengeViewController {
         return true;
     }
 
-    void updateQuestion(ChallengeQuestionProvider.Question question) {
+    void updateQuestion(ChallengeType type, ChallengeQuestionProvider.Question question) {
         if (!initialized || !shown) {
             return;
         }
-        renderQuestion(question);
+        renderQuestion(type, question);
         answerEdit.setText("");
         answerEdit.requestFocus();
         hideResult();
@@ -180,7 +181,7 @@ final class ChallengeViewController {
         stopKeyboardAwarePositioning();
         hideKeyboard();
         answerEdit.clearFocus();
-        applyQuestionStyle();
+        applyQuestionStyle(ChallengeType.ARITHMETIC);
         challengeLayout.setTranslationY(0);
         challengeLayout.setVisibility(View.GONE);
         restoreTopInfo();
@@ -304,12 +305,15 @@ final class ChallengeViewController {
         });
     }
 
-    private void renderQuestion(ChallengeQuestionProvider.Question question) {
-        applyQuestionStyle();
+    private void renderQuestion(
+            ChallengeType type,
+            ChallengeQuestionProvider.Question question) {
+        applyQuestionStyle(type);
         questionText.setText(question.getContent());
     }
 
-    private void applyQuestionStyle() {
+    /** 算术题大字居中；推理 / 混合题题干较长，用小字号并左对齐。 */
+    private void applyQuestionStyle(ChallengeType type) {
         RelativeLayout.LayoutParams challengeParams =
                 (RelativeLayout.LayoutParams) challengeLayout.getLayoutParams();
         LinearLayout.LayoutParams scrollParams = questionScrollView == null
@@ -322,7 +326,8 @@ final class ChallengeViewController {
         }
         questionText.setTextColor(0xFFFFFFFF);
         questionText.setTypeface(null, Typeface.NORMAL);
-        questionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        int fontSize = type == ChallengeType.MIXED || type == ChallengeType.REASONING ? 16 : 20;
+        questionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize);
 
         if (shown) {
             challengeParams.removeRule(RelativeLayout.BELOW);
@@ -340,7 +345,8 @@ final class ChallengeViewController {
         }
 
         challengeLayout.setLayoutParams(challengeParams);
-        questionText.setGravity(Gravity.CENTER_HORIZONTAL);
+        questionText.setGravity(
+                type == ChallengeType.ARITHMETIC ? Gravity.CENTER_HORIZONTAL : Gravity.START);
         if (questionScrollView != null) {
             questionScrollView.setLayoutParams(scrollParams);
         }

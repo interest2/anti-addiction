@@ -2,12 +2,13 @@ package com.book.mask.personalize;
 
 import android.content.Context;
 
+import com.book.mask.config.ChallengeType;
 import com.book.mask.constant.QuestionConst;
 import com.book.mask.util.ArithmeticUtils.MultiplicationTier;
 import com.tencent.mmkv.MMKV;
 
 /**
- * 管理算术题难度配置。
+ * 管理答题类型、算术题难度和推理题难度配置。
  */
 public class ChallengeSettingsManager {
 
@@ -22,6 +23,12 @@ public class ChallengeSettingsManager {
             "math_multiplication_multiplier_tier";
     static final String KEY_MATH_MULTIPLICATION_MULTIPLICAND_TIER =
             "math_multiplication_multiplicand_tier";
+    static final String KEY_MATH_QUESTION_TYPE = "math_question_type";
+    static final String KEY_REASONING_DIFFICULTY_LEVEL = "reasoning_difficulty_level";
+
+    public static final int REASONING_LEVEL_DEFAULT = -1;
+    public static final int REASONING_LEVEL_MIN = 0;
+    public static final int REASONING_LEVEL_MAX = 2;
 
     private final MMKV mmkv;
 
@@ -102,5 +109,28 @@ public class ChallengeSettingsManager {
         return MultiplicationTier.fromPreferenceValue(mmkv.getString(
                 KEY_MATH_MULTIPLICATION_MULTIPLICAND_TIER,
                 MultiplicationTier.LOWER_HALF.getPreferenceValue()));
+    }
+
+    public ChallengeType getChallengeType() {
+        return ChallengeType.fromPreferenceValue(mmkv.getString(
+                KEY_MATH_QUESTION_TYPE, ChallengeType.ARITHMETIC.getPreferenceValue()));
+    }
+
+    public void setChallengeType(ChallengeType challengeType) {
+        mmkv.putString(KEY_MATH_QUESTION_TYPE, challengeType.getPreferenceValue()).commit();
+    }
+
+    public int getReasoningDifficultyLevel() {
+        int level = mmkv.getInt(KEY_REASONING_DIFFICULTY_LEVEL, REASONING_LEVEL_DEFAULT);
+        return level >= REASONING_LEVEL_MIN && level <= REASONING_LEVEL_MAX
+                ? level
+                : REASONING_LEVEL_DEFAULT;
+    }
+
+    public void setReasoningDifficultyLevel(int level) {
+        int validLevel = level >= REASONING_LEVEL_MIN && level <= REASONING_LEVEL_MAX
+                ? level
+                : REASONING_LEVEL_DEFAULT;
+        mmkv.putInt(KEY_REASONING_DIFFICULTY_LEVEL, validLevel).commit();
     }
 }

@@ -5,7 +5,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputFilter;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -15,6 +19,7 @@ import android.widget.AutoCompleteTextView;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -24,6 +29,8 @@ import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import com.book.mask.challenge.common.ChallengeQuestionProvider;
+import com.book.mask.config.ChallengeType;
 import com.book.mask.constant.Const;
 import com.book.mask.constant.QuestionConst;
 import com.book.mask.personalize.AnswerOverviewRecord;
@@ -42,6 +49,7 @@ import com.book.mask.R;
 import com.google.android.material.slider.Slider;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -189,6 +197,7 @@ public class SettingsDialogManager {
                 dialogView.findViewById(R.id.tv_relaxed_tier_short_remaining),
                 null,
                 dialogView.findViewById(R.id.btn_start_relaxed_leisure_time),
+                dialogView.findViewById(R.id.tv_relaxed_leisure_countdown),
                 dialogView.findViewById(R.id.tv_relaxed_leisure_remaining_count));
         LeisureModeViews strictViews = new LeisureModeViews(
                 LeisureTimeManager.LeisureMode.STRICT,
@@ -198,6 +207,7 @@ public class SettingsDialogManager {
                 null,
                 dialogView.findViewById(R.id.tv_strict_remaining),
                 dialogView.findViewById(R.id.btn_start_strict_leisure_time),
+                dialogView.findViewById(R.id.tv_strict_leisure_countdown),
                 dialogView.findViewById(R.id.tv_strict_leisure_remaining_count));
 
         description.setText(
@@ -501,6 +511,8 @@ public class SettingsDialogManager {
             views.strictRemainingText.setText("余" + remaining + "次");
         }
 
+        updateLeisureCountdown(views);
+
         if (leisureTimeManager.isLeisureTimeActive(views.mode)) {
             views.startButton.setEnabled(false);
             views.startButton.setTextOn("进行中");
@@ -530,6 +542,20 @@ public class SettingsDialogManager {
         views.startButton.setChecked(false);
     }
 
+    /**
+     * 休闲时刻进行中时，在“进行中”开关右侧显示倒计时（时间格式、颜色、字号与首页卡片一致）；未进行时隐藏。
+     * 半宽栏内放不下“倒计时: ”前缀，带前缀时数字会被截掉，故只显示 MM:SS。
+     */
+    private void updateLeisureCountdown(LeisureModeViews views) {
+        long remainingMillis = leisureTimeManager.getLeisureTimeRemainingMillis(views.mode);
+        if (remainingMillis <= 0) {
+            views.countdownText.setVisibility(View.GONE);
+            return;
+        }
+        views.countdownText.setText(DateUtils.formatRemainingTime(remainingMillis));
+        views.countdownText.setVisibility(View.VISIBLE);
+    }
+
     private String getLeisureModeName(LeisureTimeManager.LeisureMode mode) {
         return mode == LeisureTimeManager.LeisureMode.STRICT ? "严格模式" : "宽松模式";
     }
@@ -544,6 +570,7 @@ public class SettingsDialogManager {
         // 严格模式：固定时长选项 + 右侧剩余次数
         private final TextView strictRemainingText;
         private final ToggleButton startButton;
+        private final TextView countdownText;
         private final TextView remainingCountText;
 
         private LeisureModeViews(
@@ -554,6 +581,7 @@ public class SettingsDialogManager {
                 TextView tierShortRemainingText,
                 TextView strictRemainingText,
                 ToggleButton startButton,
+                TextView countdownText,
                 TextView remainingCountText) {
             this.mode = mode;
             this.tierLargeRadio = tierLargeRadio;
@@ -562,6 +590,7 @@ public class SettingsDialogManager {
             this.tierShortRemainingText = tierShortRemainingText;
             this.strictRemainingText = strictRemainingText;
             this.startButton = startButton;
+            this.countdownText = countdownText;
             this.remainingCountText = remainingCountText;
         }
     }
@@ -1279,6 +1308,34 @@ public class SettingsDialogManager {
         }
     }
 
+    /**
+     * 返回当前答题类型。
+     */
+    public ChallengeType getChallengeType() {
+        return challengeSettingsManager.getChallengeType();
+    }
+
+    /**
+     * 切换答题类型。算术题 / 推理题切换后弹出对应的难度设置弹窗。
+     *
+     * @param onApplied 切换成功后回调（用于刷新页面选中态）
+     */
+    public void applyChallengeTypeSelection(ChallengeType selectedType, Runnable onApplied) {
+        challengeSettingsManager.setChallengeType(selectedType);
+        android.util.Log.d("SettingsDialog", "答题类型设置: 已设置题型=" + selectedType.getDisplayName()
+                + " (枚举=" + selectedType + ")");
+        if (selectedType == ChallengeType.ARITHMETIC) {
+            showArithmeticDifficultyDialog(onApplied);
+        } else if (selectedType == ChallengeType.REASONING) {
+            showReasoningDifficultyDialog(onApplied);
+        } else {
+            UiFeedback.show(context, "已设置为" + selectedType.getDisplayName());
+        }
+        if (onApplied != null) {
+            onApplied.run();
+        }
+    }
+
     /** 算术题生效难度文案：default 显示「默认」，custom 显示「自定义」。 */
     public String getMathDifficultyModeLabel() {
         return "custom".equals(challengeSettingsManager.getMathDifficultyMode())
@@ -1286,8 +1343,90 @@ public class SettingsDialogManager {
                 : "默认";
     }
 
+    /** 推理题生效难度文案：未指定档位显示「默认」，否则显示档位名。 */
+    public String getReasoningDifficultyLevelLabel() {
+        int level = challengeSettingsManager.getReasoningDifficultyLevel();
+        return level == ChallengeSettingsManager.REASONING_LEVEL_DEFAULT
+                ? "默认"
+                : reasoningDifficultyLabels()[level];
+    }
+
+    private String[] reasoningDifficultyLabels() {
+        return new String[]{"基础", "进阶", "挑战"};
+    }
+
+    private void showReasoningDifficultyDialog(Runnable onDifficultyChanged) {
+        String[] difficultyLabels = reasoningDifficultyLabels();
+        CharSequence[] difficultyOptions = new CharSequence[difficultyLabels.length + 1];
+        difficultyOptions[0] = formatReasoningDefaultOption(difficultyLabels);
+        System.arraycopy(difficultyLabels, 0, difficultyOptions, 1, difficultyLabels.length);
+        int currentLevel = challengeSettingsManager.getReasoningDifficultyLevel();
+        int checkedItem = currentLevel == ChallengeSettingsManager.REASONING_LEVEL_DEFAULT
+                ? 0
+                : currentLevel + 1;
+
+        // 自定义内容：单选列表 + 底部灰色备注（说明难度按心算评定）
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), 0, dp(16), 0);
+
+        ListView optionList = new ListView(context);
+        optionList.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+        optionList.setAdapter(new ArrayAdapter<>(context,
+                android.R.layout.simple_list_item_single_choice, difficultyOptions));
+        optionList.setItemChecked(checkedItem, true);
+
+        TextView note = new TextView(context);
+        note.setText("注：难度是基于心算");
+        note.setTextSize(12);
+        note.setTextColor(0xFF757575);
+        note.setPadding(0, dp(4), 0, dp(4));
+
+        content.addView(optionList);
+        content.addView(note);
+
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
+                .setTitle("推理题难度设置")
+                .setView(content)
+                .setNegativeButton("关闭", null)
+                .create();
+        optionList.setOnItemClickListener((parent, view, position, id) -> {
+            int level = position == 0
+                    ? ChallengeSettingsManager.REASONING_LEVEL_DEFAULT
+                    : position - 1;
+            challengeSettingsManager.setReasoningDifficultyLevel(level);
+            // 立即预取新档位题目：题目缓存按难度档分开存，新档位未拉取过时只能出预置题
+            ChallengeQuestionProvider.prefetchReasoning(context, level);
+            dialog.dismiss();
+            UiFeedback.show(context, "已设置推理题难度为" + difficultyOptions[position]);
+            if (onDifficultyChanged != null) {
+                onDifficultyChanged.run();
+            }
+        });
+        dialog.show();
+    }
+
+    private CharSequence formatReasoningDefaultOption(String[] difficultyLabels) {
+        String label = "默认";
+        String hint = "  " + String.join(
+                "、", Arrays.copyOf(difficultyLabels, 2)) + "的混合";
+        SpannableString option = new SpannableString(label + hint);
+        int hintStart = label.length();
+        option.setSpan(
+                new ForegroundColorSpan(0xFF999999),
+                hintStart,
+                option.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        option.setSpan(
+                new RelativeSizeSpan(0.8f),
+                hintStart,
+                option.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return option;
+    }
+
     /**
-     * 显示算术题难度设置对话框（个性化页「算术题难度」点击直达）。
+     * 显示算术题难度设置对话框（「题目类型」页选择算术题后弹出）。
      *
      * @param onDifficultyChanged 难度设置流程结束后的回调（用于刷新页面上显示的当前难度）
      */
@@ -1782,7 +1921,7 @@ public class SettingsDialogManager {
     }
 
     /**
-     * 展示答题记录弹窗：滚动列表按时间倒序展示算术题记录，有详情的行可点击查看详情。
+     * 展示答题记录弹窗：滚动列表按时间倒序展示算术 / 推理 / 混合题记录，有详情的行可点击查看详情。
      */
     public void showAnswerRecordsDialog() {
         View dialogView = LayoutInflater.from(context)
@@ -1878,6 +2017,7 @@ public class SettingsDialogManager {
             AnswerOverviewRecord x = a.get(i);
             AnswerOverviewRecord y = b.get(i);
             if (x.timestamp != y.timestamp
+                    || !java.util.Objects.equals(x.type, y.type)
                     || x.passed != y.passed
                     || x.elapsedSeconds != y.elapsedSeconds) {
                 return false;
@@ -1904,12 +2044,14 @@ public class SettingsDialogManager {
     /** 答题记录行封装：列表字段来自概况记录，详情字段可为空（超过详情保留期）。 */
     private static final class AnswerRecordEntry {
         final long timestamp;
+        final String type;
         final int elapsedSeconds;
         final boolean passed;
         final ChallengeRecord challenge;
 
         AnswerRecordEntry(AnswerOverviewRecord overview, ChallengeRecord challenge) {
             this.timestamp = overview.timestamp;
+            this.type = overview.type;
             this.elapsedSeconds = overview.elapsedSeconds;
             this.passed = overview.passed;
             this.challenge = challenge;
@@ -1925,6 +2067,7 @@ public class SettingsDialogManager {
         header.setBackgroundColor(0xFFE8E8E8);
         header.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        header.addView(buildTableHeaderCell("题型", 1));
         header.addView(buildTableHeaderCell("时间", 2));
         header.addView(buildTableHeaderCell("耗时", 1));
         header.addView(buildTableHeaderCell("结果", 1));
@@ -1944,6 +2087,7 @@ public class SettingsDialogManager {
         rowParams.bottomMargin = dp(2);
         row.setLayoutParams(rowParams);
 
+        row.addView(buildRecordTypeCell(entry));
         row.addView(buildTableCell(formatRecordTime(entry.timestamp), 2));
         TextView elapsedCell = buildTableCell(formatRecordElapsed(entry), 1);
         elapsedCell.setTextColor(0xFFEF6C00);
@@ -1992,6 +2136,34 @@ public class SettingsDialogManager {
         cell.setTextColor(0xFF252525);
         cell.setTypeface(cell.getTypeface(), android.graphics.Typeface.BOLD);
         return cell;
+    }
+
+    /** 题型列按内容使用稳定的深色文字，便于在记录列表中快速区分。 */
+    private TextView buildRecordTypeCell(AnswerRecordEntry entry) {
+        TextView cell = buildTableCell(formatRecordType(entry), 1);
+        cell.setTextColor(recordTypeTextColor(entry.type));
+        return cell;
+    }
+
+    private static int recordTypeTextColor(String type) {
+        if (AnswerOverviewRecord.TYPE_ARITHMETIC.equals(type)) {
+            return 0xFF5D4037;
+        }
+        if (AnswerOverviewRecord.TYPE_MIXED.equals(type)) {
+            return 0xFF4A148C;
+        }
+        // 推理题（含旧版本统一写成 challenge 的记录）
+        return 0xFF283593;
+    }
+
+    private String formatRecordType(AnswerRecordEntry entry) {
+        if (AnswerOverviewRecord.TYPE_ARITHMETIC.equals(entry.type)) {
+            return "算术";
+        }
+        if (AnswerOverviewRecord.TYPE_MIXED.equals(entry.type)) {
+            return "混合";
+        }
+        return "推理";
     }
 
     private String formatRecordTime(long timestamp) {

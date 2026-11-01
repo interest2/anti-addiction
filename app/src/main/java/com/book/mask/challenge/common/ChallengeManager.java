@@ -6,12 +6,13 @@ import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
 
+import com.book.mask.config.ChallengeType;
 import com.book.mask.config.CustomApp;
 import com.book.mask.config.CustomAppManager;
 import com.book.mask.floating.FloatService;
 
 /**
- * 编排答题会话：展示算术题并转发结果。
+ * 编排答题会话：按当前题型展示文本类题目（算术 / 推理 / 混合）并转发结果。
  */
 public class ChallengeManager {
 
@@ -25,6 +26,7 @@ public class ChallengeManager {
 
     private final Handler handler;
     private final FloatService accessibilityService;
+    private final ChallengeQuestionProvider questionProvider;
     private final TextChallengeSession textSession;
 
     private CustomApp currentApp;
@@ -40,13 +42,14 @@ public class ChallengeManager {
             FloatService accessibilityService) {
         this.handler = handler;
         this.accessibilityService = accessibilityService;
+        this.questionProvider = new ChallengeQuestionProvider(context);
         this.textSession = new TextChallengeSession(
                 context,
                 floatingView,
                 windowManager,
                 layoutParams,
                 handler,
-                new ChallengeQuestionProvider(context));
+                questionProvider);
         this.textSession.setCallbacks(new TextChallengeSession.Callbacks() {
             @Override
             public void onCorrect() {
@@ -77,7 +80,8 @@ public class ChallengeManager {
     }
 
     public void showChallenge() {
-        if (!textSession.show()) {
+        ChallengeType selectedType = questionProvider.selectType();
+        if (!textSession.show(selectedType)) {
             Log.w(TAG, "文本答题界面展示失败");
             return;
         }

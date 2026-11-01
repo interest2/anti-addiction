@@ -57,6 +57,7 @@ public class BackupManager {
             AppSettingsManager.KEY_GLOBAL_HINT_SOURCE,
             AppSettingsManager.KEY_GLOBAL_HINT_CUSTOM,
             AppSettingsManager.KEY_FLOATING_STRICT_REMINDER,   // 座右铭内容
+            ChallengeSettingsManager.KEY_MATH_QUESTION_TYPE,   // 题目类型
             ChallengeSettingsManager.KEY_MATH_DIFFICULTY_MODE, // 算术题难度模式（default / custom）
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLIER_TIER,
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLICAND_TIER,
@@ -72,6 +73,7 @@ public class BackupManager {
             ChallengeSettingsManager.KEY_MATH_SUBTRACTION_DIGITS,                 // 算术题难度：减法位数
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLIER_DIGITS,   // 算术题难度：乘数位数
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLICAND_DIGITS, // 算术题难度：被乘数位数
+            ChallengeSettingsManager.KEY_REASONING_DIFFICULTY_LEVEL,              // 推理题难度：默认 / 0档 / 1档 / 2档
             LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES,                // 休闲时刻·宽松模式：大档时长
             LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES,                 // 休闲时刻·宽松模式：小档时长
     };

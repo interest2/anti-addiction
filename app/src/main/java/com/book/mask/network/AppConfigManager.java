@@ -7,6 +7,7 @@ import android.util.Log;
 
 import com.book.mask.config.Share;
 import com.book.mask.constant.CloudConst;
+import com.book.mask.constant.QuestionConst;
 import com.book.mask.util.ContentUtils;
 
 import org.json.JSONException;
@@ -46,6 +47,13 @@ public final class AppConfigManager {
                 : serverModel;
     }
 
+    public static double getMixedReasoningQuizRatio() {
+        double quizRatio = Share.mixedReasoningQuizRatio;
+        return isQuizRatioValid(quizRatio)
+                ? quizRatio
+                : QuestionConst.MIXED_REASONING_QUIZ_RATIO_DEFAULT;
+    }
+
     public static boolean isAppreciateEnabled(int localImageCode) {
         return localImageCode > 0 && Share.appreciateImageCode == localImageCode;
     }
@@ -66,16 +74,19 @@ public final class AppConfigManager {
             JSONObject config = new JSONObject(response);
             String latestVersion = getRequiredString(config, "latestVersion");
             String serverModel = getRequiredString(config, "serverModel");
+            double quizRatio = getQuizRatio(config);
             int appreciateImageCode = getAppreciateImageCode(config);
 
             Share.latestVersion = latestVersion;
             Share.serverModel = serverModel;
+            Share.mixedReasoningQuizRatio = quizRatio;
             Share.appreciateImageCode = appreciateImageCode;
             Share.latestVersionTimestamp = System.currentTimeMillis();
         } catch (Exception e) {
             Share.latestVersionTimestamp = 0L;
             Share.latestVersion = "获取失败";
             Share.serverModel = Share.DEFAULT_SERVER_MODEL;
+            Share.mixedReasoningQuizRatio = QuestionConst.MIXED_REASONING_QUIZ_RATIO_DEFAULT;
             Share.appreciateImageCode = 0;
             Log.w(TAG, "获取远端配置失败，使用本地默认配置", e);
         }
@@ -102,6 +113,27 @@ public final class AppConfigManager {
             throw new IllegalArgumentException("配置字段无效: " + fieldName);
         }
         return ((String) value).trim();
+    }
+
+    /** 混合题中推理题的占比；字段缺失或不在 [0, 1] 内时用默认值，不影响版本号等其他配置。 */
+    private static double getQuizRatio(JSONObject config) {
+        Object value = config.opt("quizRatio");
+        if (value instanceof String) {
+            try {
+                double quizRatio = Double.parseDouble(((String) value).trim());
+                if (isQuizRatioValid(quizRatio)) {
+                    return quizRatio;
+                }
+            } catch (NumberFormatException ignored) {
+                // 落到下方的默认值
+            }
+        }
+        Log.w(TAG, "配置字段 quizRatio 缺失或无效，使用默认混合比例");
+        return QuestionConst.MIXED_REASONING_QUIZ_RATIO_DEFAULT;
+    }
+
+    private static boolean isQuizRatioValid(double quizRatio) {
+        return Double.isFinite(quizRatio) && quizRatio >= 0D && quizRatio <= 1D;
     }
 
     private static int getAppreciateImageCode(JSONObject config) {

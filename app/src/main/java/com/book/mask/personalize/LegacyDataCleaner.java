@@ -11,9 +11,10 @@ import java.io.File;
  * 一次性清理已下线功能遗留在本机的数据，避免凭据、缓存与录音文件成为再也无法通过界面清除的孤儿数据：
  * <ul>
  *   <li>听力 / 复述 / 听述题：豆包语音与腾讯口语评测的凭据、复述录音文件、答题记录与相关设置；</li>
- *   <li>推理 / 混合 / 英文阅读题：远程题目缓存与相关设置；</li>
- *   <li>题目类型选择、答题计时、自动截图、电脑任务专注：相关设置项。</li>
+ *   <li>英文阅读题：相关设置项；</li>
+ *   <li>答题计时、自动截图、电脑任务专注：相关设置项。</li>
  * </ul>
+ * 推理 / 混合题仍在使用，其题型偏好、难度档位与远程题目缓存不在清理之列。
  * 清理成功后写入完成标记，之后每次启动只做一次布尔读取。
  */
 public final class LegacyDataCleaner {
@@ -21,17 +22,14 @@ public final class LegacyDataCleaner {
     private static final String TAG = "LegacyDataCleaner";
     private static final String KEY_CLEANED = "legacy_features_cleaned_v1";
 
-    /** 已下线功能独占的 MMKV 存储：腾讯口语评测凭据、豆包语音凭据、远程题目缓存。 */
+    /** 已下线功能独占的 MMKV 存储：腾讯口语评测凭据、豆包语音凭据。 */
     private static final String[] LEGACY_MMKV_IDS = {
             "soe_config_v1",
             "doubao_tts_config_v1",
-            "challenge_question_cache_v1",
     };
 
     /** 通用设置存储（app_settings）中已下线功能遗留的键。 */
     private static final String[] LEGACY_SETTING_KEYS = {
-            "math_question_type",
-            "reasoning_difficulty_level",
             "listening_difficulty_level",
             "listening_retelling_difficulty_level",
             "listening_scenario",

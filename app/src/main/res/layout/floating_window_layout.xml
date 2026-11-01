@@ -46,7 +46,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:gravity="start"
-            android:text="下次解禁时长 1 分钟"
+            android:text="下次解禁 1 分钟"
             android:textColor="#B0B0B0"
             android:textSize="14sp" />
 

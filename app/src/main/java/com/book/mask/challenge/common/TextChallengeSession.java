@@ -7,6 +7,7 @@ import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
 
+import com.book.mask.config.ChallengeType;
 import com.book.mask.constant.Const;
 import com.book.mask.personalize.AnswerOverviewRecord;
 import com.book.mask.personalize.AnswerOverviewStore;
@@ -15,7 +16,7 @@ import com.book.mask.personalize.ChallengeRecordStore;
 
 
 /**
- * 文本类答题会话（算术题）。负责出题、答案校验、答错换题与回调。
+ * 文本类答题会话：算术题 / 推理题 / 混合题。负责出题、答案校验、答错换题与回调。
  */
 final class TextChallengeSession implements ChallengeSession {
 
@@ -31,6 +32,7 @@ final class TextChallengeSession implements ChallengeSession {
     private final ChallengeQuestionProvider questionProvider;
     private final ChallengeViewController viewController;
     private Callbacks callbacks;
+    private ChallengeType currentType = ChallengeType.ARITHMETIC;
     private String currentAnswer = "";
     private String currentQuestion = "";
     private boolean shown;
@@ -71,15 +73,16 @@ final class TextChallengeSession implements ChallengeSession {
     }
 
     /**
-     * 展示新的算术题。
+     * 展示指定题型的新题目。
      *
      * @return 是否成功展示
      */
-    boolean show() {
-        ChallengeQuestionProvider.Question question = questionProvider.getQuestion();
+    boolean show(ChallengeType type) {
+        ChallengeQuestionProvider.Question question = questionProvider.getQuestion(type);
+        currentType = type;
         currentAnswer = question.getAnswer();
         currentQuestion = question.getContent();
-        shown = viewController.show(question);
+        shown = viewController.show(type, question);
         if (shown) {
             startQuestionClock();
         }
@@ -146,18 +149,19 @@ final class TextChallengeSession implements ChallengeSession {
             if (!shown) {
                 return;
             }
-            ChallengeQuestionProvider.Question question = questionProvider.getQuestion();
+            ChallengeQuestionProvider.Question question =
+                    questionProvider.getQuestion(currentType);
             currentAnswer = question.getAnswer();
             currentQuestion = question.getContent();
-            viewController.updateQuestion(question);
+            viewController.updateQuestion(currentType, question);
             startQuestionClock();
             Log.d(TAG, "生成新题目，保持输入法显示");
         }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
     }
 
     /**
-     * 落地一条答题记录，供「答题记录」展示；
-     * 详情存 {@link ChallengeRecordStore}，概况存 {@link AnswerOverviewStore}。
+     * 落地一条答题记录（算术 / 推理 / 混合），供「答题记录」展示；
+     * 详情存 {@link ChallengeRecordStore}，概况存 {@link AnswerOverviewStore}，二者都带实际题型供按题型分组。
      */
     private void recordAnswer(String userAnswer, boolean passed) {
         try {
@@ -169,9 +173,11 @@ final class TextChallengeSession implements ChallengeSession {
             record.correctAnswer = currentAnswer == null ? "" : currentAnswer;
             record.passed = passed;
             record.elapsedSeconds = (int) computeElapsedSeconds();
+            String recordType = overviewTypeOf(currentType);
+            record.type = recordType;
             new ChallengeRecordStore().addRecord(record);
             AnswerOverviewRecord overview = new AnswerOverviewRecord();
-            overview.type = AnswerOverviewRecord.TYPE_ARITHMETIC;
+            overview.type = recordType;
             overview.timestamp = now;
             overview.elapsedSeconds = record.elapsedSeconds;
             overview.passed = passed;
@@ -180,6 +186,16 @@ final class TextChallengeSession implements ChallengeSession {
         } catch (Exception e) {
             Log.e(TAG, "保存答题记录失败", e);
         }
+    }
+
+    private static String overviewTypeOf(ChallengeType type) {
+        if (type == ChallengeType.ARITHMETIC) {
+            return AnswerOverviewRecord.TYPE_ARITHMETIC;
+        }
+        if (type == ChallengeType.MIXED) {
+            return AnswerOverviewRecord.TYPE_MIXED;
+        }
+        return AnswerOverviewRecord.TYPE_REASONING;
     }
 
     private long computeElapsedSeconds() {
