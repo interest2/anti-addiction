@@ -22,6 +22,10 @@ public class ChallengeManager {
         void onAnswerCorrect();
 
         void onChallengeCancel();
+
+        default void onWechatQuizFreeCloseRequested() {
+            onAnswerCorrect();
+        }
     }
 
     private final Handler handler;
@@ -129,8 +133,8 @@ public class ChallengeManager {
             return;
         }
         if (canCloseWechatWithoutChallenge) {
-            Log.d(TAG, "微信未开启答题解锁，取消答题时直接关闭");
-            listener.onAnswerCorrect();
+            Log.d(TAG, "微信未开启答题解锁，取消答题时走免答题关闭流程");
+            listener.onWechatQuizFreeCloseRequested();
         } else {
             listener.onChallengeCancel();
         }

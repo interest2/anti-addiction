@@ -25,6 +25,7 @@ public class Const {
     public static final long FLOATING_SHOW_PACKAGE_DETECTION_DEBOUNCE_MS = 500; // 悬浮窗由隐藏变为显示后的包名检测暂停时间，避免窗口创建阶段的瞬时事件干扰前台 APP 判断。
     public static final long BACKGROUND_WINDOW_EVENT_RECHECK_DELAY_MS = 300; // 窗口事件被判为后台窗口噪声而丢弃后的兜底复核延迟，用于纠正活动窗口偶尔滞后于真实切换的情况。
     public static final long WECHAT_BLOCK_REENTRY_GRACE_MS = 120_000L; // 离开微信或熄屏后保留未触发/未解除延迟屏蔽计时的宽限时长（2 分钟）。
+    public static final long WECHAT_UNBLOCK_DELAY_WINDOW_MS = 30 * 60_000L; // 微信免答题关弹窗延迟解除屏蔽的统计窗口期（30 分钟）。
 
     /**
      * 快速复用悬浮窗的配置

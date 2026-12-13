@@ -49,6 +49,8 @@ public class FloatingWindowManager {
     // 用户改目标后阻塞等待新提醒文字：待刷新期间悬浮窗展示占位文案，预取完成再替换
     private boolean awaitingGoalReminderRefresh = false;
     private int goalReminderPrefetchGeneration = 0;
+    private Runnable wechatUnblockCountdownRunnable;
+    private int wechatUnblockRemainingSeconds = 0;
 
     private enum SuspensionMode {
         NONE,
@@ -158,6 +160,11 @@ public class FloatingWindowManager {
                         listener.onChallengeCancel();
                     }
                 }
+
+                @Override
+                public void onWechatQuizFreeCloseRequested() {
+                    handleWechatQuizFreeCloseRequest();
+                }
             });
             
             View topInfoLayout = floatingView.findViewById(R.id.top_info_layout);
@@ -194,11 +201,8 @@ public class FloatingWindowManager {
                 } else if (currentWindowApp != null
                         && CustomAppManager.WECHAT_PACKAGE.equals(
                                 currentWindowApp.getPackageName())) {
-                    Log.d(TAG, "微信未开启答题解锁，直接关闭悬浮窗");
-                    if (challengeManager != null
-                            && challengeManager.getOnChallengeListener() != null) {
-                        challengeManager.getOnChallengeListener().onAnswerCorrect();
-                    }
+                    Log.d(TAG, "微信未开启答题解锁，触发免答题关闭流程");
+                    handleWechatQuizFreeCloseRequest();
                 } else {
                     InputMethodPackageManager.getInstance().registerDefaultInputMethod(context);
                     challengeManager.showChallenge();
@@ -229,6 +233,7 @@ public class FloatingWindowManager {
      * 隐藏悬浮窗
      */
     public void hideFloatingWindow() {
+        cancelWechatUnblockCountdown();
         systemUiRecoveryApp = null;
         if (isFloatingWindowVisible) {
             Log.d(TAG, "开始隐藏悬浮窗");
@@ -278,6 +283,7 @@ public class FloatingWindowManager {
         if (!isFloatingWindowVisible || floatingView == null || isSuspendedForPageTransition()) {
             return;
         }
+        cancelWechatUnblockCountdown();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
         String currentPackage = currentWindowApp == null ? null : currentWindowApp.getPackageName();
@@ -302,6 +308,7 @@ public class FloatingWindowManager {
         if (!isSuspendedForPageTransition() || floatingView == null) {
             return false;
         }
+        cancelWechatUnblockCountdown();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
         if (targetPackage == null) {
@@ -514,6 +521,7 @@ public class FloatingWindowManager {
             if (!isFloatingWindowVisible || floatingView == null) {
                 return;
             }
+            cancelWechatUnblockCountdown();
             systemUiRecoveryApp = null;
             if (!suspendAttachedWindow(WindowSuspensionState.Reason.SYSTEM_UI)) {
                 CustomApp recoveryApp = currentWindowApp;
@@ -728,6 +736,81 @@ public class FloatingWindowManager {
         onReminderContentChanged();
     }
     
+    /**
+     * 微信免答题关闭悬浮窗：30 分钟窗口期内第 2 次起先按钮倒计时再自动关闭，
+     * 第 1 次或未开启延迟时立即关闭并记录本次关闭。
+     */
+    private void handleWechatQuizFreeCloseRequest() {
+        if (wechatUnblockRemainingSeconds > 0) {
+            return;
+        }
+        int delaySeconds = appSettingsManager.getEffectiveWechatUnblockDelaySeconds();
+        if (delaySeconds <= 0) {
+            appSettingsManager.recordWechatQuizFreeClose();
+            if (listener != null) {
+                listener.onChallengeCorrect();
+            }
+            return;
+        }
+
+        Button closeButton = floatingView != null ? floatingView.findViewById(R.id.btn_close) : null;
+        if (closeButton == null) {
+            appSettingsManager.recordWechatQuizFreeClose();
+            if (listener != null) {
+                listener.onChallengeCorrect();
+            }
+            return;
+        }
+
+        wechatUnblockRemainingSeconds = delaySeconds;
+        closeButton.setEnabled(false);
+        closeButton.setAlpha(0.7f);
+        closeButton.setText(wechatUnblockRemainingSeconds + "s");
+
+        wechatUnblockCountdownRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!isFloatingWindowVisible
+                        || floatingView == null
+                        || windowSuspensionState.isSuspended()
+                        || currentWindowApp == null
+                        || !CustomAppManager.WECHAT_PACKAGE.equals(
+                                currentWindowApp.getPackageName())) {
+                    cancelWechatUnblockCountdown();
+                    return;
+                }
+                wechatUnblockRemainingSeconds--;
+                if (wechatUnblockRemainingSeconds > 0) {
+                    closeButton.setText(wechatUnblockRemainingSeconds + "s");
+                    handler.postDelayed(this, 1000L);
+                    return;
+                }
+                cancelWechatUnblockCountdown();
+                appSettingsManager.recordWechatQuizFreeClose();
+                if (listener != null) {
+                    listener.onChallengeCorrect();
+                }
+            }
+        };
+        handler.postDelayed(wechatUnblockCountdownRunnable, 1000L);
+    }
+
+    private void cancelWechatUnblockCountdown() {
+        if (wechatUnblockCountdownRunnable != null) {
+            handler.removeCallbacks(wechatUnblockCountdownRunnable);
+            wechatUnblockCountdownRunnable = null;
+        }
+        wechatUnblockRemainingSeconds = 0;
+        if (floatingView != null) {
+            Button closeButton = floatingView.findViewById(R.id.btn_close);
+            if (closeButton != null) {
+                closeButton.setText("关闭");
+                closeButton.setEnabled(true);
+                closeButton.setAlpha(1.0f);
+            }
+        }
+    }
+
     public boolean isFloatingWindowVisible() {
         return isFloatingWindowVisible;
     }

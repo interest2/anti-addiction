@@ -256,6 +256,12 @@ public class BackupManager {
             } else if (AppSettingsManager.KEY_WECHAT_BLOCK_DELAY_ENABLED.equals(key)) {
                 perApp(byPackage, CustomAppManager.WECHAT_PACKAGE)
                         .put("blockDelayEnabled", appSettingsManager.isWechatBlockDelayEnabled());
+            } else if (AppSettingsManager.KEY_WECHAT_UNBLOCK_DELAY_SECONDS.equals(key)) {
+                perApp(byPackage, CustomAppManager.WECHAT_PACKAGE)
+                        .put("unblockDelaySeconds", appSettingsManager.getWechatUnblockDelaySeconds());
+            } else if (AppSettingsManager.KEY_WECHAT_UNBLOCK_DELAY_ENABLED.equals(key)) {
+                perApp(byPackage, CustomAppManager.WECHAT_PACKAGE)
+                        .put("unblockDelayEnabled", appSettingsManager.isWechatUnblockDelayEnabled());
             } else if (key.startsWith(PREFIX_HINT_SOURCE)) {
                 perApp(byPackage, key.substring(PREFIX_HINT_SOURCE.length()))
                         .put("hintSource", settings.getString(key, null));
@@ -571,6 +577,14 @@ public class BackupManager {
                 if (CustomAppManager.WECHAT_PACKAGE.equals(pkg) && has(o, "blockDelayEnabled")) {
                     appSettingsManager.setWechatBlockDelayEnabled(
                             o.get("blockDelayEnabled").getAsBoolean());
+                }
+                if (CustomAppManager.WECHAT_PACKAGE.equals(pkg) && has(o, "unblockDelaySeconds")) {
+                    appSettingsManager.setWechatUnblockDelaySeconds(
+                            o.get("unblockDelaySeconds").getAsInt());
+                }
+                if (CustomAppManager.WECHAT_PACKAGE.equals(pkg) && has(o, "unblockDelayEnabled")) {
+                    appSettingsManager.setWechatUnblockDelayEnabled(
+                            o.get("unblockDelayEnabled").getAsBoolean());
                 }
                 settings.commit();
                 result.imported++;

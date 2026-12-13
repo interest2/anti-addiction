@@ -5,6 +5,10 @@
     <string name="wechat_block_delay_note">打开微信后过几十秒再触发弹窗</string>
     <string name="wechat_block_delay_enable">启用延迟屏蔽</string>
     <string name="wechat_block_delay_disabled">已关闭</string>
+    <string name="wechat_unblock_delay">延迟解除屏蔽</string>
+    <string name="wechat_unblock_delay_label">延迟解除屏蔽：</string>
+    <string name="wechat_unblock_delay_note">免答题关弹窗时，30分钟内第二次起需延迟几秒</string>
+    <string name="wechat_unblock_delay_enable">启用延迟解除屏蔽</string>
     <string name="duration_seconds">%1$d 秒</string>
     <string name="accessibility_service_description">用于检测APP是否在首页状态的无障碍服务</string>
     <string name="personalization_menu_title">个性化</string>
