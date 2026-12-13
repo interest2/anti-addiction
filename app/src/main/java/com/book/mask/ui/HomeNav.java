@@ -3,6 +3,7 @@ package com.book.mask.ui;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -39,6 +40,7 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.book.mask.MaskApplication;
 import com.book.mask.R;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.personalize.AppSettingsManager;
@@ -82,6 +84,7 @@ public class HomeNav extends Fragment implements
     private View permissionExpandedView;
     private View permissionHideButton;
     private View permissionCollapsedView;
+    private Boolean lastRenderedAccessibilityDisconnected = null;
 
     // 倒计时相关
     private Handler countdownHandler;
@@ -154,9 +157,27 @@ public class HomeNav extends Fragment implements
         permissionCardView.setLayoutParams(lp);
     }
 
+    private boolean isAccessibilityServiceDisconnected(boolean accessibilityEnabled) {
+        return accessibilityEnabled
+                && !FloatService.isServiceRunning()
+                && SystemClock.elapsedRealtime() - MaskApplication.getProcessStartElapsedMs()
+                        >= Const.SERVICE_CONNECT_GRACE_MS;
+    }
+
     public void refreshPermissionStatus() {
         if (!isAdded() || permissionStatusView == null || permissionOptionalView == null) {
             return;
+        }
+
+        boolean overlayAllowed = PermissionStatus.canDrawOverlays(requireContext());
+        boolean accessibilityEnabled = PermissionStatus.isAccessibilityServiceEnabled(requireContext());
+        boolean accessibilityDisconnected = isAccessibilityServiceDisconnected(accessibilityEnabled);
+        lastRenderedAccessibilityDisconnected = accessibilityDisconnected;
+
+        if (!overlayAllowed || !accessibilityEnabled || accessibilityDisconnected) {
+            applyPermissionCardExpanded(true);
+        } else {
+            applyPermissionCardExpanded(!appSettingsManager.isPermissionCardCollapsed());
         }
 
         SpannableStringBuilder status = new SpannableStringBuilder("必需权限 3 个");
@@ -173,13 +194,28 @@ public class HomeNav extends Fragment implements
         appendPermissionStatus(
                 status,
                 "1.悬浮窗",
-                PermissionStatus.canDrawOverlays(requireContext()),
+                overlayAllowed,
                 MainActivity::reviewOverlayPermission);
-        appendPermissionStatus(
-                status,
-                "2.无障碍服务",
-                PermissionStatus.isAccessibilityServiceEnabled(requireContext()),
-                MainActivity::reviewAccessibilityPermission);
+        if (!accessibilityEnabled) {
+            appendPermissionStatus(
+                    status,
+                    "2.无障碍服务",
+                    false,
+                    MainActivity::reviewAccessibilityPermission);
+        } else if (accessibilityDisconnected) {
+            appendPermissionStatus(
+                    status,
+                    "2.无障碍服务",
+                    false,
+                    "未连接，点这重开",
+                    MainActivity::reviewAccessibilityServiceConnection);
+        } else {
+            appendPermissionStatus(
+                    status,
+                    "2.无障碍服务",
+                    true,
+                    MainActivity::reviewAccessibilityPermission);
+        }
         appendBackgroundRunHint(status);
         permissionStatusView.setText(status);
 
@@ -385,9 +421,23 @@ public class HomeNav extends Fragment implements
             String label,
             boolean enabled,
             PermissionReviewAction reviewAction) {
+        appendPermissionStatus(
+                text,
+                label,
+                enabled,
+                enabled ? "已开启" : "未开启，点这设置",
+                reviewAction);
+    }
+
+    private void appendPermissionStatus(
+            SpannableStringBuilder text,
+            String label,
+            boolean enabled,
+            String statusText,
+            PermissionReviewAction reviewAction) {
         text.append('\n').append(label).append("：");
         int statusStart = text.length();
-        text.append(enabled ? "已开启" : "未开启，点这设置");
+        text.append(statusText);
         int statusColor = enabled
                 ? Color.parseColor("#2E7D32")
                 : MaterialColors.getColor(
@@ -2094,6 +2144,7 @@ public class HomeNav extends Fragment implements
         appCardAdapter = null;
         permissionStatusView = null;
         permissionOptionalView = null;
+        lastRenderedAccessibilityDisconnected = null;
         super.onDestroyView();
     }
     
@@ -2122,6 +2173,16 @@ public class HomeNav extends Fragment implements
                     // 仅局部刷新有倒计时变化的卡片，避免整表重置取消点击事件；拖拽期间暂停刷新
                     if (!isDraggingCard && appCardAdapter != null) {
                         appCardAdapter.refreshCountdowns();
+                    }
+                    if (!isDraggingCard && isAdded() && permissionStatusView != null) {
+                        boolean accessibilityEnabled =
+                                PermissionStatus.isAccessibilityServiceEnabled(requireContext());
+                        boolean disconnected =
+                                isAccessibilityServiceDisconnected(accessibilityEnabled);
+                        if (lastRenderedAccessibilityDisconnected == null
+                                || lastRenderedAccessibilityDisconnected != disconnected) {
+                            refreshPermissionStatus();
+                        }
                     }
                     // 每秒更新一次
                     if (countdownHandler != null) {

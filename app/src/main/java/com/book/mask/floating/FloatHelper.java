@@ -8,7 +8,10 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import com.book.mask.config.InputMethodPackageManager;
+import com.book.mask.constant.Const;
 import com.book.mask.personalize.AppSettingsManager;
+
+import java.util.ArrayDeque;
 
 
 public class FloatHelper {
@@ -47,19 +50,111 @@ public class FloatHelper {
 //        "com.bbk.inputmethod"       // vivo输入法（旧版本）
     }
 
+    private static final class NodeCursor {
+        final AccessibilityNodeInfo node;
+        final int childCount;
+        final int depth;
+        final boolean recycleOnPop;
+        int nextChildIndex;
+
+        NodeCursor(AccessibilityNodeInfo node, int childCount, int depth, boolean recycleOnPop) {
+            this.node = node;
+            this.childCount = childCount;
+            this.depth = depth;
+            this.recycleOnPop = recycleOnPop;
+        }
+    }
+
     /**
      * @param visibleOnly true=宽松匹配，仅可见节点的文字算命中；false=不可见节点的文字也算命中
      */
     static boolean findTargetText(AccessibilityNodeInfo node, String targetText, boolean visibleOnly,
                                   TextScanDiagnostics diagnostics) {
-        return findTargetTextInNode(node, targetText, visibleOnly, 0, diagnostics);
+        if (node == null) {
+            return false;
+        }
+        if (matchesTargetNode(node, targetText, visibleOnly, 0, diagnostics)) {
+            return true;
+        }
+
+        int rootChildCount = node.getChildCount();
+        if (rootChildCount <= 0 || Const.TEXT_SCAN_MAX_DEPTH <= 0) {
+            return false;
+        }
+
+        ArrayDeque<NodeCursor> stack = new ArrayDeque<>();
+        stack.push(new NodeCursor(node, rootChildCount, 0, false));
+        int visitedNodes = 1;
+
+        try {
+            while (!stack.isEmpty()) {
+                NodeCursor current = stack.peek();
+                if (current.nextChildIndex >= current.childCount
+                        || current.depth >= Const.TEXT_SCAN_MAX_DEPTH) {
+                    stack.pop();
+                    if (current.recycleOnPop) {
+                        current.node.recycle();
+                    }
+                    continue;
+                }
+                if (visitedNodes >= Const.TEXT_SCAN_MAX_NODES) {
+                    Log.w(TAG, "页面节点扫描达到上限 " + Const.TEXT_SCAN_MAX_NODES + "，提前结束本次扫描");
+                    return false;
+                }
+
+                AccessibilityNodeInfo child = current.node.getChild(current.nextChildIndex++);
+                if (child == null) {
+                    continue;
+                }
+
+                int childDepth = current.depth + 1;
+                visitedNodes++;
+                boolean matched;
+                try {
+                    matched = matchesTargetNode(
+                            child, targetText, visibleOnly, childDepth, diagnostics);
+                } catch (RuntimeException e) {
+                    child.recycle();
+                    throw e;
+                }
+
+                if (matched) {
+                    child.recycle();
+                    return true;
+                }
+
+                if (childDepth < Const.TEXT_SCAN_MAX_DEPTH
+                        && visitedNodes < Const.TEXT_SCAN_MAX_NODES) {
+                    int grandChildCount;
+                    try {
+                        grandChildCount = child.getChildCount();
+                    } catch (RuntimeException e) {
+                        child.recycle();
+                        throw e;
+                    }
+                    if (grandChildCount > 0) {
+                        stack.push(new NodeCursor(child, grandChildCount, childDepth, true));
+                    } else {
+                        child.recycle();
+                    }
+                } else {
+                    child.recycle();
+                }
+            }
+            return false;
+        } finally {
+            while (!stack.isEmpty()) {
+                NodeCursor cursor = stack.pop();
+                if (cursor.recycleOnPop) {
+                    cursor.node.recycle();
+                }
+            }
+        }
     }
 
-    private static boolean findTargetTextInNode(AccessibilityNodeInfo node, String targetText,
-                                                boolean visibleOnly, int depth,
-                                                TextScanDiagnostics diagnostics) {
-        if (node == null) return false;
-
+    private static boolean matchesTargetNode(AccessibilityNodeInfo node, String targetText,
+                                             boolean visibleOnly, int depth,
+                                             TextScanDiagnostics diagnostics) {
         // 排查模式下逐节点判定可见性以统计诊断信息；正常模式跳过这次开销，仅匹配可见时才在命中节点再判可见性
         boolean visible = diagnostics != null && node.isVisibleToUser();
         if (diagnostics != null) {
@@ -81,18 +176,6 @@ public class FloatHelper {
                 return true;
             }
         }
-
-        for (int i = 0; i < node.getChildCount(); i++) {
-            AccessibilityNodeInfo child = node.getChild(i);
-            if (child != null) {
-                if (findTargetTextInNode(child, targetText, visibleOnly, depth + 1, diagnostics)) {
-                    child.recycle();
-                    return true;
-                }
-                child.recycle();
-            }
-        }
-
         return false;
     }
 

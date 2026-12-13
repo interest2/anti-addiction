@@ -7,12 +7,15 @@ public class Const {
      */
     public static final int CHECK_SERVICE_RUNNING_DELAY = 30000; // 无障碍服务运行状态的定期检查间隔；发现服务未运行时通知上层尝试恢复。
     public static final long APP_STATE_CHECK_INTERVAL = 2000; // 前台 APP 状态的兜底轮询间隔，用于补偿无障碍窗口事件未及时上报的情况。
+    public static final long SERVICE_CONNECT_GRACE_MS = 1500L; // 进程刚启动时等待无障碍服务完成绑定的宽限时间，避免首页冷启动瞬间误报未连接。
 
     /**
      * 内容检测防抖
      */
     public static final long CONTENT_CHECK_DEBOUNCE_MS = 200; // 页面内容停止变化后等待此时长再检测关键词，用于合并同一轮连续的内容变化事件。
     public static final long CONTENT_CHECK_MAX_WAIT_MS = 500; // 一轮页面内容连续变化允许等待的上限；达到上限后即使页面仍在变化也强制执行一次检测。
+    public static final int TEXT_SCAN_MAX_DEPTH = 128; // 单次页面关键词扫描允许下探的最大节点层级。
+    public static final int TEXT_SCAN_MAX_NODES = 4096; // 单次页面关键词扫描允许访问的最大节点数，防止无障碍缓存出现环路时卡死主线程。
 
     /**
      * 进出 APP 场景的防抖

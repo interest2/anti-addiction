@@ -101,6 +101,10 @@ final class ChallengeTypeQuickSwitchDialog {
     private static void applySelection(
             Context context, ChallengeSettingsManager settings, ChallengeType selected) {
         settings.setChallengeType(selected);
-        Toast.makeText(context, "已切换为" + selected.getDisplayName(), Toast.LENGTH_SHORT).show();
+        Toast.makeText(
+                context.getApplicationContext(),
+                "已切换为" + selected.getDisplayName(),
+                Toast.LENGTH_SHORT
+        ).show();
     }
 }

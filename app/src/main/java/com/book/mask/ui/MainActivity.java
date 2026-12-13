@@ -372,6 +372,14 @@ public class MainActivity extends AppCompatActivity {
         showAccessibilityPermissionDialog();
     }
 
+    public void reviewAccessibilityServiceConnection() {
+        showPermissionDialog(
+                "无障碍服务未连接",
+                "系统无障碍开关已开启，但服务当前未运行（可能受系统省电限制或异常退避影响）。请在系统设置中关闭本应用的无障碍服务后再重新开启。",
+                accessibilitySettingsIntent(),
+                REQUEST_ACCESSIBILITY_PERMISSION);
+    }
+
     public void reviewBackgroundPermission() {
         openPermissionSettings(backgroundSettingsIntent(), REQUEST_BACKGROUND_PERMISSION);
     }

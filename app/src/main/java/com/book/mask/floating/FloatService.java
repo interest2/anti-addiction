@@ -2,12 +2,19 @@ package com.book.mask.floating;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.Context;
 import android.content.Intent;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.ContextThemeWrapper;
+import android.view.Display;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+
+import com.book.mask.R;
 
 import com.book.mask.constant.Const;
 import com.book.mask.config.Share;
@@ -49,6 +56,7 @@ public class FloatService extends AccessibilityService
     private TextFetcher textFetcher;
 
     // 悬浮窗管理相关
+    private Context overlayWindowContext;
     private WindowManager windowManager;
     private Handler handler;
 
@@ -63,8 +71,9 @@ public class FloatService extends AccessibilityService
         // 初始化处理器
         handler = new Handler(Looper.getMainLooper());
 
-        // 初始化悬浮窗管理器
-        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        // 初始化独立于无障碍服务 Token 的 TYPE_APPLICATION_OVERLAY 窗口上下文与 WindowManager
+        overlayWindowContext = createOverlayWindowContext();
+        windowManager = (WindowManager) overlayWindowContext.getSystemService(WINDOW_SERVICE);
         
         // 配置无障碍服务
         AccessibilityServiceInfo info = new AccessibilityServiceInfo();
@@ -180,10 +189,11 @@ public class FloatService extends AccessibilityService
         });
         
         // 初始化悬浮窗管理器
-        floatingWindowManager = new FloatingWindowManager(this, windowManager, 
-                                                        appSettingsManager, leisureTimeManager,
-                                                        relaxManager,
-                                                        textFetcher, handler);
+        floatingWindowManager = new FloatingWindowManager(
+                overlayWindowContext, this, windowManager,
+                appSettingsManager, leisureTimeManager,
+                relaxManager,
+                textFetcher, handler);
         floatingWindowManager.setOnFloatingWindowListener(new FloatingWindowManager.OnFloatingWindowListener() {
             @Override
             public void onChallengeCorrect() {
@@ -393,6 +403,7 @@ public class FloatService extends AccessibilityService
         if (floatingWindowManager != null) {
             floatingWindowManager.cleanup();
         }
+        overlayWindowContext = null;
         
         // 清理保活管理器
         if (keepAliveManager != null) {
@@ -415,6 +426,31 @@ public class FloatService extends AccessibilityService
         Share.clearAllAppStates();
 
         Log.d(TAG, "AccessibilityService 已销毁");
+    }
+
+    /**
+     * 基于 ApplicationContext 创建 TYPE_APPLICATION_OVERLAY (2038) 的 WindowContext，
+     * 避免使用 AccessibilityService 自身上下文导致系统将悬浮窗挂入无障碍专用 Token (type=2032)。
+     */
+    private Context createOverlayWindowContext() {
+        Context appContext = getApplicationContext();
+        Context baseContext = appContext;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            DisplayManager displayManager = appContext.getSystemService(DisplayManager.class);
+            Display defaultDisplay = displayManager != null
+                    ? displayManager.getDisplay(Display.DEFAULT_DISPLAY)
+                    : null;
+            if (defaultDisplay != null) {
+                try {
+                    baseContext = appContext.createDisplayContext(defaultDisplay)
+                            .createWindowContext(
+                                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "创建 TYPE_APPLICATION_OVERLAY WindowContext 失败，回退 ApplicationContext", e);
+                }
+            }
+        }
+        return new ContextThemeWrapper(baseContext, R.style.Theme_Basic);
     }
 
     public static boolean isServiceRunning() {

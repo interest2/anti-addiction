@@ -33,6 +33,7 @@ public class FloatingWindowManager {
     private static final String TAG = "FloatingWindowManager";
     
     private Context context;
+    private final FloatService accessibilityService;
     private WindowManager windowManager;
     private View floatingView;
     private WindowManager.LayoutParams layoutParams;
@@ -87,12 +88,14 @@ public class FloatingWindowManager {
         void onFloatingWindowShownFromHidden();
     }
     
-    public FloatingWindowManager(Context context, WindowManager windowManager, 
+    public FloatingWindowManager(Context context, FloatService accessibilityService,
+                                WindowManager windowManager,
                                 AppSettingsManager appSettingsManager,
                                 LeisureTimeManager leisureTimeManager,
                                 RelaxManager relaxManager,
                                 TextFetcher textFetcher, Handler handler) {
         this.context = context;
+        this.accessibilityService = accessibilityService;
         this.windowManager = windowManager;
         this.appSettingsManager = appSettingsManager;
         this.leisureTimeManager = leisureTimeManager;
@@ -149,7 +152,7 @@ public class FloatingWindowManager {
         // 初始化数学题验证管理器
         if (floatingView != null) {
             challengeManager = new ChallengeManager(
-                context, floatingView, windowManager, layoutParams, handler, (FloatService) context
+                context, floatingView, windowManager, layoutParams, handler, accessibilityService
             );
 
             // 设置当前APP，用于微信APP的特殊处理
