@@ -180,7 +180,8 @@ public class GoalNav extends Fragment {
             tvLeisureCountdown.setVisibility(View.VISIBLE);
             nextRefreshMillis = Math.min(nextRefreshMillis, remainingMillis);
         } else {
-            tvLeisureCountdown.setVisibility(View.GONE);
+            tvLeisureCountdown.setText("");
+            tvLeisureCountdown.setVisibility(View.INVISIBLE);
         }
         leisureCountdownHandler.postDelayed(leisureCountdownTick, nextRefreshMillis);
     }

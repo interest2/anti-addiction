@@ -7,7 +7,7 @@
     <string name="wechat_block_delay_disabled">已关闭</string>
     <string name="wechat_unblock_delay">延迟解除屏蔽</string>
     <string name="wechat_unblock_delay_label">延迟解除屏蔽：</string>
-    <string name="wechat_unblock_delay_note">免答题关弹窗时，30分钟内第二次起需延迟几秒</string>
+    <string name="wechat_unblock_delay_note">免答题关弹窗时，首次点击关闭后需等待几秒再点击关闭</string>
     <string name="wechat_unblock_delay_enable">启用延迟解除屏蔽</string>
     <string name="duration_seconds">%1$d 秒</string>
     <string name="accessibility_service_description">用于检测APP是否在首页状态的无障碍服务</string>

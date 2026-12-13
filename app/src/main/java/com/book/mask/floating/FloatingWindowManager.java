@@ -49,8 +49,14 @@ public class FloatingWindowManager {
     // 用户改目标后阻塞等待新提醒文字：待刷新期间悬浮窗展示占位文案，预取完成再替换
     private boolean awaitingGoalReminderRefresh = false;
     private int goalReminderPrefetchGeneration = 0;
-    private Runnable wechatUnblockCountdownRunnable;
-    private int wechatUnblockRemainingSeconds = 0;
+    private Runnable wechatUnblockCloseRunnable;
+    private WechatUnblockCloseState wechatUnblockCloseState = WechatUnblockCloseState.IDLE;
+
+    private enum WechatUnblockCloseState {
+        IDLE,
+        WAITING,
+        READY
+    }
 
     private enum SuspensionMode {
         NONE,
@@ -233,7 +239,7 @@ public class FloatingWindowManager {
      * 隐藏悬浮窗
      */
     public void hideFloatingWindow() {
-        cancelWechatUnblockCountdown();
+        cancelWechatUnblockClose();
         systemUiRecoveryApp = null;
         if (isFloatingWindowVisible) {
             Log.d(TAG, "开始隐藏悬浮窗");
@@ -283,7 +289,7 @@ public class FloatingWindowManager {
         if (!isFloatingWindowVisible || floatingView == null || isSuspendedForPageTransition()) {
             return;
         }
-        cancelWechatUnblockCountdown();
+        cancelWechatUnblockClose();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
         String currentPackage = currentWindowApp == null ? null : currentWindowApp.getPackageName();
@@ -308,7 +314,7 @@ public class FloatingWindowManager {
         if (!isSuspendedForPageTransition() || floatingView == null) {
             return false;
         }
-        cancelWechatUnblockCountdown();
+        cancelWechatUnblockClose();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
         if (targetPackage == null) {
@@ -521,7 +527,7 @@ public class FloatingWindowManager {
             if (!isFloatingWindowVisible || floatingView == null) {
                 return;
             }
-            cancelWechatUnblockCountdown();
+            cancelWechatUnblockClose();
             systemUiRecoveryApp = null;
             if (!suspendAttachedWindow(WindowSuspensionState.Reason.SYSTEM_UI)) {
                 CustomApp recoveryApp = currentWindowApp;
@@ -737,74 +743,83 @@ public class FloatingWindowManager {
     }
     
     /**
-     * 微信免答题关闭悬浮窗：30 分钟窗口期内第 2 次起先按钮倒计时再自动关闭，
-     * 第 1 次或未开启延迟时立即关闭并记录本次关闭。
+     * 微信免答题关闭悬浮窗：开启延迟解除屏蔽时采用二次关闭机制，
+     * 首次点击提示等待配置秒数，到期提示“可以点击关闭了”，再次点击后关闭。
      */
     private void handleWechatQuizFreeCloseRequest() {
-        if (wechatUnblockRemainingSeconds > 0) {
+        if (wechatUnblockCloseState == WechatUnblockCloseState.WAITING) {
+            return;
+        }
+        if (wechatUnblockCloseState == WechatUnblockCloseState.READY) {
+            cancelWechatUnblockClose();
+            if (listener != null) {
+                listener.onChallengeCorrect();
+            }
             return;
         }
         int delaySeconds = appSettingsManager.getEffectiveWechatUnblockDelaySeconds();
-        if (delaySeconds <= 0) {
-            appSettingsManager.recordWechatQuizFreeClose();
+        if (delaySeconds <= 0 || floatingView == null) {
             if (listener != null) {
                 listener.onChallengeCorrect();
             }
             return;
         }
 
-        Button closeButton = floatingView != null ? floatingView.findViewById(R.id.btn_close) : null;
-        if (closeButton == null) {
-            appSettingsManager.recordWechatQuizFreeClose();
-            if (listener != null) {
-                listener.onChallengeCorrect();
-            }
-            return;
+        wechatUnblockCloseState = WechatUnblockCloseState.WAITING;
+        Button closeButton = floatingView.findViewById(R.id.btn_close);
+        if (closeButton != null) {
+            closeButton.setEnabled(false);
+            closeButton.setAlpha(0.7f);
+        }
+        TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
+        if (delayHint != null) {
+            delayHint.setText("请等待 " + delaySeconds + " 秒后再关闭");
+            delayHint.setTextColor(0xFFFFD54F);
+            delayHint.setVisibility(View.VISIBLE);
         }
 
-        wechatUnblockRemainingSeconds = delaySeconds;
-        closeButton.setEnabled(false);
-        closeButton.setAlpha(0.7f);
-        closeButton.setText(wechatUnblockRemainingSeconds + "s");
-
-        wechatUnblockCountdownRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (!isFloatingWindowVisible
-                        || floatingView == null
-                        || windowSuspensionState.isSuspended()
-                        || currentWindowApp == null
-                        || !CustomAppManager.WECHAT_PACKAGE.equals(
-                                currentWindowApp.getPackageName())) {
-                    cancelWechatUnblockCountdown();
-                    return;
-                }
-                wechatUnblockRemainingSeconds--;
-                if (wechatUnblockRemainingSeconds > 0) {
-                    closeButton.setText(wechatUnblockRemainingSeconds + "s");
-                    handler.postDelayed(this, 1000L);
-                    return;
-                }
-                cancelWechatUnblockCountdown();
-                appSettingsManager.recordWechatQuizFreeClose();
-                if (listener != null) {
-                    listener.onChallengeCorrect();
-                }
+        wechatUnblockCloseRunnable = () -> {
+            wechatUnblockCloseRunnable = null;
+            if (!isFloatingWindowVisible
+                    || floatingView == null
+                    || windowSuspensionState.isSuspended()
+                    || currentWindowApp == null
+                    || !CustomAppManager.WECHAT_PACKAGE.equals(
+                            currentWindowApp.getPackageName())) {
+                cancelWechatUnblockClose();
+                return;
+            }
+            wechatUnblockCloseState = WechatUnblockCloseState.READY;
+            TextView readyHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
+            if (readyHint != null) {
+                readyHint.setText("可以点击关闭了");
+                readyHint.setTextColor(0xFF81C784);
+                readyHint.setVisibility(View.VISIBLE);
+            }
+            Button readyCloseButton = floatingView.findViewById(R.id.btn_close);
+            if (readyCloseButton != null) {
+                readyCloseButton.setEnabled(true);
+                readyCloseButton.setAlpha(1.0f);
             }
         };
-        handler.postDelayed(wechatUnblockCountdownRunnable, 1000L);
+        handler.postDelayed(wechatUnblockCloseRunnable, delaySeconds * 1000L);
     }
 
-    private void cancelWechatUnblockCountdown() {
-        if (wechatUnblockCountdownRunnable != null) {
-            handler.removeCallbacks(wechatUnblockCountdownRunnable);
-            wechatUnblockCountdownRunnable = null;
+    private void cancelWechatUnblockClose() {
+        if (wechatUnblockCloseRunnable != null) {
+            handler.removeCallbacks(wechatUnblockCloseRunnable);
+            wechatUnblockCloseRunnable = null;
         }
-        wechatUnblockRemainingSeconds = 0;
+        wechatUnblockCloseState = WechatUnblockCloseState.IDLE;
         if (floatingView != null) {
+            TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
+            if (delayHint != null) {
+                delayHint.setText("");
+                delayHint.setTextColor(0xFFFFD54F);
+                delayHint.setVisibility(View.GONE);
+            }
             Button closeButton = floatingView.findViewById(R.id.btn_close);
             if (closeButton != null) {
-                closeButton.setText("关闭");
                 closeButton.setEnabled(true);
                 closeButton.setAlpha(1.0f);
             }

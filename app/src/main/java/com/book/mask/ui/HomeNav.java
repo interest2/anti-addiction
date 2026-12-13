@@ -1038,7 +1038,7 @@ public class HomeNav extends Fragment implements
     }
 
     /**
-     * 微信「延迟屏蔽」设置弹窗：样式与交互仿照「严格模式」，并在选项上方提供总开关。
+     * 微信「延迟屏蔽」设置弹窗：开关 + 3 个并排预设（20/30/60 秒）+ 自定义秒数输入（5-120 秒）。
      */
     private void showWechatBlockDelayDialog(TextView valueView) {
         showWechatDelayDialog(
@@ -1046,6 +1046,8 @@ public class HomeNav extends Fragment implements
                 R.string.wechat_block_delay_note,
                 R.string.wechat_block_delay_enable,
                 AppSettingsManager.getWechatBlockDelayOptions(),
+                AppSettingsManager.WECHAT_BLOCK_DELAY_MIN_SECONDS,
+                AppSettingsManager.WECHAT_BLOCK_DELAY_MAX_SECONDS,
                 appSettingsManager.isWechatBlockDelayEnabled(),
                 appSettingsManager.getWechatBlockDelaySeconds(),
                 enabled -> {
@@ -1061,7 +1063,7 @@ public class HomeNav extends Fragment implements
     }
 
     /**
-     * 微信「延迟解除屏蔽」设置弹窗：顶部带开关，下方为 3/5/10/20 秒单选。
+     * 微信「延迟解除屏蔽」设置弹窗：开关 + 3 个并排预设（5/10/20 秒）+ 自定义秒数输入（3-60 秒）。
      */
     private void showWechatUnblockDelayDialog(TextView valueView) {
         showWechatDelayDialog(
@@ -1069,6 +1071,8 @@ public class HomeNav extends Fragment implements
                 R.string.wechat_unblock_delay_note,
                 R.string.wechat_unblock_delay_enable,
                 AppSettingsManager.getWechatUnblockDelayOptions(),
+                AppSettingsManager.WECHAT_UNBLOCK_DELAY_MIN_SECONDS,
+                AppSettingsManager.WECHAT_UNBLOCK_DELAY_MAX_SECONDS,
                 appSettingsManager.isWechatUnblockDelayEnabled(),
                 appSettingsManager.getWechatUnblockDelaySeconds(),
                 enabled -> {
@@ -1086,6 +1090,8 @@ public class HomeNav extends Fragment implements
             int noteRes,
             int enableLabelRes,
             int[] delays,
+            int minCustomSeconds,
+            int maxCustomSeconds,
             boolean initialEnabled,
             int checkedDelay,
             java.util.function.Consumer<Boolean> onToggleChanged,
@@ -1122,35 +1128,141 @@ public class HomeNav extends Fragment implements
         content.addView(switchRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
+        // 第二行：3 个预设选项并排
+        LinearLayout presetRow = new LinearLayout(requireContext());
+        presetRow.setOrientation(LinearLayout.HORIZONTAL);
+        presetRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
         android.app.AlertDialog[] dialogHolder = new android.app.AlertDialog[1];
-        RadioGroup group = new RadioGroup(requireContext());
-        group.setOrientation(RadioGroup.VERTICAL);
         RadioButton[] buttons = new RadioButton[delays.length];
+        RadioButton customRadio = new RadioButton(requireContext());
+        EditText customInput = new EditText(requireContext());
+
+        boolean matchedPreset = false;
         for (int i = 0; i < delays.length; i++) {
             RadioButton button = new RadioButton(requireContext());
             button.setId(View.generateViewId());
             button.setText(getString(R.string.duration_seconds, delays[i]));
-            button.setTextSize(16);
-            button.setChecked(delays[i] == checkedDelay);
+            button.setTextSize(15);
+            button.setSingleLine(true);
+            boolean isCurrent = delays[i] == checkedDelay;
+            button.setChecked(isCurrent);
+            if (isCurrent) {
+                matchedPreset = true;
+            }
+            buttons[i] = button;
+            presetRow.addView(button, new LinearLayout.LayoutParams(
+                    0, dp(44), 1f));
+        }
+        content.addView(presetRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // 第三行：换行输入其他值
+        LinearLayout customRow = new LinearLayout(requireContext());
+        customRow.setOrientation(LinearLayout.HORIZONTAL);
+        customRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams customRowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        customRowParams.topMargin = dp(6);
+
+        customRadio.setId(View.generateViewId());
+        customRadio.setText("其他");
+        customRadio.setTextSize(15);
+        customRadio.setChecked(!matchedPreset);
+        customRow.addView(customRadio, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        customInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        customInput.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(3)});
+        customInput.setSingleLine(true);
+        customInput.setGravity(android.view.Gravity.CENTER);
+        customInput.setTextSize(15);
+        customInput.setHint(minCustomSeconds + "-" + maxCustomSeconds);
+        customInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        if (!matchedPreset) {
+            customInput.setText(String.valueOf(checkedDelay));
+            customInput.setSelection(customInput.length());
+        }
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
+                dp(64), ViewGroup.LayoutParams.WRAP_CONTENT);
+        inputParams.setMarginStart(dp(8));
+        customRow.addView(customInput, inputParams);
+
+        TextView rangeLabel = new TextView(requireContext());
+        rangeLabel.setText("秒（" + minCustomSeconds + "-" + maxCustomSeconds + "）");
+        rangeLabel.setTextSize(13);
+        rangeLabel.setTextColor(0xFF757575);
+        LinearLayout.LayoutParams rangeParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rangeParams.setMarginStart(dp(4));
+        customRow.addView(rangeLabel, rangeParams);
+        content.addView(customRow, customRowParams);
+
+        Runnable selectCustom = () -> {
+            for (RadioButton b : buttons) {
+                b.setChecked(false);
+            }
+            customRadio.setChecked(true);
+        };
+
+        for (int i = 0; i < delays.length; i++) {
+            final int index = i;
             final int delay = delays[i];
-            button.setOnClickListener(v -> {
+            buttons[i].setOnClickListener(v -> {
+                for (int j = 0; j < buttons.length; j++) {
+                    buttons[j].setChecked(j == index);
+                }
+                customRadio.setChecked(false);
+                customInput.setError(null);
                 onDelaySelected.accept(delay);
                 if (dialogHolder[0] != null) {
                     dialogHolder[0].dismiss();
                 }
             });
-            buttons[i] = button;
-            group.addView(button, new RadioGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         }
-        content.addView(group);
+
+        customRadio.setOnClickListener(v -> {
+            selectCustom.run();
+            customInput.requestFocus();
+        });
+        customInput.setOnClickListener(v -> selectCustom.run());
+        customInput.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                selectCustom.run();
+            }
+        });
+        customInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                if (s.length() > 0 && !customRadio.isChecked()) {
+                    selectCustom.run();
+                }
+            }
+        });
 
         Runnable refreshOptions = () -> {
             boolean enabled = enableToggle.isChecked();
             for (RadioButton button : buttons) {
                 button.setEnabled(enabled);
             }
-            group.setAlpha(enabled ? 1f : 0.4f);
+            customRadio.setEnabled(enabled);
+            customInput.setEnabled(enabled);
+            if (!enabled) {
+                customInput.clearFocus();
+                customInput.setError(null);
+            }
+            float alpha = enabled ? 1f : 0.4f;
+            presetRow.setAlpha(alpha);
+            customRow.setAlpha(alpha);
         };
         refreshOptions.run();
         enableToggle.setOnCheckedChangeListener((button, isChecked) -> {
@@ -1158,14 +1270,53 @@ public class HomeNav extends Fragment implements
             onToggleChanged.accept(isChecked);
         });
 
-        dialogHolder[0] = new android.app.AlertDialog.Builder(requireContext())
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
                 .setCustomTitle(buildDialogTitleView(
                         getString(titleRes),
                         getString(noteRes)))
                 .setView(content)
+                .setPositiveButton("确定", null)
                 .setNegativeButton("关闭", null)
                 .create();
-        dialogHolder[0].show();
+        dialogHolder[0] = dialog;
+
+        dialog.setOnShowListener(ignored -> {
+            Button positiveButton = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+            positiveButton.setOnClickListener(v -> {
+                if (!enableToggle.isChecked() || !customRadio.isChecked()) {
+                    dialog.dismiss();
+                    return;
+                }
+                customInput.setError(null);
+                String raw = customInput.getText().toString().trim();
+                Integer parsed = null;
+                if (!raw.isEmpty()) {
+                    try {
+                        parsed = Integer.parseInt(raw);
+                    } catch (NumberFormatException ignoredNumber) {
+                        parsed = null;
+                    }
+                }
+                if (parsed == null || parsed < minCustomSeconds || parsed > maxCustomSeconds) {
+                    showInputError(
+                            customInput,
+                            "请输入 " + minCustomSeconds + "-" + maxCustomSeconds + " 之间的数字");
+                    return;
+                }
+                onDelaySelected.accept(parsed);
+                dialog.dismiss();
+            });
+            customInput.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_DONE
+                        || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
+                    positiveButton.performClick();
+                    return true;
+                }
+                return false;
+            });
+        });
+
+        dialog.show();
     }
 
     private View buildDialogTitleView(String title, String note) {

@@ -39,21 +39,21 @@ public class AppSettingsManager {
     private static final int DEFAULT_TOP_OFFSET = 130;
     private static final int DEFAULT_BOTTOM_OFFSET = 230;
 
-    // 微信延迟屏蔽配置（默认启用，默认 30 秒，可选 20 / 30 / 60 秒）
+    // 微信延迟屏蔽配置（默认启用，默认 30 秒，预设 20 / 30 / 60 秒，自定义 5-120 秒）
     static final String KEY_WECHAT_BLOCK_DELAY_SECONDS = "wechat_block_delay_seconds";
     static final String KEY_WECHAT_BLOCK_DELAY_ENABLED = "wechat_block_delay_enabled";
     public static final int DEFAULT_WECHAT_BLOCK_DELAY_SECONDS = 30;
+    public static final int WECHAT_BLOCK_DELAY_MIN_SECONDS = 5;
+    public static final int WECHAT_BLOCK_DELAY_MAX_SECONDS = 120;
     private static final int[] WECHAT_BLOCK_DELAYS_SECONDS = {20, 30, 60};
 
-    // 微信延迟解除屏蔽配置（默认启用，默认 5 秒，可选 3 / 5 / 10 / 20 秒）
+    // 微信延迟解除屏蔽配置（默认启用，默认 5 秒，预设 5 / 10 / 20 秒，自定义 3-60 秒）
     static final String KEY_WECHAT_UNBLOCK_DELAY_SECONDS = "wechat_unblock_delay_seconds";
     static final String KEY_WECHAT_UNBLOCK_DELAY_ENABLED = "wechat_unblock_delay_enabled";
-    private static final String KEY_WECHAT_QUIZ_FREE_WINDOW_START_MS =
-            "wechat_quiz_free_window_start_ms";
-    private static final String KEY_WECHAT_QUIZ_FREE_WINDOW_CLOSE_COUNT =
-            "wechat_quiz_free_window_close_count";
     public static final int DEFAULT_WECHAT_UNBLOCK_DELAY_SECONDS = 5;
-    private static final int[] WECHAT_UNBLOCK_DELAYS_SECONDS = {3, 5, 10, 20};
+    public static final int WECHAT_UNBLOCK_DELAY_MIN_SECONDS = 3;
+    public static final int WECHAT_UNBLOCK_DELAY_MAX_SECONDS = 60;
+    private static final int[] WECHAT_UNBLOCK_DELAYS_SECONDS = {5, 10, 20};
 
     // 临时诊断配置
     private static final String KEY_DOUYIN_FIRST_TEXT_CHECK_DELAY_MS = "douyin_first_text_check_delay_ms";
@@ -98,24 +98,18 @@ public class AppSettingsManager {
 
     public int getWechatBlockDelaySeconds() {
         int seconds = mmkv.getInt(KEY_WECHAT_BLOCK_DELAY_SECONDS, DEFAULT_WECHAT_BLOCK_DELAY_SECONDS);
-        for (int option : WECHAT_BLOCK_DELAYS_SECONDS) {
-            if (seconds == option) {
-                return seconds;
-            }
+        if (seconds >= WECHAT_BLOCK_DELAY_MIN_SECONDS && seconds <= WECHAT_BLOCK_DELAY_MAX_SECONDS) {
+            return seconds;
         }
-        // 兼容已移除的旧选项（如 120 秒）
         return DEFAULT_WECHAT_BLOCK_DELAY_SECONDS;
     }
 
     public void setWechatBlockDelaySeconds(int seconds) {
-        for (int option : WECHAT_BLOCK_DELAYS_SECONDS) {
-            if (seconds == option) {
-                mmkv.putInt(KEY_WECHAT_BLOCK_DELAY_SECONDS, seconds).commit();
-                return;
-            }
-        }
-        // 旧备份中可能含已移除的选项，回退为默认值
-        mmkv.putInt(KEY_WECHAT_BLOCK_DELAY_SECONDS, DEFAULT_WECHAT_BLOCK_DELAY_SECONDS).commit();
+        int value = (seconds >= WECHAT_BLOCK_DELAY_MIN_SECONDS
+                && seconds <= WECHAT_BLOCK_DELAY_MAX_SECONDS)
+                ? seconds
+                : DEFAULT_WECHAT_BLOCK_DELAY_SECONDS;
+        mmkv.putInt(KEY_WECHAT_BLOCK_DELAY_SECONDS, value).commit();
     }
 
     public static int[] getWechatUnblockDelayOptions() {
@@ -134,60 +128,26 @@ public class AppSettingsManager {
     public int getWechatUnblockDelaySeconds() {
         int seconds = mmkv.getInt(
                 KEY_WECHAT_UNBLOCK_DELAY_SECONDS, DEFAULT_WECHAT_UNBLOCK_DELAY_SECONDS);
-        for (int option : WECHAT_UNBLOCK_DELAYS_SECONDS) {
-            if (seconds == option) {
-                return seconds;
-            }
+        if (seconds >= WECHAT_UNBLOCK_DELAY_MIN_SECONDS
+                && seconds <= WECHAT_UNBLOCK_DELAY_MAX_SECONDS) {
+            return seconds;
         }
         return DEFAULT_WECHAT_UNBLOCK_DELAY_SECONDS;
     }
 
     public void setWechatUnblockDelaySeconds(int seconds) {
-        for (int option : WECHAT_UNBLOCK_DELAYS_SECONDS) {
-            if (seconds == option) {
-                mmkv.putInt(KEY_WECHAT_UNBLOCK_DELAY_SECONDS, seconds).commit();
-                return;
-            }
-        }
-        mmkv.putInt(KEY_WECHAT_UNBLOCK_DELAY_SECONDS, DEFAULT_WECHAT_UNBLOCK_DELAY_SECONDS).commit();
-    }
-
-    private boolean isWechatQuizFreeWindowActive(long nowMs) {
-        long windowStart = mmkv.getLong(KEY_WECHAT_QUIZ_FREE_WINDOW_START_MS, 0L);
-        return windowStart > 0
-                && nowMs >= windowStart
-                && (nowMs - windowStart) < Const.WECHAT_UNBLOCK_DELAY_WINDOW_MS;
+        int value = (seconds >= WECHAT_UNBLOCK_DELAY_MIN_SECONDS
+                && seconds <= WECHAT_UNBLOCK_DELAY_MAX_SECONDS)
+                ? seconds
+                : DEFAULT_WECHAT_UNBLOCK_DELAY_SECONDS;
+        mmkv.putInt(KEY_WECHAT_UNBLOCK_DELAY_SECONDS, value).commit();
     }
 
     /**
-     * 返回当前微信免答题关闭悬浮窗时应延迟的秒数。
-     * 30 分钟固定窗口内第 1 次关闭返回 0，第 2 次起返回配置的秒数；未启用时返回 0。
+     * 返回当前微信免答题关闭悬浮窗时应延迟的秒数；未启用时返回 0。
      */
     public int getEffectiveWechatUnblockDelaySeconds() {
-        if (!isWechatUnblockDelayEnabled()) {
-            return 0;
-        }
-        long now = System.currentTimeMillis();
-        if (isWechatQuizFreeWindowActive(now)
-                && mmkv.getInt(KEY_WECHAT_QUIZ_FREE_WINDOW_CLOSE_COUNT, 0) >= 1) {
-            return getWechatUnblockDelaySeconds();
-        }
-        return 0;
-    }
-
-    /**
-     * 记录一次非休闲时刻的微信免答题关闭悬浮窗：窗口有效则递增次数，否则开启新 30 分钟窗口。
-     */
-    public void recordWechatQuizFreeClose() {
-        long now = System.currentTimeMillis();
-        if (isWechatQuizFreeWindowActive(now)) {
-            int count = mmkv.getInt(KEY_WECHAT_QUIZ_FREE_WINDOW_CLOSE_COUNT, 0);
-            mmkv.putInt(KEY_WECHAT_QUIZ_FREE_WINDOW_CLOSE_COUNT, count + 1).commit();
-        } else {
-            mmkv.putLong(KEY_WECHAT_QUIZ_FREE_WINDOW_START_MS, now)
-                    .putInt(KEY_WECHAT_QUIZ_FREE_WINDOW_CLOSE_COUNT, 1)
-                    .commit();
-        }
+        return isWechatUnblockDelayEnabled() ? getWechatUnblockDelaySeconds() : 0;
     }
 
     // ===== 首页权限卡片折叠状态 =====
