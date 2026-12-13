@@ -39,6 +39,12 @@ public class AppSettingsManager {
     private static final int DEFAULT_TOP_OFFSET = 130;
     private static final int DEFAULT_BOTTOM_OFFSET = 230;
 
+    // 微信延迟屏蔽配置（默认启用，默认 30 秒，可选 20 / 30 / 60 秒）
+    static final String KEY_WECHAT_BLOCK_DELAY_SECONDS = "wechat_block_delay_seconds";
+    static final String KEY_WECHAT_BLOCK_DELAY_ENABLED = "wechat_block_delay_enabled";
+    public static final int DEFAULT_WECHAT_BLOCK_DELAY_SECONDS = 30;
+    private static final int[] WECHAT_BLOCK_DELAYS_SECONDS = {20, 30, 60};
+
     // 临时诊断配置
     private static final String KEY_DOUYIN_FIRST_TEXT_CHECK_DELAY_MS = "douyin_first_text_check_delay_ms";
     public static final int DEFAULT_DOUYIN_FIRST_TEXT_CHECK_DELAY_MS = 100;
@@ -65,6 +71,41 @@ public class AppSettingsManager {
 
     public AppSettingsManager(Context context) {
         mmkv = SettingsStorage.open();
+    }
+
+    public static int[] getWechatBlockDelayOptions() {
+        return WECHAT_BLOCK_DELAYS_SECONDS.clone();
+    }
+
+    /** 是否启用微信延迟屏蔽，默认启用；关闭后进入微信立即触发弹窗。 */
+    public boolean isWechatBlockDelayEnabled() {
+        return mmkv.getBoolean(KEY_WECHAT_BLOCK_DELAY_ENABLED, true);
+    }
+
+    public void setWechatBlockDelayEnabled(boolean enabled) {
+        mmkv.putBoolean(KEY_WECHAT_BLOCK_DELAY_ENABLED, enabled).commit();
+    }
+
+    public int getWechatBlockDelaySeconds() {
+        int seconds = mmkv.getInt(KEY_WECHAT_BLOCK_DELAY_SECONDS, DEFAULT_WECHAT_BLOCK_DELAY_SECONDS);
+        for (int option : WECHAT_BLOCK_DELAYS_SECONDS) {
+            if (seconds == option) {
+                return seconds;
+            }
+        }
+        // 兼容已移除的旧选项（如 120 秒）
+        return DEFAULT_WECHAT_BLOCK_DELAY_SECONDS;
+    }
+
+    public void setWechatBlockDelaySeconds(int seconds) {
+        for (int option : WECHAT_BLOCK_DELAYS_SECONDS) {
+            if (seconds == option) {
+                mmkv.putInt(KEY_WECHAT_BLOCK_DELAY_SECONDS, seconds).commit();
+                return;
+            }
+        }
+        // 旧备份中可能含已移除的选项，回退为默认值
+        mmkv.putInt(KEY_WECHAT_BLOCK_DELAY_SECONDS, DEFAULT_WECHAT_BLOCK_DELAY_SECONDS).commit();
     }
 
     // ===== 首页权限卡片折叠状态 =====

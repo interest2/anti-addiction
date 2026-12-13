@@ -399,6 +399,17 @@
                         android:textColor="#252525"
                         android:textSize="18sp" />
 
+                    <TextView
+                        android:id="@+id/tv_leisure_time_countdown"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginEnd="8dp"
+                        android:maxLines="1"
+                        android:textColor="#E91E63"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
                     <ImageView
                         android:layout_width="20dp"
                         android:layout_height="20dp"

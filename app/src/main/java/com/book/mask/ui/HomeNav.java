@@ -54,6 +54,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.color.MaterialColors;
 
 import java.util.List;
+import java.util.function.IntConsumer;
 
 public class HomeNav extends Fragment implements
     AppCardAdapter.OnAppCardClickListener,
@@ -777,10 +778,10 @@ public class HomeNav extends Fragment implements
         TextView globalBlockLabel = dialogView.findViewById(R.id.tv_global_block_label);
         ToggleButton globalBlockToggle = dialogView.findViewById(R.id.toggle_global_block);
         ImageView globalBlockHelp = dialogView.findViewById(R.id.iv_global_block_help);
-        View targetWordSetting = dialogView.findViewById(R.id.layout_target_word_setting);
+        View blockSetting = dialogView.findViewById(R.id.layout_block_setting);
         View strictIntervalSetting = dialogView.findViewById(R.id.layout_strict_interval_setting);
         View relaxedIntervalSetting = dialogView.findViewById(R.id.layout_relaxed_interval_setting);
-        TextView targetWordValue = dialogView.findViewById(R.id.tv_target_word_value);
+        TextView blockSettingValue = dialogView.findViewById(R.id.tv_block_setting_value);
         TextView strictIntervalValue = dialogView.findViewById(R.id.tv_strict_interval_value);
         TextView relaxedIntervalValue = dialogView.findViewById(R.id.tv_relaxed_interval_value);
         TextView relaxedRemainingCount = dialogView.findViewById(R.id.tv_relaxed_remaining_count);
@@ -794,13 +795,16 @@ public class HomeNav extends Fragment implements
         wechatSpecialNote.setVisibility(wechat ? View.VISIBLE : View.GONE);
         globalBlockLabel.setText(getBlockSettingLabel(app));
         if (wechat) {
-            targetWordSetting.setVisibility(View.GONE);
+            TextView blockSettingLabel = dialogView.findViewById(R.id.tv_block_setting_label);
+            blockSettingLabel.setText(R.string.wechat_block_delay_label);
+            blockSettingValue.setText(getWechatBlockDelayText());
+            blockSetting.setOnClickListener(v -> showWechatBlockDelayDialog(blockSettingValue));
             globalBlockHelp.setVisibility(View.GONE);
         } else {
             globalBlockHelp.setVisibility(View.VISIBLE);
-            targetWordValue.setText(app.getTargetWord());
-            targetWordSetting.setOnClickListener(v ->
-                    showTargetWordInputDialog(app, targetWordValue));
+            blockSettingValue.setText(app.getTargetWord());
+            blockSetting.setOnClickListener(v ->
+                    showTargetWordInputDialog(app, blockSettingValue));
         }
         floatingTextSourceValue.setText(
                 appSettingsManager.getAppHintSource(app.getPackageName()));
@@ -812,11 +816,18 @@ public class HomeNav extends Fragment implements
                 relaxedRemainingCount);
         refreshIntervalState.run();
 
-        strictIntervalSetting.setOnClickListener(v -> showIntervalOptionsDialog(
-                "严格模式",
-                app,
-                RelaxManager.getStrictIntervals(),
-                refreshIntervalState));
+        strictIntervalSetting.setOnClickListener(v -> {
+            int[] intervals = RelaxManager.getStrictIntervals();
+            showIntervalOptionsDialog(
+                    "严格模式",
+                    intervalOptions(intervals),
+                    indexOfInterval(intervals, relaxManager.getEffectiveAppInterval(app)),
+                    which -> {
+                        relaxManager.setAppInterval(app, intervals[which]);
+                        FloatService.notifyIntervalChanged();
+                        refreshIntervalState.run();
+                    });
+        });
         relaxedIntervalSetting.setOnClickListener(v -> showRelaxedModeDialog(
                 app,
                 refreshIntervalState));
@@ -891,28 +902,128 @@ public class HomeNav extends Fragment implements
         relaxedRemainingCount.setText("剩余 " + remainingCount + " 次");
     }
 
+    private String getWechatBlockDelayText() {
+        return appSettingsManager.isWechatBlockDelayEnabled()
+                ? getString(R.string.duration_seconds, appSettingsManager.getWechatBlockDelaySeconds())
+                : getString(R.string.wechat_block_delay_disabled);
+    }
+
+    /**
+     * 微信「延迟屏蔽」设置弹窗：样式与交互仿照「严格模式」，并在选项上方提供总开关。
+     */
+    private void showWechatBlockDelayDialog(TextView valueView) {
+        int[] delays = AppSettingsManager.getWechatBlockDelayOptions();
+        int padH = dp(24);
+
+        LinearLayout content = new LinearLayout(requireContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(padH, dp(8), padH, 0);
+
+        // 总开关行（位于 20 秒选项上方，复用灰/绿切换开关）
+        LinearLayout switchRow = new LinearLayout(requireContext());
+        switchRow.setOrientation(LinearLayout.HORIZONTAL);
+        switchRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView switchLabel = new TextView(requireContext());
+        switchLabel.setText(R.string.wechat_block_delay_enable);
+        switchLabel.setTextSize(16);
+        switchLabel.setTextColor(0xFF222222);
+        switchRow.addView(switchLabel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ToggleButton enableToggle = new ToggleButton(requireContext());
+        enableToggle.setBackgroundResource(R.drawable.toggle_switch_background_large);
+        enableToggle.setMinWidth(0);
+        enableToggle.setMinimumWidth(0);
+        enableToggle.setMinHeight(0);
+        enableToggle.setMinimumHeight(0);
+        enableToggle.setPadding(0, 0, 0, 0);
+        enableToggle.setTextOn("");
+        enableToggle.setTextOff("");
+        enableToggle.setChecked(appSettingsManager.isWechatBlockDelayEnabled());
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(dp(46), dp(22));
+        toggleParams.setMarginStart(dp(12));
+        switchRow.addView(enableToggle, toggleParams);
+        content.addView(switchRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+
+        android.app.AlertDialog[] dialogHolder = new android.app.AlertDialog[1];
+        RadioGroup group = new RadioGroup(requireContext());
+        group.setOrientation(RadioGroup.VERTICAL);
+        int checkedDelay = appSettingsManager.getWechatBlockDelaySeconds();
+        RadioButton[] buttons = new RadioButton[delays.length];
+        for (int i = 0; i < delays.length; i++) {
+            RadioButton button = new RadioButton(requireContext());
+            button.setId(View.generateViewId());
+            button.setText(getString(R.string.duration_seconds, delays[i]));
+            button.setTextSize(16);
+            button.setChecked(delays[i] == checkedDelay);
+            final int delay = delays[i];
+            button.setOnClickListener(v -> {
+                appSettingsManager.setWechatBlockDelaySeconds(delay);
+                valueView.setText(getWechatBlockDelayText());
+                FloatService.notifyWechatBlockDelayChanged();
+                if (dialogHolder[0] != null) {
+                    dialogHolder[0].dismiss();
+                }
+            });
+            buttons[i] = button;
+            group.addView(button, new RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        }
+        content.addView(group);
+
+        Runnable refreshOptions = () -> {
+            boolean enabled = enableToggle.isChecked();
+            for (RadioButton button : buttons) {
+                button.setEnabled(enabled);
+            }
+            group.setAlpha(enabled ? 1f : 0.4f);
+        };
+        refreshOptions.run();
+        enableToggle.setOnCheckedChangeListener((button, isChecked) -> {
+            appSettingsManager.setWechatBlockDelayEnabled(isChecked);
+            valueView.setText(getWechatBlockDelayText());
+            refreshOptions.run();
+            FloatService.notifyWechatBlockDelayChanged();
+        });
+
+        dialogHolder[0] = new android.app.AlertDialog.Builder(requireContext())
+                .setCustomTitle(buildDialogTitleView(
+                        getString(R.string.wechat_block_delay),
+                        getString(R.string.wechat_block_delay_note)))
+                .setView(content)
+                .setNegativeButton("关闭", null)
+                .create();
+        dialogHolder[0].show();
+    }
+
+    private View buildDialogTitleView(String title, String note) {
+        LinearLayout header = new LinearLayout(requireContext());
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(24), dp(20), dp(24), dp(8));
+        TextView titleView = new TextView(requireContext());
+        titleView.setText(title);
+        titleView.setTextSize(20);
+        titleView.setTextColor(0xFF000000);
+        header.addView(titleView);
+        TextView noteView = new TextView(requireContext());
+        noteView.setText(note);
+        noteView.setTextSize(13);
+        noteView.setTextColor(0xFF757575);
+        noteView.setPadding(0, dp(4), 0, 0);
+        header.addView(noteView);
+        return header;
+    }
+
     private void showIntervalOptionsDialog(
             String title,
-            CustomApp app,
-            int[] intervals,
-            Runnable onSelectionChanged) {
-        String[] options = new String[intervals.length];
-        // 用实际生效间隔计算选中项：宽松次数用完时回退到严格档最长时长，严格弹窗应选中该项
-        int effectiveInterval = relaxManager.getEffectiveAppInterval(app);
-        int checkedItem = -1;
-        for (int i = 0; i < intervals.length; i++) {
-            options[i] = RelaxManager.getIntervalDisplayText(intervals[i]);
-            if (intervals[i] == effectiveInterval) {
-                checkedItem = i;
-            }
-        }
-
+            String[] options,
+            int checkedItem,
+            IntConsumer onSelected) {
         new android.app.AlertDialog.Builder(requireContext())
                 .setTitle(title)
                 .setSingleChoiceItems(options, checkedItem, (dialog, which) -> {
-                    relaxManager.setAppInterval(app, intervals[which]);
-                    FloatService.notifyIntervalChanged();
-                    onSelectionChanged.run();
+                    onSelected.accept(which);
                     dialog.dismiss();
                 })
                 .setNegativeButton("关闭", null)

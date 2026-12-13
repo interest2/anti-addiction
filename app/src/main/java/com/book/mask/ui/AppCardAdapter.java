@@ -10,6 +10,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.book.mask.R;
+import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.config.CustomApp;
 import com.book.mask.config.CustomAppManager;
@@ -25,6 +26,7 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
     private List<CustomApp> apps; // 包含预定义APP和自定义APP
     private RelaxManager relaxManager;
+    private LeisureTimeManager leisureTimeManager;
     private OnAppCardClickListener listener;
     private OnMonitorToggleListener monitorListener;
     private OnEditClickListener editListener;
@@ -210,7 +212,13 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             int relaxedCount = relaxManager.getAppRelaxedCloseCount(app);
             int remainingCount = Math.max(0, relaxedLimitCount - relaxedCount);
 
-            if (remainingTime > 0) {
+            // 休闲时刻期间，个性化界面已有统一倒计时，首页应用卡片内不再单独显示倒计时
+            if (leisureTimeManager == null) {
+                leisureTimeManager = new LeisureTimeManager(itemView.getContext());
+            }
+            boolean leisureActive = leisureTimeManager.isAnyLeisureTimeActive();
+
+            if (remainingTime > 0 && !leisureActive) {
                 tvRemainingTime.setVisibility(View.VISIBLE);
                 tvRemainingTime.setText("倒计时: " + DateUtils.formatRemainingTime(remainingTime));
                 tvRemainingTime.setTextColor(0xFFE91E63);

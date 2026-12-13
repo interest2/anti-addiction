@@ -261,6 +261,7 @@ public class FloatService extends AccessibilityService
 
         // 悬浮窗的隐藏、到期恢复定时器
         floatingWindowManager.hideFloatingWindow();
+        appStateManager.onAppUnlocked(currentActiveApp);
         appStateManager.startLeisureTimer(currentActiveApp, leisureSeconds * 1000L);
         return true;
     }
@@ -301,6 +302,7 @@ public class FloatService extends AccessibilityService
         relaxManager.recordAppCloseTime(currentActiveApp, intervalSeconds);
         Share.setAppManuallyHidden(currentActiveApp, true);
         floatingWindowManager.hideFloatingWindow();
+        appStateManager.onAppUnlocked(currentActiveApp);
         appStateManager.startTimer(currentActiveApp, interval);
 
         String intervalText = RelaxManager.getIntervalDisplayText(intervalSeconds);
@@ -313,6 +315,13 @@ public class FloatService extends AccessibilityService
     private void initKeepAliveManager() {
         keepAliveManager = new ServiceKeepAliveManager(this);
         keepAliveManager.setOnServiceStateListener(new ServiceKeepAliveManager.OnServiceStateListener() {
+            @Override
+            public void onScreenOff() {
+                if (appStateManager != null) {
+                    appStateManager.onScreenOff();
+                }
+            }
+
             @Override
             public void onScreenUnlocked() {
                 Log.d(TAG, "屏幕解锁，检查悬浮窗状态");
@@ -336,12 +345,8 @@ public class FloatService extends AccessibilityService
             @Override
             public void onUserPresent() {
                 Log.d(TAG, "用户解锁设备，重新检查应用状态");
-                // 用户解锁后，重新检测当前是否在支持的APP
-                CustomApp currentActiveApp = Share.currentApp;
-                if (currentActiveApp != null) {
-                    String appName = currentActiveApp.getAppName();
-                    Log.d(TAG, "用户解锁后重新检测APP: " + appName);
-                    appStateManager.checkTextContentOptimized();
+                if (appStateManager != null) {
+                    appStateManager.onUserPresent();
                 }
             }
             
@@ -425,6 +430,12 @@ public class FloatService extends AccessibilityService
     public static void notifyLeisureTimeChanged() {
         if (instance != null && instance.floatingWindowManager != null) {
             instance.floatingWindowManager.updateFloatingWindowContent(Share.currentApp);
+        }
+    }
+
+    public static void notifyWechatBlockDelayChanged() {
+        if (instance != null && instance.appStateManager != null) {
+            instance.appStateManager.onWechatBlockDelayChanged();
         }
     }
 

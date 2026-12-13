@@ -24,6 +24,7 @@ public class Const {
     public static final int TRANSITION_EARLY_RETURN_BUFFER_MS = 100; // 首次复核已返回目标 APP 时追加的暂停缓冲，避免动画尾段的包名抖动触发悬浮窗闪现。
     public static final long FLOATING_SHOW_PACKAGE_DETECTION_DEBOUNCE_MS = 500; // 悬浮窗由隐藏变为显示后的包名检测暂停时间，避免窗口创建阶段的瞬时事件干扰前台 APP 判断。
     public static final long BACKGROUND_WINDOW_EVENT_RECHECK_DELAY_MS = 300; // 窗口事件被判为后台窗口噪声而丢弃后的兜底复核延迟，用于纠正活动窗口偶尔滞后于真实切换的情况。
+    public static final long WECHAT_BLOCK_REENTRY_GRACE_MS = 120_000L; // 离开微信或熄屏后保留未触发/未解除延迟屏蔽计时的宽限时长（2 分钟）。
 
     /**
      * 快速复用悬浮窗的配置
@@ -37,6 +38,7 @@ public class Const {
      */
     public static final int TRANSIENT_FEEDBACK_DURATION_MS = 1000; // 非常驻 UI 提示时长
     public static final long MIN_ANSWER_DELAY_MS = 5000; // 题目展示后最短作答等待时长；5 秒内点确定仅提示不校验
+    public static final long LEISURE_DIALOG_AUTO_DISMISS_MS = 60_000L; // 休闲时刻弹窗打开后的自动关闭时长（60 秒）。
     public static final boolean REMINDER_PROVIDER_SETTINGS_ENABLED = true;
     public static final boolean ANSWER_RECORDS_ENABLED = true;
     public static final String DEFAULT_HINT_SOURCE = "大模型";

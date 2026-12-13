@@ -1,8 +1,10 @@
 package com.book.mask.floating;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
@@ -39,6 +41,10 @@ public class AppStateManager {
 
     // 应用状态相关
     private CustomApp currentActiveApp = null;
+    private long wechatBlockDueAtMs = 0;
+    private long wechatBlockResumeUntilMs = 0;
+    private final Runnable wechatBlockCheck =
+            () -> checkTextContentOptimized(false, "wechat_delay_timer");
     private long contentCheckBurstStartedAt = 0;
     private String pendingContentCheckSource = "unknown";
     private Runnable pendingPackageConfirmation;
@@ -117,7 +123,8 @@ public class AppStateManager {
         if (isPackageDetectPaused()) {
             return;
         }
-        String packageName = windowInspector.extractObservablePackageName(event);
+        String packageName = windowInspector.extractObservablePackageName(
+                event, isUncoveredWechat());
         if (packageName == null) {
             return;
         }
@@ -150,7 +157,7 @@ public class AppStateManager {
             return eventPackage;
         }
 
-        String activePackage = windowInspector.getActiveRootPackage();
+        String activePackage = windowInspector.getActiveRootPackage(isUncoveredWechat());
         if (activePackage.isEmpty() || activePackage.equals(eventPackage)) {
             return eventPackage;
         }
@@ -178,7 +185,7 @@ public class AppStateManager {
 
         pendingBackgroundWindowRecheck = () -> {
             pendingBackgroundWindowRecheck = null;
-            String activePackage = windowInspector.getActiveRootPackage();
+            String activePackage = windowInspector.getActiveRootPackage(isUncoveredWechat());
             if (activePackage.isEmpty()
                     || (currentActiveApp != null
                     && currentActiveApp.getPackageName().equals(activePackage))) {
@@ -274,8 +281,13 @@ public class AppStateManager {
             }
 
             String currentPackageName = currentActiveApp.getPackageName();
-            if (currentActiveApp.isGlobalBlock()
-                    && !CustomAppManager.WECHAT_PACKAGE.equals(currentPackageName)) {
+            if (CustomAppManager.WECHAT_PACKAGE.equals(currentPackageName)) {
+                if (canShowWechatBlock()) {
+                    dispatchAppStateChange(currentActiveApp, true, forceCheck, appManuallyHidden);
+                }
+                return;
+            }
+            if (currentActiveApp.isGlobalBlock()) {
                 dispatchAppStateChange(currentActiveApp, true, forceCheck, appManuallyHidden);
                 lastDetectionNotTarget.put(currentPackageName, false);
                 Log.d(TAG, "全局屏蔽已开启，跳过页面关键词检测，APP="
@@ -298,9 +310,6 @@ public class AppStateManager {
                         rootNode, targetWord, currentActiveApp.isLooseMatch(), diagnostics);
                 double traversalElapsedMs = DateUtils.nanosToMillis(
                         SystemClock.elapsedRealtimeNanos() - traversalStartNanos);
-                if(currentPackageName.equals(CustomAppManager.WECHAT_PACKAGE)){
-                    hasTargetWord = true;
-                }
                 Log.d(TAG, "检测耗时：" + DateUtils.formatMillis(traversalElapsedMs / 1000.0));
                 if (diagnostics != null) {
                     String rootPackageName = rootNode.getPackageName() == null
@@ -310,9 +319,6 @@ public class AppStateManager {
                 rootNode.recycle();
             } else {
                 Log.d(TAG, "rootNode 为空");
-                if(currentPackageName.equals(CustomAppManager.WECHAT_PACKAGE)){
-                    hasTargetWord = true;
-                }
                 if (diagnostics != null) {
                     diagnostics.log("null", rootElapsedMs, 0, hasTargetWord);
                 }
@@ -376,15 +382,18 @@ public class AppStateManager {
     }
 
     private boolean stillInHidePeriod() {
-        // 用 持久化的关闭时间 + 间隔，判断是否仍在解禁期限内
-        long remainingMillis = relaxManager.getRecordedRemainingTime(currentActiveApp);
+        return isAppStillInHidePeriod(currentActiveApp);
+    }
+
+    private boolean isAppStillInHidePeriod(CustomApp app) {
+        // 用持久化的关闭时间 + 间隔，判断是否仍在解禁期限内
+        long remainingMillis = relaxManager.getRecordedRemainingTime(app);
         if (remainingMillis > 0) {
             return true;
-        } else {
-            Log.d(TAG, "手动隐藏已超期");
-            Share.setAppManuallyHidden(currentActiveApp, false);
-            return false;
         }
+        Log.d(TAG, "手动隐藏已超期");
+        Share.setAppManuallyHidden(app, false);
+        return false;
     }
     
     /**
@@ -512,17 +521,9 @@ public class AppStateManager {
             // 答题期间只暂停页面关键词扫描，前台包名检测必须继续运行。
             // 否则离开目标 APP 的窗口事件一旦漏报，悬浮窗会永久停留并继续接收桌面触摸。
             // 获取当前窗口信息
-            AccessibilityNodeInfo rootNode = service.getRootInActiveWindow();
-            if (rootNode != null) {
-                String currentPackage = rootNode.getPackageName() != null ? 
-                    rootNode.getPackageName().toString() : "";
-                Log.d(TAG, "定时轮询包名: " + currentPackage);
-                if (!currentPackage.equals(service.getPackageName())
-                        && !FloatHelper.isInputMethodApp(currentPackage)) {
-                    handleObservedPackage(currentPackage, "定时轮询");
-                }
-                rootNode.recycle();
-            }
+            String currentPackage = windowInspector.getActiveRootPackage(isUncoveredWechat());
+            Log.d(TAG, "定时轮询包名: " + currentPackage);
+            handleObservedPackage(currentPackage, "定时轮询");
         } catch (Exception e) {
             Log.w(TAG, "应用状态检测出错", e);
         }
@@ -545,8 +546,10 @@ public class AppStateManager {
             return;
         }
 
-        // SystemUI 沿用原有的延迟确认及 View 暂停/恢复逻辑。
-        if (currentActiveApp != null && SYSTEM_UI_PACKAGE.equals(packageName)) {
+        // SystemUI 沿用原有的延迟确认及 View 暂停/恢复逻辑（未遮挡微信时按离开处理）。
+        if (currentActiveApp != null
+                && SYSTEM_UI_PACKAGE.equals(packageName)
+                && !isUncoveredWechat()) {
             schedulePackageConfirmation(source, Const.SYSTEM_UI_CONFIRM_DELAY_MS);
             return;
         }
@@ -779,6 +782,45 @@ public class AppStateManager {
         CustomApp detectedApp = detectSupportedApp(packageName);
         if (detectedApp != null) {
             if (detectedApp != currentActiveApp) {
+                boolean enteringWechat = CustomAppManager.WECHAT_PACKAGE.equals(packageName);
+                if (enteringWechat
+                        && Share.isAppManuallyHidden(detectedApp)
+                        && isAppStillInHidePeriod(detectedApp)) {
+                    // 微信仍处于正常解禁/休闲手动隐藏有效期内，沿用原解禁到期定时器
+                    if (currentActiveApp != null) {
+                        confirmCurrentAppLeft(source, true);
+                    } else if (listener != null) {
+                        listener.onAppLeft(detectedApp);
+                    }
+                    cancelPendingContentCheck();
+                    currentActiveApp = detectedApp;
+                    Share.currentApp = currentActiveApp;
+                    setSuspendedForSystemUi(false);
+                    Log.d(TAG, source + "进入已解禁微信，继续等待解禁结束");
+                    return;
+                }
+
+                if (enteringWechat && appSettingsManager.isWechatBlockDelayEnabled()) {
+                    // 仅当真实前台已切到微信时才推进延迟屏蔽状态，防止后台事件误延长 2 分钟宽限期
+                    if (!packageName.equals(windowInspector.getActiveRootPackage(true))) {
+                        scheduleBackgroundWindowEventRecheck();
+                        return;
+                    }
+                    if (currentActiveApp != null) {
+                        confirmCurrentAppLeft(source, true);
+                    }
+                    cancelPendingContentCheck();
+                    currentActiveApp = detectedApp;
+                    Share.currentApp = currentActiveApp;
+                    Log.d(TAG, source + "确认进入微信（延迟屏蔽模式）");
+                    scheduleWechatBlockCheck(detectedApp);
+                    return;
+                }
+
+                if (enteringWechat) {
+                    clearWechatBlockDelay();
+                }
+
                 if (currentActiveApp != null) {
                     Log.d(TAG, source + "确认离开 APP: " + currentActiveApp.getAppName());
                     rememberNextEntryDisplayOrder(currentActiveApp);
@@ -834,6 +876,114 @@ public class AppStateManager {
         return Const.SHOW_BEFORE_CONTENT_CHECK_DELAY_MS;
     }
 
+    private void scheduleWechatBlockCheck(CustomApp wechatApp) {
+        // elapsedRealtime 计入设备休眠，熄屏或离开微信超过 2 分钟后不再沿用原计时。
+        long now = SystemClock.elapsedRealtime();
+        if (wechatBlockDueAtMs == 0 || now > wechatBlockResumeUntilMs) {
+            long delaySeconds = appSettingsManager.isWechatBlockDelayEnabled()
+                    ? appSettingsManager.getWechatBlockDelaySeconds() : 0;
+            wechatBlockDueAtMs = now + delaySeconds * 1000L;
+        }
+        wechatBlockResumeUntilMs = 0;
+        long remainingMs = Math.max(0L, wechatBlockDueAtMs - now);
+        handler.removeCallbacks(wechatBlockCheck);
+        if (remainingMs > 0) {
+            if (listener != null) {
+                listener.onAppLeft(wechatApp);
+            }
+            handler.postDelayed(wechatBlockCheck, remainingMs);
+            Log.d(TAG, "微信延迟屏蔽计时中，剩余 " + remainingMs + "ms 后触发弹窗");
+        } else {
+            checkTextContentOptimized(false, "wechat_delay_due_on_entry");
+        }
+    }
+
+    // 微信尚未挂载悬浮窗期间，本应用界面也属于离开微信。
+    private boolean isUncoveredWechat() {
+        return currentActiveApp != null
+                && CustomAppManager.WECHAT_PACKAGE.equals(currentActiveApp.getPackageName())
+                && !Share.isFloatingWindowVisible;
+    }
+
+    private boolean canShowWechatBlock() {
+        if (appSettingsManager.isWechatBlockDelayEnabled()
+                && SystemClock.elapsedRealtime() < wechatBlockDueAtMs) {
+            return false;
+        }
+        if (isUncoveredWechat()) {
+            String foregroundPackage = windowInspector.getActiveRootPackage(true);
+            if (foregroundPackage.isEmpty()) {
+                handler.removeCallbacks(wechatBlockCheck);
+                handler.postDelayed(wechatBlockCheck, UNKNOWN_PACKAGE_RETRY_DELAY_MS);
+                return false;
+            }
+            if (!CustomAppManager.WECHAT_PACKAGE.equals(foregroundPackage)) {
+                handleObservedPackage(foregroundPackage, "微信延迟屏蔽复核");
+                return false;
+            }
+            if (detectSupportedApp(foregroundPackage) == null) {
+                confirmCurrentAppLeft("微信监测已关闭或已锁屏", true);
+                return false;
+            }
+        }
+        handler.removeCallbacks(wechatBlockCheck);
+        if (appSettingsManager.isWechatBlockDelayEnabled() && wechatBlockDueAtMs == 0) {
+            // 解禁定时到期在微信内直接触发弹窗时，记录到期时间，防止未解锁直接切出又立刻切回重置延迟
+            wechatBlockDueAtMs = SystemClock.elapsedRealtime();
+        }
+        return true;
+    }
+
+    private void retainWechatBlockDelay() {
+        if (wechatBlockDueAtMs != 0) {
+            handler.removeCallbacks(wechatBlockCheck);
+            wechatBlockResumeUntilMs =
+                    SystemClock.elapsedRealtime() + Const.WECHAT_BLOCK_REENTRY_GRACE_MS;
+        }
+    }
+
+    private void clearWechatBlockDelay() {
+        handler.removeCallbacks(wechatBlockCheck);
+        wechatBlockDueAtMs = 0;
+        wechatBlockResumeUntilMs = 0;
+    }
+
+    public void onScreenOff() {
+        if (currentActiveApp != null
+                && CustomAppManager.WECHAT_PACKAGE.equals(currentActiveApp.getPackageName())) {
+            confirmCurrentAppLeft("熄屏", true);
+        }
+    }
+
+    public void onUserPresent() {
+        if (currentActiveApp != null) {
+            Log.d(TAG, "用户解锁后重新检测APP: " + currentActiveApp.getAppName());
+            checkTextContentOptimized();
+            return;
+        }
+        String activePackage = windowInspector.getActiveRootPackage();
+        if (!activePackage.isEmpty()) {
+            handleObservedPackage(activePackage, "用户解锁");
+        }
+    }
+
+    public void onAppUnlocked(CustomApp app) {
+        if (app != null && CustomAppManager.WECHAT_PACKAGE.equals(app.getPackageName())) {
+            clearWechatBlockDelay();
+        }
+    }
+
+    public void onWechatBlockDelayChanged() {
+        clearWechatBlockDelay();
+        if (isUncoveredWechat() && !Share.isAppManuallyHidden(currentActiveApp)) {
+            if (appSettingsManager.isWechatBlockDelayEnabled()) {
+                scheduleWechatBlockCheck(currentActiveApp);
+            } else {
+                checkTextContentOptimized(false, "wechat_delay_disabled");
+            }
+        }
+    }
+
     private void confirmCurrentAppLeft(String source, boolean notifyListener) {
         if (currentActiveApp == null) {
             return;
@@ -844,6 +994,9 @@ public class AppStateManager {
         rememberNextEntryDisplayOrder(leftApp);
         Share.clearAppState(leftApp);
         cancelPendingContentCheck();
+        if (CustomAppManager.WECHAT_PACKAGE.equals(leftApp.getPackageName())) {
+            retainWechatBlockDelay();
+        }
         currentActiveApp = null;
         Share.currentApp = null;
         if (notifyListener && listener != null) {
@@ -861,12 +1014,7 @@ public class AppStateManager {
         }
 
         CustomApp leftApp = currentActiveApp;
-        Log.d(TAG, source + "确认离开 APP: " + leftApp.getAppName());
-        rememberNextEntryDisplayOrder(leftApp);
-        Share.clearAppState(leftApp);
-        cancelPendingContentCheck();
-        currentActiveApp = null;
-        Share.currentApp = null;
+        confirmCurrentAppLeft(source, false);
         if (listener != null) {
             listener.onTargetPackageTransitionLeft(leftApp);
         }
@@ -908,6 +1056,7 @@ public class AppStateManager {
         
         // 清理内容检测Handler
         cancelPendingContentCheck();
+        clearWechatBlockDelay();
         cancelPendingPackageConfirmation();
         cancelPackageTransition();
         cancelBackgroundWindowEventRecheck();
@@ -924,7 +1073,20 @@ public class AppStateManager {
      * 检测包名对应的支持APP（统一使用CustomApp）
      */
     private CustomApp detectSupportedApp(String packageName) {
+        if (CustomAppManager.WECHAT_PACKAGE.equals(packageName)
+                && !isDeviceInteractiveAndUnlocked()) {
+            return null;
+        }
         return CustomAppManager.getInstance().detectSupportedApp(packageName, relaxManager);
+    }
+
+    private boolean isDeviceInteractiveAndUnlocked() {
+        PowerManager powerManager = service.getSystemService(PowerManager.class);
+        if (powerManager != null && !powerManager.isInteractive()) {
+            return false;
+        }
+        KeyguardManager keyguardManager = service.getSystemService(KeyguardManager.class);
+        return keyguardManager == null || !keyguardManager.isKeyguardLocked();
     }
 
     private boolean isDetectionPaused() {

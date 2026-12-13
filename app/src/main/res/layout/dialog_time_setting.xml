@@ -22,7 +22,7 @@
             android:layout_marginBottom="8dp"
             android:background="#F5F5F5"
             android:padding="8dp"
-            android:text="微信无法按页面屏蔽，故整体屏蔽，但关悬浮窗默认无需答题，如需答题可开启下方按钮。小程序界面不保证成功弹窗。"
+            android:text="微信无法按页面屏蔽，故整体屏蔽，但关悬浮窗默认无需答题，如需答题可开启下方按钮。微信重要，故默认延迟数十秒触发弹窗。小程序界面不保证成功弹窗。"
             android:textColor="#999999"
             android:textSize="12sp"
             android:visibility="gone" />
@@ -83,7 +83,7 @@
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/layout_target_word_setting"
+            android:id="@+id/layout_block_setting"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
@@ -95,6 +95,7 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tv_block_setting_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="页面屏蔽："
@@ -102,7 +103,7 @@
                 android:textSize="15sp" />
 
             <TextView
-                android:id="@+id/tv_target_word_value"
+                android:id="@+id/tv_block_setting_value"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"

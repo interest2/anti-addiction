@@ -246,7 +246,13 @@ public class BackupManager {
             return byPackage;
         }
         for (String key : allKeys) {
-            if (key.startsWith(PREFIX_HINT_SOURCE)) {
+            if (AppSettingsManager.KEY_WECHAT_BLOCK_DELAY_SECONDS.equals(key)) {
+                perApp(byPackage, CustomAppManager.WECHAT_PACKAGE)
+                        .put("blockDelaySeconds", appSettingsManager.getWechatBlockDelaySeconds());
+            } else if (AppSettingsManager.KEY_WECHAT_BLOCK_DELAY_ENABLED.equals(key)) {
+                perApp(byPackage, CustomAppManager.WECHAT_PACKAGE)
+                        .put("blockDelayEnabled", appSettingsManager.isWechatBlockDelayEnabled());
+            } else if (key.startsWith(PREFIX_HINT_SOURCE)) {
                 perApp(byPackage, key.substring(PREFIX_HINT_SOURCE.length()))
                         .put("hintSource", settings.getString(key, null));
             } else if (key.startsWith(PREFIX_HINT_CUSTOM)) {
@@ -533,6 +539,14 @@ public class BackupManager {
                 }
                 if (has(o, "showInterval")) {
                     settings.putInt(PREFIX_SHOW_INTERVAL + pkg, o.get("showInterval").getAsInt());
+                }
+                if (CustomAppManager.WECHAT_PACKAGE.equals(pkg) && has(o, "blockDelaySeconds")) {
+                    appSettingsManager.setWechatBlockDelaySeconds(
+                            o.get("blockDelaySeconds").getAsInt());
+                }
+                if (CustomAppManager.WECHAT_PACKAGE.equals(pkg) && has(o, "blockDelayEnabled")) {
+                    appSettingsManager.setWechatBlockDelayEnabled(
+                            o.get("blockDelayEnabled").getAsBoolean());
                 }
                 settings.commit();
                 result.imported++;

@@ -20,6 +20,7 @@ public class ServiceKeepAliveManager {
     private boolean isRegistered = false;
     
     public interface OnServiceStateListener {
+        void onScreenOff();
         void onScreenUnlocked();
         void onUserPresent();
         void onServiceNeedRestart();
@@ -74,7 +75,11 @@ public class ServiceKeepAliveManager {
                 String action = intent.getAction();
                 Log.d(TAG, "收到系统广播: " + action);
                 
-                if (Intent.ACTION_USER_PRESENT.equals(action)) {
+                if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                    if (listener != null) {
+                        listener.onScreenOff();
+                    }
+                } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
                     handleUserPresent();
                 } else if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
                     handleBootCompleted();

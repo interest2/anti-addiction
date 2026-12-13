@@ -25,13 +25,12 @@ class AccessibilityWindowInspector {
      * 获取当前前台根窗口的包名；若为空、为本 APP 自身或输入法应用则返回空串。
      */
     String getActiveRootPackage() {
+        return getActiveRootPackage(false);
+    }
+
+    String getActiveRootPackage(boolean includeOwnApp) {
         String rootPackage = getRawActiveRootPackage();
-        if (!rootPackage.isEmpty()
-                && !rootPackage.equals(service.getPackageName())
-                && !FloatHelper.isInputMethodApp(rootPackage)) {
-            return rootPackage;
-        }
-        return "";
+        return shouldIgnorePackage(rootPackage, includeOwnApp) ? "" : rootPackage;
     }
 
     private String getRawActiveRootPackage() {
@@ -57,6 +56,10 @@ class AccessibilityWindowInspector {
      * 日志一并带上窗口 id 与窗口类名，便于事后区分前台切换与后台窗口的滞后事件。
      */
     String extractObservablePackageName(AccessibilityEvent event) {
+        return extractObservablePackageName(event, false);
+    }
+
+    String extractObservablePackageName(AccessibilityEvent event, boolean includeOwnApp) {
         CharSequence packageName = event.getPackageName();
         if (packageName == null) {
             return null;
@@ -64,7 +67,7 @@ class AccessibilityWindowInspector {
         String packageNameString = packageName.toString();
         PackageLogManager.getInstance().record(packageNameString);
 
-        if (shouldIgnorePackage(packageNameString)) {
+        if (shouldIgnorePackage(packageNameString, includeOwnApp)) {
             return null;
         }
         Log.d(TAG, "窗口状态改变，当前包名: " + packageNameString
@@ -77,8 +80,15 @@ class AccessibilityWindowInspector {
      * 判断是否应忽略该包名（自身应用 / 输入法应用）
      */
     boolean shouldIgnorePackage(String packageName) {
+        return shouldIgnorePackage(packageName, false);
+    }
+
+    private boolean shouldIgnorePackage(String packageName, boolean includeOwnApp) {
+        if (packageName == null || packageName.isEmpty()) {
+            return true;
+        }
         // 过滤掉此 APP 自身，避免悬浮窗显示时触发状态变化
-        if (packageName.equals(service.getPackageName())) {
+        if (!includeOwnApp && packageName.equals(service.getPackageName())) {
             return true;
         }
         // 过滤掉输入法应用，避免输入法弹出时误判

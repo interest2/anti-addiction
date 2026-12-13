@@ -3,6 +3,7 @@ package com.book.mask.ui;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.SpannableString;
@@ -25,6 +26,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.ToggleButton;
 
+import androidx.annotation.Nullable;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.LifecycleOwner;
@@ -187,6 +189,13 @@ public class SettingsDialogManager {
      * 显示休闲时刻设置对话框。
      */
     public void showLeisureTimeDialog() {
+        showLeisureTimeDialog(context instanceof LifecycleOwner ? (LifecycleOwner) context : null);
+    }
+
+    /**
+     * 显示休闲时刻设置对话框，并绑定调用方生命周期以实现 60 秒自动关闭（含离开后返回本 APP）。
+     */
+    public void showLeisureTimeDialog(@Nullable LifecycleOwner lifecycleOwner) {
         View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_leisure_time, null);
         TextView description = dialogView.findViewById(R.id.tv_leisure_description);
         LeisureModeViews relaxedViews = new LeisureModeViews(
@@ -213,8 +222,10 @@ public class SettingsDialogManager {
         description.setText(
                 "休闲开启期间，各 APP 关悬浮窗均无需答题；其中宽松模式有3小时窗口期");
         setupLeisureModeInputs(relaxedViews);
+        android.app.AlertDialog[] tierMinutesDialog = new android.app.AlertDialog[1];
         dialogView.findViewById(R.id.btn_edit_relaxed_tier_minutes)
-                .setOnClickListener(v -> showRelaxedTierMinutesDialog(relaxedViews));
+                .setOnClickListener(v ->
+                        tierMinutesDialog[0] = showRelaxedTierMinutesDialog(relaxedViews));
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
                 .setTitle("休闲时刻（免答题）")
@@ -223,48 +234,48 @@ public class SettingsDialogManager {
                 .create();
 
         Handler stateHandler = new Handler(Looper.getMainLooper());
-        boolean[] leisureRefreshEnabled = {false};
-        Runnable[] refreshLeisureState = new Runnable[1];
-        refreshLeisureState[0] = () -> {
-            stateHandler.removeCallbacks(refreshLeisureState[0]);
-            if (!leisureRefreshEnabled[0]) {
-                return;
+        Lifecycle lifecycle = lifecycleOwner != null ? lifecycleOwner.getLifecycle() : null;
+        // elapsedRealtime 计入后台与休眠时间，离开本 APP 再返回也按同一个 60 秒截止时间关闭。
+        long dismissAtMs = SystemClock.elapsedRealtime() + Const.LEISURE_DIALOG_AUTO_DISMISS_MS;
+        Runnable refreshLeisureState = new Runnable() {
+            @Override
+            public void run() {
+                stateHandler.removeCallbacks(this);
+                if (!dialog.isShowing()) {
+                    return;
+                }
+                long untilDismissMs = dismissAtMs - SystemClock.elapsedRealtime();
+                if (untilDismissMs <= 0) {
+                    dialog.dismiss();
+                    return;
+                }
+                long nextDelayMs = untilDismissMs;
+                if (lifecycle == null || lifecycle.getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+                    updateLeisureStartState(relaxedViews);
+                    updateLeisureStartState(strictViews);
+                    nextDelayMs = Math.min(LEISURE_STATE_REFRESH_INTERVAL_MS, untilDismissMs);
+                }
+                stateHandler.postDelayed(this, nextDelayMs);
             }
-            updateLeisureStartState(relaxedViews);
-            updateLeisureStartState(strictViews);
-            stateHandler.postDelayed(
-                    refreshLeisureState[0], LEISURE_STATE_REFRESH_INTERVAL_MS);
-        };
-        Runnable startLeisureRefresh = () -> {
-            leisureRefreshEnabled[0] = true;
-            refreshLeisureState[0].run();
-        };
-        Runnable stopLeisureRefresh = () -> {
-            leisureRefreshEnabled[0] = false;
-            stateHandler.removeCallbacks(refreshLeisureState[0]);
         };
 
-        LifecycleOwner lifecycleOwner = context instanceof LifecycleOwner
-                ? (LifecycleOwner) context
-                : null;
-        LifecycleEventObserver[] lifecycleObserver = new LifecycleEventObserver[1];
-        lifecycleObserver[0] = (source, event) -> {
-            if (event == Lifecycle.Event.ON_START && dialog.isShowing()) {
-                startLeisureRefresh.run();
-            } else if (event == Lifecycle.Event.ON_STOP) {
-                stopLeisureRefresh.run();
-            } else if (event == Lifecycle.Event.ON_DESTROY) {
-                stopLeisureRefresh.run();
-                source.getLifecycle().removeObserver(lifecycleObserver[0]);
+        LifecycleEventObserver lifecycleObserver = (source, event) -> {
+            switch (event) {
+                case ON_START:
+                case ON_RESUME:
+                case ON_STOP:
+                    refreshLeisureState.run();
+                    break;
+                case ON_DESTROY:
+                    stateHandler.removeCallbacks(refreshLeisureState);
+                    if (dialog.isShowing()) {
+                        dialog.dismiss();
+                    }
+                    break;
             }
         };
-        if (lifecycleOwner != null) {
-            lifecycleOwner.getLifecycle().addObserver(lifecycleObserver[0]);
-        }
 
         dialog.setOnShowListener(ignored -> {
-            startLeisureRefresh.run();
-
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if (!saveLeisureTimeSettings(relaxedViews, strictViews)) {
                     return;
@@ -274,20 +285,27 @@ public class SettingsDialogManager {
             });
 
             setLeisureStartListener(
-                    relaxedViews, dialogView, refreshLeisureState[0]);
+                    relaxedViews, dialogView, refreshLeisureState);
             setLeisureStartListener(
-                    strictViews, dialogView, refreshLeisureState[0]);
+                    strictViews, dialogView, refreshLeisureState);
+            refreshLeisureState.run();
         });
         dialog.setOnDismissListener(ignored -> {
-            stopLeisureRefresh.run();
-            // 点击弹窗之外/返回键等导致的关闭，也自动保存一次
+            stateHandler.removeCallbacks(refreshLeisureState);
+            if (lifecycle != null) {
+                lifecycle.removeObserver(lifecycleObserver);
+            }
+            if (tierMinutesDialog[0] != null && tierMinutesDialog[0].isShowing()) {
+                tierMinutesDialog[0].dismiss();
+            }
+            // 点击弹窗之外/返回键/超时等导致的关闭，也自动保存一次
             if (saveLeisureTimeSettingsSilently(relaxedViews, strictViews)) {
                 FloatService.notifyLeisureTimeChanged();
             }
-            if (lifecycleOwner != null) {
-                lifecycleOwner.getLifecycle().removeObserver(lifecycleObserver[0]);
-            }
         });
+        if (lifecycle != null) {
+            lifecycle.addObserver(lifecycleObserver);
+        }
         dialog.show();
     }
 
@@ -299,12 +317,8 @@ public class SettingsDialogManager {
 
     /** 宽松模式：勾选即选定档位，变化即静默保存；右侧同步剩余次数。 */
     private void setupRelaxedTierRadio(LeisureModeViews views) {
-        boolean largeSelected = leisureTimeManager.getSelectedRelaxedTier()
-                == LeisureTimeManager.LeisureTier.LARGE;
-        views.tierLargeRadio.setChecked(largeSelected);
-        views.tierShortRadio.setChecked(!largeSelected);
         updateRelaxedTierMinutesLabels(views);
-        updateRelaxedTierRemainingCounts(views);
+        refreshRelaxedTiers(views);
 
         views.tierLargeRadio.setOnCheckedChangeListener((button, isChecked) -> {
             if (!isChecked) {
@@ -326,8 +340,8 @@ public class SettingsDialogManager {
         });
     }
 
-    /** 刷新宽松模式两个档位的余额；用尽的档位不可再选。 */
-    private void updateRelaxedTierRemainingCounts(LeisureModeViews views) {
+    /** 刷新宽松模式两个档位的余额并同步单选框勾选状态，返回今日剩余总次数。 */
+    private int refreshRelaxedTiers(LeisureModeViews views) {
         int largeRemaining = leisureTimeManager.getLeisureLargeRemainingCountToday();
         int shortRemaining = leisureTimeManager.getLeisureShortRemainingCountToday();
         views.tierLargeRemainingText.setText("余" + largeRemaining + "次");
@@ -335,13 +349,17 @@ public class SettingsDialogManager {
         views.tierLargeRadio.setEnabled(largeRemaining > 0);
         views.tierShortRadio.setEnabled(shortRemaining > 0);
 
-        if (views.tierLargeRadio.isChecked() && largeRemaining == 0) {
-            views.tierLargeRadio.setChecked(false);
-            views.tierShortRadio.setChecked(shortRemaining > 0);
-        } else if (views.tierShortRadio.isChecked() && shortRemaining == 0) {
-            views.tierShortRadio.setChecked(false);
+        if (largeRemaining == 0 || shortRemaining == 0) {
             views.tierLargeRadio.setChecked(largeRemaining > 0);
+            views.tierShortRadio.setChecked(shortRemaining > 0);
+        } else if (!views.tierLargeRadio.isChecked() && !views.tierShortRadio.isChecked()) {
+            // 初次打开或前一日用尽后跨日恢复时，按已选/默认档位自动恢复勾选态
+            boolean largeSelected = leisureTimeManager.getSelectedRelaxedTier()
+                    == LeisureTimeManager.LeisureTier.LARGE;
+            views.tierLargeRadio.setChecked(largeSelected);
+            views.tierShortRadio.setChecked(!largeSelected);
         }
+        return largeRemaining + shortRemaining;
     }
 
     /** 两个档位的时长可修改，选项文字随之刷新。 */
@@ -355,7 +373,7 @@ public class SettingsDialogManager {
     }
 
     /** 「修改时长」：在各档允许区间内调整宽松模式两个档位的时长。 */
-    private void showRelaxedTierMinutesDialog(LeisureModeViews views) {
+    private android.app.AlertDialog showRelaxedTierMinutesDialog(LeisureModeViews views) {
         View dialogView = LayoutInflater.from(context)
                 .inflate(R.layout.dialog_leisure_tier_minutes, null);
         EditText largeInput = dialogView.findViewById(R.id.et_relaxed_tier_large_minutes);
@@ -386,6 +404,7 @@ public class SettingsDialogManager {
                     UiFeedback.show(context, "已保存休闲时长");
                 }));
         dialog.show();
+        return dialog;
     }
 
     private void bindRelaxedTierMinutesInput(
@@ -436,13 +455,16 @@ public class SettingsDialogManager {
                 refreshLeisureState.run();
                 return;
             }
-            if (!saveLeisureTimeSettings(targetViews)) {
-                refreshLeisureState.run();
-                return;
+            if (targetViews.mode == LeisureTimeManager.LeisureMode.RELAXED) {
+                // 跨天后的首次点击可能早于下一次定时刷新，先同步档位与今日最新次数再保存。
+                int remaining = refreshRelaxedTiers(targetViews);
+                if (remaining <= 0 && !leisureTimeManager.isAnyLeisureTimeActive()) {
+                    UiFeedback.showError(dialogView, "宽松模式今日次数已用完");
+                    refreshLeisureState.run();
+                    return;
+                }
             }
-            if (targetViews.mode == LeisureTimeManager.LeisureMode.RELAXED
-                    && !isSelectedRelaxedTierAvailable(targetViews)) {
-                UiFeedback.showError(dialogView, "所选档位今日次数已用完");
+            if (!saveLeisureTimeSettings(targetViews)) {
                 refreshLeisureState.run();
                 return;
             }
@@ -450,7 +472,11 @@ public class SettingsDialogManager {
                 FloatService.notifyLeisureTimeChanged();
             } else if (leisureTimeManager.isLeisureTimeActive(targetViews.mode)) {
                 UiFeedback.show(dialogView, getLeisureModeName(targetViews.mode) + "正在进行中");
+            } else if (leisureTimeManager.isAnyLeisureTimeActive()) {
+                UiFeedback.show(dialogView, "休闲时刻正在进行中");
             } else if (targetViews.mode == LeisureTimeManager.LeisureMode.RELAXED
+                    && leisureTimeManager.getLeisureRemainingCountToday(
+                            LeisureTimeManager.LeisureMode.RELAXED) > 0
                     && leisureTimeManager.isRelaxedTriggerCoolingDown()) {
                 UiFeedback.showError(dialogView, "宽松模式仍在 3 小时触发冷却中");
             } else {
@@ -460,14 +486,6 @@ public class SettingsDialogManager {
             }
             refreshLeisureState.run();
         });
-    }
-
-    private boolean isSelectedRelaxedTierAvailable(LeisureModeViews views) {
-        if (views.tierLargeRadio.isChecked()) {
-            return leisureTimeManager.getLeisureLargeRemainingCountToday() > 0;
-        }
-        return views.tierShortRadio.isChecked()
-                && leisureTimeManager.getLeisureShortRemainingCountToday() > 0;
     }
 
     private boolean saveLeisureTimeSettings(LeisureModeViews... modeViews) {
@@ -498,11 +516,10 @@ public class SettingsDialogManager {
 
     private void updateLeisureStartState(LeisureModeViews views) {
         if (views.mode == LeisureTimeManager.LeisureMode.RELAXED) {
-            int remaining = leisureTimeManager.getLeisureRemainingCountToday(views.mode);
+            int remaining = refreshRelaxedTiers(views);
             views.remainingCountText.setText(
                     "今日剩余 " + remaining + "/"
                             + LeisureTimeManager.RELAXED_DAILY_TOTAL + " 次");
-            updateRelaxedTierRemainingCounts(views);
         } else {
             int remaining = leisureTimeManager.getLeisureRemainingCountToday(views.mode);
             views.remainingCountText.setText(

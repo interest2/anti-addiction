@@ -229,6 +229,7 @@ public class FloatingWindowManager {
      * 隐藏悬浮窗
      */
     public void hideFloatingWindow() {
+        systemUiRecoveryApp = null;
         if (isFloatingWindowVisible) {
             Log.d(TAG, "开始隐藏悬浮窗");
             ChallengeTypeQuickSwitchDialog.dismissIfShowing();
