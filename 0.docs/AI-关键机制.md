@@ -370,9 +370,15 @@
 
   [`ServiceKeepAliveManager`](../app/src/main/java/com/book/mask/lifecycle/ServiceKeepAliveManager.java) 当前执行：
 
-  - 动态注册亮屏、息屏、用户解锁和开机完成广播。
+  - 动态注册亮屏、息屏、用户解锁、开机完成及系统/厂商省电模式广播（含华为/荣耀/小米设置项 `ContentObserver` 兜底）。
+  - 亮屏时恢复并运行 2 秒前台包名轮询与 30 秒服务状态自检；息屏时立即暂停轮询与自检，减少后台唤醒耗电。
   - 用户解锁后复查窗口/页面状态。
-  - 每 30 秒检查一次 `FloatService` 静态实例。
+
+  [`SentinelOverlayManager`](../app/src/main/java/com/book/mask/floating/SentinelOverlayManager.java) 提供防冻结哨兵窗机制：
+
+  - 独立于业务遮罩窗口与 `Share.isFloatingWindowVisible`，在屏幕左上角挂载 `1×1 px`、`alpha = 0.1f`、底色 `0x02000000`、不可触摸不可获焦的 `TYPE_APPLICATION_OVERLAY` 窗口，阻止国产 ROM 在省电模式下冻结无障碍进程。
+  - 支持「省电模式自动开启（默认）」「亮屏常驻开启」「关闭」三种模式，息屏必卸载。
+  - 哨兵 `SentinelView` 自身屏蔽无障碍事件派发，且 [`AccessibilityWindowInspector`](../app/src/main/java/com/book/mask/floating/AccessibilityWindowInspector.java) 会过滤该类的窗口事件，避免干扰微信未遮挡判断或污染包名日志。
 
   这不是强保活：
 
@@ -383,8 +389,9 @@
   `FloatService.onDestroy()` 会：
 
   - 清除应用恢复定时器和检测任务。
+  - 销毁哨兵悬浮窗。
   - 移除悬浮窗与答题界面。
-  - 注销动态广播。
+  - 注销动态广播与省电设置监听。
   - 关闭 `DeviceInfoReporter` 的执行器。
   - 取消提醒文字的在途请求，但 `ReminderTextRepository` 是单例，其执行器本身不会在这里关闭。
   - 清空 `Share` 运行时应用状态。

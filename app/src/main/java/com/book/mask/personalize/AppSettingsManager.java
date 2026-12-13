@@ -77,6 +77,12 @@ public class AppSettingsManager {
     // 首页权限卡片是否折叠隐藏
     static final String KEY_PERMISSION_CARD_COLLAPSED = "permission_card_collapsed";
 
+    // 防冻结哨兵窗模式（0=省电模式自动开启，1=亮屏常驻开启，2=关闭）
+    static final String KEY_SENTINEL_WINDOW_MODE = "sentinel_window_mode";
+    public static final int SENTINEL_MODE_AUTO_POWER_SAVE = 0;
+    public static final int SENTINEL_MODE_ALWAYS_SCREEN_ON = 1;
+    public static final int SENTINEL_MODE_DISABLED = 2;
+
     private MMKV mmkv;
 
     public AppSettingsManager(Context context) {
@@ -164,6 +170,33 @@ public class AppSettingsManager {
      */
     public boolean isPermissionCardCollapsed() {
         return mmkv.getBoolean(KEY_PERMISSION_CARD_COLLAPSED, false);
+    }
+
+    // ===== 防冻结哨兵窗配置 =====
+
+    /**
+     * 获取防冻结哨兵窗运行模式（默认省电模式自动开启）。
+     */
+    public int getSentinelWindowMode() {
+        int mode = mmkv.getInt(KEY_SENTINEL_WINDOW_MODE, SENTINEL_MODE_AUTO_POWER_SAVE);
+        if (mode == SENTINEL_MODE_AUTO_POWER_SAVE
+                || mode == SENTINEL_MODE_ALWAYS_SCREEN_ON
+                || mode == SENTINEL_MODE_DISABLED) {
+            return mode;
+        }
+        return SENTINEL_MODE_AUTO_POWER_SAVE;
+    }
+
+    /**
+     * 设置防冻结哨兵窗运行模式。
+     */
+    public void setSentinelWindowMode(int mode) {
+        int validMode = (mode == SENTINEL_MODE_AUTO_POWER_SAVE
+                || mode == SENTINEL_MODE_ALWAYS_SCREEN_ON
+                || mode == SENTINEL_MODE_DISABLED)
+                ? mode
+                : SENTINEL_MODE_AUTO_POWER_SAVE;
+        mmkv.putInt(KEY_SENTINEL_WINDOW_MODE, validMode).commit();
     }
 
     // ===== 悬浮窗警示语来源相关方法 =====

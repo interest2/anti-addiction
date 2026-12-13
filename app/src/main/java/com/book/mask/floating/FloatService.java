@@ -41,8 +41,9 @@ public class FloatService extends AccessibilityService
     private FloatingWindowManager floatingWindowManager;
     private AppStateManager appStateManager;
     
-    // 保活管理器
+    // 保活管理器与哨兵悬浮窗管理器
     private ServiceKeepAliveManager keepAliveManager;
+    private SentinelOverlayManager sentinelOverlayManager;
     
     // 设置管理器
     private RelaxManager relaxManager;
@@ -75,11 +76,14 @@ public class FloatService extends AccessibilityService
         overlayWindowContext = createOverlayWindowContext();
         windowManager = (WindowManager) overlayWindowContext.getSystemService(WINDOW_SERVICE);
         
-        // 配置无障碍服务
-        AccessibilityServiceInfo info = new AccessibilityServiceInfo();
+        // 增量更新无障碍服务配置，保留 XML 中的 description / canRetrieveWindowContent / settingsActivity 等属性
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (info == null) {
+            info = new AccessibilityServiceInfo();
+        }
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
         info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC;
-        info.flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
         setServiceInfo(info);
         
         // 初始化设置管理器
@@ -96,6 +100,11 @@ public class FloatService extends AccessibilityService
         
         // 初始化核心管理器
         initManagers();
+
+        // 初始化防冻结哨兵悬浮窗管理器
+        sentinelOverlayManager = new SentinelOverlayManager(
+                overlayWindowContext, windowManager, appSettingsManager);
+        sentinelOverlayManager.start();
         
         // 初始化保活管理器
         try {
@@ -336,8 +345,21 @@ public class FloatService extends AccessibilityService
         keepAliveManager.setOnServiceStateListener(new ServiceKeepAliveManager.OnServiceStateListener() {
             @Override
             public void onScreenOff() {
+                if (sentinelOverlayManager != null) {
+                    sentinelOverlayManager.onScreenInteractiveChanged(false);
+                }
                 if (appStateManager != null) {
                     appStateManager.onScreenOff();
+                }
+            }
+
+            @Override
+            public void onScreenOn() {
+                if (sentinelOverlayManager != null) {
+                    sentinelOverlayManager.onScreenInteractiveChanged(true);
+                }
+                if (appStateManager != null) {
+                    appStateManager.onScreenOn();
                 }
             }
 
@@ -365,8 +387,18 @@ public class FloatService extends AccessibilityService
             @Override
             public void onUserPresent() {
                 Log.d(TAG, "用户解锁设备，重新检查应用状态");
+                if (sentinelOverlayManager != null) {
+                    sentinelOverlayManager.onScreenInteractiveChanged(true);
+                }
                 if (appStateManager != null) {
                     appStateManager.onUserPresent();
+                }
+            }
+
+            @Override
+            public void onPowerSaveModeChanged() {
+                if (sentinelOverlayManager != null) {
+                    sentinelOverlayManager.refresh("power_save_changed");
                 }
             }
             
@@ -405,7 +437,11 @@ public class FloatService extends AccessibilityService
         }
         overlayWindowContext = null;
         
-        // 清理保活管理器
+        // 清理保活管理器与哨兵悬浮窗
+        if (sentinelOverlayManager != null) {
+            sentinelOverlayManager.destroy();
+            sentinelOverlayManager = null;
+        }
         if (keepAliveManager != null) {
             keepAliveManager.stopKeepAlive();
         }
@@ -455,6 +491,18 @@ public class FloatService extends AccessibilityService
 
     public static boolean isServiceRunning() {
         return instance != null;
+    }
+
+    public static void notifySentinelStateRefresh() {
+        if (instance != null && instance.sentinelOverlayManager != null) {
+            instance.sentinelOverlayManager.refresh("manual_or_config_refresh");
+        }
+    }
+
+    public static boolean isSentinelWindowMounted() {
+        return instance != null
+                && instance.sentinelOverlayManager != null
+                && instance.sentinelOverlayManager.isMounted();
     }
 
     /**

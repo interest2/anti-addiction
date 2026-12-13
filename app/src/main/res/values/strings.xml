@@ -74,7 +74,7 @@
     <string name="provider_key_read_failed">无法读取 API Key，请重新输入</string>
     <string name="provider_key_save_failed">API Key 安全保存失败</string>
     <string name="wallpaper_settings">壁纸保活</string>
-    <string name="wallpaper_privacy_hint">省电模式下，悬浮窗很可能长时间不出现，可通过设置壁纸来解决。</string>
+    <string name="wallpaper_privacy_hint">备用保活方案：若 「像素保活」不能有效保活，可尝试设置壁纸方案</string>
     <string name="wallpaper_privacy_note">本APP只可设置桌面壁纸、不会获取本机相册权限。</string>
     <string name="wallpaper_pick_photo">选择照片</string>
     <string name="wallpaper_apply">应用 ✓</string>
@@ -90,8 +90,13 @@
     <string name="wallpaper_pick_unavailable">无法打开相册选择界面</string>
     <string name="wallpaper_need_image_first">请先选择一张照片</string>
     <string name="wallpaper_chooser_unavailable">无法打开系统壁纸设置，请手动前往「设置-壁纸-动态壁纸」选择本应用</string>
-    <string name="wallpaper_service_description">用于本应用在省电模式下的保活，显示你自己选择的照片</string>
+    <string name="wallpaper_service_description">用于本应用后台保活的备用动态壁纸，显示自选照片或纯色</string>
     <string name="wallpaper_solid_color_label">或直接选用纯色壁纸</string>
     <string name="wallpaper_solid_color_selected">已选用纯色</string>
     <string name="wallpaper_solid_color_desc">纯色%1$d</string>
+    <string name="sentinel_window_settings">像素保活</string>
+    <string name="sentinel_window_hint">在屏幕顶角挂载 1×1 不可见像素，防止省电模式下系统冻结本应用后台（息屏自动卸载，几乎不耗电）。</string>
+    <string name="sentinel_mode_auto">省电模式自动开启（默认）</string>
+    <string name="sentinel_mode_always_screen_on">亮屏常驻开启（识别不到省电模式时选用）</string>
+    <string name="sentinel_mode_disabled">关闭</string>
 </resources>

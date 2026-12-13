@@ -104,8 +104,8 @@ public class SettingsNav extends Fragment {
                 .setOnClickListener(v -> showAppreciateDialog());
         view.findViewById(R.id.row_export_backup)
                 .setOnClickListener(v -> showBackupOptionsDialog());
-        view.findViewById(R.id.row_wallpaper_settings)
-                .setOnClickListener(v -> openSubPage(new WallpaperSettingsNav()));
+        view.findViewById(R.id.row_sentinel_window)
+                .setOnClickListener(v -> SentinelWindowDialog.show(requireContext()));
         view.findViewById(R.id.row_special_details)
                 .setOnClickListener(v -> openSubPage(new SpecialDetailsNav()));
     }

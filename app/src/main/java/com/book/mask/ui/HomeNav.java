@@ -318,17 +318,28 @@ public class HomeNav extends Fragment implements
     }
 
     /**
-     * 「壁纸保活」做成可点入口直达设置页，省得用户自己去「更多」里翻。
+     * 省电模式提示提供「像素保活」可点入口，省得用户去「更多」里翻。
      */
     private void appendPowerSaveHint(SpannableStringBuilder text,
                                      android.app.AlertDialog[] dialogHolder) {
         appendPlainPermissionHint(
                 text,
-                "2.非省电模式",
-                "省电可能使悬浮窗延迟出现，以下方式二选一即可：① 关闭省电模式 ② 开启 ");
+                "2.省电模式优化",
+                "默认已由 ");
+        appendClickableLink(
+                text,
+                getString(R.string.sentinel_window_settings),
+                dialogHolder,
+                () -> SentinelWindowDialog.show(requireContext()));
+        text.append(" 应对");
+    }
 
+    private void appendClickableLink(SpannableStringBuilder text,
+                                     String label,
+                                     android.app.AlertDialog[] dialogHolder,
+                                     Runnable onClick) {
         int clickStart = text.length();
-        text.append(getString(R.string.wallpaper_settings));
+        text.append(label);
         int clickColor = Color.rgb(66, 133, 190);
         text.setSpan(new ClickableSpan() {
             @Override
@@ -336,7 +347,7 @@ public class HomeNav extends Fragment implements
                 if (dialogHolder[0] != null) {
                     dialogHolder[0].dismiss();
                 }
-                openWallpaperSettings();
+                onClick.run();
             }
 
             @Override
@@ -350,12 +361,6 @@ public class HomeNav extends Fragment implements
                 clickStart,
                 text.length(),
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-    }
-
-    private void openWallpaperSettings() {
-        if (getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).openSubPage(new WallpaperSettingsNav());
-        }
     }
 
     private void appendBackgroundRunHint(SpannableStringBuilder text) {

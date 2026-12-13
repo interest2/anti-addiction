@@ -247,7 +247,7 @@
                     android:background="#EEEEEE" />
 
                 <LinearLayout
-                    android:id="@+id/row_wallpaper_settings"
+                    android:id="@+id/row_sentinel_window"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
                     android:background="?attr/selectableItemBackground"
@@ -262,14 +262,14 @@
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_menu_wallpaper" />
+                        android:src="@drawable/ic_menu_floating" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="18dp"
                         android:layout_weight="1"
-                        android:text="@string/wallpaper_settings"
+                        android:text="@string/sentinel_window_settings"
                         android:textColor="#252525"
                         android:textSize="18sp" />
 

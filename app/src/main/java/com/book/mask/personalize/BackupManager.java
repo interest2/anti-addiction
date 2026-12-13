@@ -79,10 +79,11 @@ public class BackupManager {
             LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES,                 // 休闲时刻·宽松模式：小档时长
     };
 
-    // 更多：悬浮窗默认大小（全局）
+    // 更多：悬浮窗默认大小（全局）及哨兵窗模式
     private static final String[] MORE_INT_KEYS = {
             AppSettingsManager.KEY_FLOATING_TOP_OFFSET,
             AppSettingsManager.KEY_FLOATING_BOTTOM_OFFSET,
+            AppSettingsManager.KEY_SENTINEL_WINDOW_MODE,
     };
 
     // 首页各卡片：每 APP 独立的键前缀
@@ -393,6 +394,7 @@ public class BackupManager {
                 .commit();
         // 目标/日期等可能已变化，标记让首页倒计时与激励文案重新计算
         Share.MOTIVATE_CHANGE = true;
+        com.book.mask.floating.FloatService.notifySentinelStateRefresh();
         return result;
     }
 

@@ -40,7 +40,15 @@ public class SpecialDetailsNav extends Fragment {
                 .setOnClickListener(v -> showResetFloatingDialog());
         view.findViewById(R.id.row_package_log)
                 .setOnClickListener(v -> showPackageLogActionsDialog());
+        view.findViewById(R.id.row_wallpaper_settings)
+                .setOnClickListener(v -> openSubPage(new WallpaperSettingsNav()));
         return view;
+    }
+
+    private void openSubPage(Fragment page) {
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).openSubPage(page);
+        }
     }
 
     private void showResetFloatingDialog() {

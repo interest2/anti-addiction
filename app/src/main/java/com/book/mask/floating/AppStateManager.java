@@ -75,6 +75,7 @@ public class AppStateManager {
     private Handler appStateHandler;
     private Runnable appStateCheckRunnable;
     private long lastAppStateCheckTime = 0;
+    private boolean isAppStatePollingActive = false;
     
     // 回调接口
     private OnAppStateListener listener;
@@ -599,6 +600,9 @@ public class AppStateManager {
         appStateCheckRunnable = new Runnable() {
             @Override
             public void run() {
+                if (!isAppStatePollingActive) {
+                    return;
+                }
                 long currentTime = System.currentTimeMillis();
                 if (currentTime - lastAppStateCheckTime > Const.APP_STATE_CHECK_INTERVAL) {
                     lastAppStateCheckTime = currentTime;
@@ -608,13 +612,38 @@ public class AppStateManager {
                 }
                 
                 // 继续循环检查
-                appStateHandler.postDelayed(this, Const.APP_STATE_CHECK_INTERVAL);
+                if (isAppStatePollingActive) {
+                    appStateHandler.postDelayed(this, Const.APP_STATE_CHECK_INTERVAL);
+                }
             }
         };
         
-        // 开始定期检查
-        appStateHandler.postDelayed(appStateCheckRunnable, Const.APP_STATE_CHECK_INTERVAL);
+        // 仅亮屏交互状态下启动 2 秒兜底轮询，息屏时零轮询
+        if (isDeviceInteractive()) {
+            resumeAppStatePolling();
+        }
         Log.d(TAG, "应用状态检测增强机制已启动");
+    }
+
+    private void resumeAppStatePolling() {
+        if (appStateHandler == null || appStateCheckRunnable == null || isAppStatePollingActive) {
+            return;
+        }
+        appStateHandler.removeCallbacks(appStateCheckRunnable);
+        isAppStatePollingActive = true;
+        appStateHandler.postDelayed(appStateCheckRunnable, Const.APP_STATE_CHECK_INTERVAL);
+    }
+
+    private void pauseAppStatePolling() {
+        isAppStatePollingActive = false;
+        if (appStateHandler != null && appStateCheckRunnable != null) {
+            appStateHandler.removeCallbacks(appStateCheckRunnable);
+        }
+    }
+
+    private boolean isDeviceInteractive() {
+        PowerManager powerManager = service.getSystemService(PowerManager.class);
+        return powerManager == null || powerManager.isInteractive();
     }
     
     /**
@@ -1066,13 +1095,22 @@ public class AppStateManager {
     }
 
     public void onScreenOff() {
+        pauseAppStatePolling();
         if (currentActiveApp != null
                 && CustomAppManager.WECHAT_PACKAGE.equals(currentActiveApp.getPackageName())) {
             confirmCurrentAppLeft("熄屏", true);
         }
     }
 
+    public void onScreenOn() {
+        resumeAppStatePolling();
+        if (isDeviceInteractiveAndUnlocked()) {
+            checkCurrentAppState();
+        }
+    }
+
     public void onUserPresent() {
+        resumeAppStatePolling();
         if (currentActiveApp != null) {
             if (isAppStillInHidePeriod(currentActiveApp)) {
                 syncUnlockTimer(currentActiveApp);
@@ -1167,9 +1205,7 @@ public class AppStateManager {
         cancelAllUnlockTimers();
         
         // 清理应用状态检测Handler
-        if (appStateHandler != null && appStateCheckRunnable != null) {
-            appStateHandler.removeCallbacks(appStateCheckRunnable);
-        }
+        pauseAppStatePolling();
         
         // 清理内容检测Handler
         cancelPendingContentCheck();

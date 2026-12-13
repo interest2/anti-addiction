@@ -231,7 +231,10 @@ public class MainActivity extends AppCompatActivity {
         });
         bottomNav.setOnItemReselectedListener(item -> {
             if (getSupportFragmentManager().getBackStackEntryCount() > 0) {
-                getSupportFragmentManager().popBackStack();
+                getSupportFragmentManager().popBackStack(
+                        null,
+                        FragmentManager.POP_BACK_STACK_INCLUSIVE
+                );
             }
         });
         if (restored && adoptRestoredFragment()) {
@@ -437,6 +440,7 @@ public class MainActivity extends AppCompatActivity {
             initAppLifecycleObserver();
         }
         refreshHomePermissionStatus();
+        com.book.mask.floating.FloatService.notifySentinelStateRefresh();
         
         // 检测当前时间是否晚于20:00
         checkTimeAndPerformAction();
