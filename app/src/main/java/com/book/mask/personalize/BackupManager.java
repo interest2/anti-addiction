@@ -394,6 +394,10 @@ public class BackupManager {
                 .commit();
         // 目标/日期等可能已变化，标记让首页倒计时与激励文案重新计算
         Share.MOTIVATE_CHANGE = true;
+        if (more != null && has(more, AppSettingsManager.KEY_SENTINEL_WINDOW_MODE)) {
+            settings.putBoolean(AppSettingsManager.KEY_SENTINEL_DEFAULT_ALWAYS_MIGRATED, true)
+                    .commit();
+        }
         com.book.mask.floating.FloatService.notifySentinelStateRefresh();
         return result;
     }

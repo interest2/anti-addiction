@@ -95,8 +95,8 @@
     <string name="wallpaper_solid_color_selected">已选用纯色</string>
     <string name="wallpaper_solid_color_desc">纯色%1$d</string>
     <string name="sentinel_window_settings">像素保活</string>
-    <string name="sentinel_window_hint">在屏幕顶角挂载 1×1 不可见像素，防止省电模式下系统冻结本应用后台（息屏自动卸载，几乎不耗电）。</string>
-    <string name="sentinel_mode_auto">省电模式自动开启（默认）</string>
-    <string name="sentinel_mode_always_screen_on">亮屏常驻开启（识别不到省电模式时选用）</string>
+    <string name="sentinel_window_hint">在屏幕顶角挂载极小不可见像素窗（约 2dp），防止省电模式或后台管理冻结本应用（静态无刷新，息屏随系统休眠，几乎不耗电）。</string>
+    <string name="sentinel_mode_auto">仅省电模式自动开启</string>
+    <string name="sentinel_mode_always_screen_on">常驻开启（默认）</string>
     <string name="sentinel_mode_disabled">关闭</string>
 </resources>

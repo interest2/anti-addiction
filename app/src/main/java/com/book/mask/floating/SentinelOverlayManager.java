@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -16,18 +15,21 @@ import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.ui.PermissionStatus;
 
 /**
- * 1×1 防冻结哨兵悬浮窗管理器。
+ * 防冻结哨兵悬浮窗管理器（约 2dp × 2dp）。
  * <p>
  * 完全独立于业务遮罩 {@link FloatingWindowManager}，绝不触碰
  * {@code Share.isFloatingWindowVisible} 与暖窗口复核状态机。
- * 通过在屏幕左上角挂载 1×1 像素、已真实提交帧的可见 {@code TYPE_APPLICATION_OVERLAY} 窗口，
- * 避免国产 ROM 省电模式在用户离开目标应用后将本进程打入 cgroup 冻结。
+ * 通过在屏幕左上角挂载严格大于 {@code 1dp × 1dp}（以规避荣耀 iAware {@code AwareProcessWindowInfo.isEvil()} 对 {@code <= 1dp} 微型保活窗口的过滤）、
+ * 已真实提交帧的可见 {@code TYPE_APPLICATION_OVERLAY} 窗口，避免国产 ROM 在省电或后台管控下将本进程打入 cgroup 冻结。
+ * 息屏期间保持静态挂载（不刷新即零耗电，且系统仍可正常休眠），确保亮屏瞬间可触发系统 {@code scron_topview}/{@code unlock_topview} 自动解冻进程。
  */
 public class SentinelOverlayManager {
 
     private static final String TAG = "SentinelOverlay";
     private static final int SENTINEL_BG_COLOR = 0x02000000;
     private static final float SENTINEL_WINDOW_ALPHA = 0.1f;
+    private static final float SENTINEL_SIZE_DP = 2.0f;
+    private static final int MIN_SENTINEL_SIZE_PX = 2;
 
     private final Context windowContext;
     private final WindowManager windowManager;
@@ -35,7 +37,8 @@ public class SentinelOverlayManager {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private SentinelView sentinelView;
-    private boolean screenInteractive = true;
+    private WindowManager.LayoutParams sentinelLayoutParams;
+    private int mountedSizePx = 0;
     private boolean destroyed = false;
 
     public SentinelOverlayManager(Context windowContext,
@@ -51,32 +54,32 @@ public class SentinelOverlayManager {
      */
     public void start() {
         destroyed = false;
-        screenInteractive = queryDeviceInteractive();
         evaluateOnMainThread("service_start");
     }
 
     /**
-     * 亮屏/息屏状态变化时更新挂载状态（息屏必定卸载）。
+     * 亮屏/息屏状态变化时更新挂载状态（息屏保持静态挂载以便亮屏自动解冻）。
      */
     public void onScreenInteractiveChanged(boolean interactive) {
+        if (!interactive) {
+            return;
+        }
         runOnMainThread(() -> {
             if (destroyed) {
                 return;
             }
-            screenInteractive = interactive;
-            evaluateAndApply(interactive ? "screen_on" : "screen_off");
+            evaluateAndApply("screen_on");
         });
     }
 
     /**
-     * 重新读取交互态、省电模式及配置并应用挂载状态。
+     * 重新读取省电模式、显示密度及配置并应用挂载状态。
      */
     public void refresh(String reason) {
         runOnMainThread(() -> {
             if (destroyed) {
                 return;
             }
-            screenInteractive = queryDeviceInteractive();
             evaluateAndApply(reason);
         });
     }
@@ -128,7 +131,7 @@ public class SentinelOverlayManager {
     }
 
     private boolean shouldMount() {
-        if (destroyed || windowManager == null || windowContext == null || !screenInteractive) {
+        if (destroyed || windowManager == null || windowContext == null) {
             return false;
         }
         if (!PermissionStatus.canDrawOverlays(windowContext)) {
@@ -144,30 +147,37 @@ public class SentinelOverlayManager {
         return PowerSaveModeDetector.isPowerSaveMode(windowContext);
     }
 
-    private boolean queryDeviceInteractive() {
-        if (windowContext == null) {
-            return true;
-        }
-        try {
-            PowerManager powerManager = windowContext.getSystemService(PowerManager.class);
-            return powerManager == null || powerManager.isInteractive();
-        } catch (Throwable e) {
-            return true;
-        }
-    }
-
     private void mount(String reason) {
-        if (sentinelView != null || windowManager == null || windowContext == null) {
+        if (windowManager == null || windowContext == null) {
+            return;
+        }
+        int desiredSizePx = resolveSentinelSizePx(windowContext);
+        if (sentinelView != null) {
+            if (desiredSizePx != mountedSizePx && sentinelLayoutParams != null) {
+                sentinelLayoutParams.width = desiredSizePx;
+                sentinelLayoutParams.height = desiredSizePx;
+                try {
+                    windowManager.updateViewLayout(sentinelView, sentinelLayoutParams);
+                    mountedSizePx = desiredSizePx;
+                    Log.d(TAG, "哨兵悬浮窗尺寸已更新: " + desiredSizePx + "px, 原因=" + reason);
+                } catch (Exception e) {
+                    Log.w(TAG, "更新哨兵悬浮窗尺寸失败, 原因=" + reason, e);
+                }
+            }
             return;
         }
         SentinelView view = new SentinelView(windowContext);
-        WindowManager.LayoutParams params = buildLayoutParams();
+        WindowManager.LayoutParams params = buildLayoutParams(desiredSizePx);
         try {
             windowManager.addView(view, params);
             sentinelView = view;
-            Log.d(TAG, "哨兵悬浮窗已挂载, 原因=" + reason);
+            sentinelLayoutParams = params;
+            mountedSizePx = desiredSizePx;
+            Log.d(TAG, "哨兵悬浮窗已挂载(" + desiredSizePx + "px), 原因=" + reason);
         } catch (Exception e) {
             sentinelView = null;
+            sentinelLayoutParams = null;
+            mountedSizePx = 0;
             Log.w(TAG, "挂载哨兵悬浮窗失败, 原因=" + reason, e);
         }
     }
@@ -178,6 +188,8 @@ public class SentinelOverlayManager {
         }
         SentinelView viewToRemove = sentinelView;
         sentinelView = null;
+        sentinelLayoutParams = null;
+        mountedSizePx = 0;
         if (windowManager == null) {
             return;
         }
@@ -189,11 +201,27 @@ public class SentinelOverlayManager {
         }
     }
 
-    private static WindowManager.LayoutParams buildLayoutParams() {
+    static int resolveSentinelSizePx(Context context) {
+        float density = 1.0f;
+        if (context != null) {
+            try {
+                float candidate = context.getResources().getDisplayMetrics().density;
+                if (candidate > 0f) {
+                    density = candidate;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        int romEvilThresholdPx = Math.max(1, (int) (1.0f * density));
+        int targetPx = (int) Math.ceil(SENTINEL_SIZE_DP * density);
+        return Math.max(MIN_SENTINEL_SIZE_PX, Math.max(romEvilThresholdPx + 1, targetPx));
+    }
+
+    private static WindowManager.LayoutParams buildLayoutParams(int sizePx) {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams();
         params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
-        params.width = 1;
-        params.height = 1;
+        params.width = sizePx;
+        params.height = sizePx;
         params.x = 0;
         params.y = 0;
         params.gravity = Gravity.LEFT | Gravity.TOP;

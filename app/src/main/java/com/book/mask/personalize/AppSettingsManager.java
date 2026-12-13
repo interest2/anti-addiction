@@ -77,8 +77,9 @@ public class AppSettingsManager {
     // 首页权限卡片是否折叠隐藏
     static final String KEY_PERMISSION_CARD_COLLAPSED = "permission_card_collapsed";
 
-    // 防冻结哨兵窗模式（0=省电模式自动开启，1=亮屏常驻开启，2=关闭）
+    // 防冻结哨兵窗模式（0=仅省电模式自动开启，1=常驻开启[默认]，2=关闭）
     static final String KEY_SENTINEL_WINDOW_MODE = "sentinel_window_mode";
+    static final String KEY_SENTINEL_DEFAULT_ALWAYS_MIGRATED = "sentinel_default_always_migrated";
     public static final int SENTINEL_MODE_AUTO_POWER_SAVE = 0;
     public static final int SENTINEL_MODE_ALWAYS_SCREEN_ON = 1;
     public static final int SENTINEL_MODE_DISABLED = 2;
@@ -175,16 +176,23 @@ public class AppSettingsManager {
     // ===== 防冻结哨兵窗配置 =====
 
     /**
-     * 获取防冻结哨兵窗运行模式（默认省电模式自动开启）。
+     * 获取防冻结哨兵窗运行模式（默认常驻开启）。
      */
     public int getSentinelWindowMode() {
-        int mode = mmkv.getInt(KEY_SENTINEL_WINDOW_MODE, SENTINEL_MODE_AUTO_POWER_SAVE);
+        if (!mmkv.getBoolean(KEY_SENTINEL_DEFAULT_ALWAYS_MIGRATED, false)) {
+            int raw = mmkv.getInt(KEY_SENTINEL_WINDOW_MODE, SENTINEL_MODE_ALWAYS_SCREEN_ON);
+            if (raw != SENTINEL_MODE_DISABLED) {
+                mmkv.putInt(KEY_SENTINEL_WINDOW_MODE, SENTINEL_MODE_ALWAYS_SCREEN_ON);
+            }
+            mmkv.putBoolean(KEY_SENTINEL_DEFAULT_ALWAYS_MIGRATED, true).commit();
+        }
+        int mode = mmkv.getInt(KEY_SENTINEL_WINDOW_MODE, SENTINEL_MODE_ALWAYS_SCREEN_ON);
         if (mode == SENTINEL_MODE_AUTO_POWER_SAVE
                 || mode == SENTINEL_MODE_ALWAYS_SCREEN_ON
                 || mode == SENTINEL_MODE_DISABLED) {
             return mode;
         }
-        return SENTINEL_MODE_AUTO_POWER_SAVE;
+        return SENTINEL_MODE_ALWAYS_SCREEN_ON;
     }
 
     /**
@@ -195,8 +203,9 @@ public class AppSettingsManager {
                 || mode == SENTINEL_MODE_ALWAYS_SCREEN_ON
                 || mode == SENTINEL_MODE_DISABLED)
                 ? mode
-                : SENTINEL_MODE_AUTO_POWER_SAVE;
-        mmkv.putInt(KEY_SENTINEL_WINDOW_MODE, validMode).commit();
+                : SENTINEL_MODE_ALWAYS_SCREEN_ON;
+        mmkv.putInt(KEY_SENTINEL_WINDOW_MODE, validMode);
+        mmkv.putBoolean(KEY_SENTINEL_DEFAULT_ALWAYS_MIGRATED, true).commit();
     }
 
     // ===== 悬浮窗警示语来源相关方法 =====

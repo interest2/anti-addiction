@@ -31,12 +31,12 @@ public final class SentinelWindowDialog {
         RadioGroup modeGroup = dialogView.findViewById(R.id.rg_sentinel_mode);
 
         int currentMode = appSettingsManager.getSentinelWindowMode();
-        if (currentMode == AppSettingsManager.SENTINEL_MODE_ALWAYS_SCREEN_ON) {
-            modeGroup.check(R.id.rb_sentinel_always);
+        if (currentMode == AppSettingsManager.SENTINEL_MODE_AUTO_POWER_SAVE) {
+            modeGroup.check(R.id.rb_sentinel_auto);
         } else if (currentMode == AppSettingsManager.SENTINEL_MODE_DISABLED) {
             modeGroup.check(R.id.rb_sentinel_disabled);
         } else {
-            modeGroup.check(R.id.rb_sentinel_auto);
+            modeGroup.check(R.id.rb_sentinel_always);
         }
 
         statusView.setText(buildStatusText(context, appSettingsManager));
@@ -48,9 +48,9 @@ public final class SentinelWindowDialog {
                 .create();
 
         modeGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            int newMode = AppSettingsManager.SENTINEL_MODE_AUTO_POWER_SAVE;
-            if (checkedId == R.id.rb_sentinel_always) {
-                newMode = AppSettingsManager.SENTINEL_MODE_ALWAYS_SCREEN_ON;
+            int newMode = AppSettingsManager.SENTINEL_MODE_ALWAYS_SCREEN_ON;
+            if (checkedId == R.id.rb_sentinel_auto) {
+                newMode = AppSettingsManager.SENTINEL_MODE_AUTO_POWER_SAVE;
             } else if (checkedId == R.id.rb_sentinel_disabled) {
                 newMode = AppSettingsManager.SENTINEL_MODE_DISABLED;
             }

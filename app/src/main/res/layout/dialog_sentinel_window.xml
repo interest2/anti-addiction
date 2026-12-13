@@ -34,20 +34,20 @@
         android:layout_height="wrap_content">
 
         <RadioButton
-            android:id="@+id/rb_sentinel_auto"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingVertical="8dp"
-            android:text="@string/sentinel_mode_auto"
-            android:textColor="#222222"
-            android:textSize="15sp" />
-
-        <RadioButton
             android:id="@+id/rb_sentinel_always"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingVertical="8dp"
             android:text="@string/sentinel_mode_always_screen_on"
+            android:textColor="#222222"
+            android:textSize="15sp" />
+
+        <RadioButton
+            android:id="@+id/rb_sentinel_auto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingVertical="8dp"
+            android:text="@string/sentinel_mode_auto"
             android:textColor="#222222"
             android:textSize="15sp" />
 

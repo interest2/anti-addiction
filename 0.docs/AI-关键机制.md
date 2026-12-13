@@ -376,8 +376,8 @@
 
   [`SentinelOverlayManager`](../app/src/main/java/com/book/mask/floating/SentinelOverlayManager.java) 提供防冻结哨兵窗机制：
 
-  - 独立于业务遮罩窗口与 `Share.isFloatingWindowVisible`，在屏幕左上角挂载 `1×1 px`、`alpha = 0.1f`、底色 `0x02000000`、不可触摸不可获焦的 `TYPE_APPLICATION_OVERLAY` 窗口，阻止国产 ROM 在省电模式下冻结无障碍进程。
-  - 支持「省电模式自动开启（默认）」「亮屏常驻开启」「关闭」三种模式，息屏必卸载。
+  - 独立于业务遮罩窗口与 `Share.isFloatingWindowVisible`，在屏幕左上角挂载 `2dp × 2dp`（按屏幕密度计算并保证严格大于 `(int)(1 * density)`，以规避定制 ROM 对 `≤ 1dp` 窗口的 `isEvil` 过滤）、`alpha = 0.1f`、底色 `0x02000000`、不可触摸不可获焦的 `TYPE_APPLICATION_OVERLAY` 窗口，阻止国产 ROM 在省电或后台管控下冻结无障碍进程。
+  - 支持「常驻开启（默认）」「仅省电模式自动开启」「关闭」三种模式；息屏期间保持静态挂载（不刷新即零耗电，系统仍可正常休眠），确保亮屏时可触发系统 `scron_topview`/`unlock_topview` 自动解冻进程，避免息屏卸载导致的亮屏解冻死锁。
   - 哨兵 `SentinelView` 自身屏蔽无障碍事件派发，且 [`AccessibilityWindowInspector`](../app/src/main/java/com/book/mask/floating/AccessibilityWindowInspector.java) 会过滤该类的窗口事件，避免干扰微信未遮挡判断或污染包名日志。
 
   这不是强保活：

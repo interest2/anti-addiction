@@ -345,6 +345,7 @@ public class FloatService extends AccessibilityService
         keepAliveManager.setOnServiceStateListener(new ServiceKeepAliveManager.OnServiceStateListener() {
             @Override
             public void onScreenOff() {
+                // 息屏保留哨兵窗挂载以支持亮屏自动解冻，此处仅触发检测轮询节能暂停
                 if (sentinelOverlayManager != null) {
                     sentinelOverlayManager.onScreenInteractiveChanged(false);
                 }
