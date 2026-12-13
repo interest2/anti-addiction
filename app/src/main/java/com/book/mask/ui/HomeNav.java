@@ -906,6 +906,7 @@ public class HomeNav extends Fragment implements
         boolean wechat = isWechat(app);
         wechatSpecialNote.setVisibility(wechat ? View.VISIBLE : View.GONE);
         globalBlockLabel.setText(getBlockSettingLabel(app));
+        Runnable onGlobalBlockChanged = null;
         if (wechat) {
             TextView blockSettingLabel = dialogView.findViewById(R.id.tv_block_setting_label);
             blockSettingLabel.setText(R.string.wechat_block_delay_label);
@@ -915,6 +916,15 @@ public class HomeNav extends Fragment implements
             wechatUnblockDelayValue.setText(getWechatUnblockDelayText());
             wechatUnblockDelaySetting.setOnClickListener(
                     v -> showWechatUnblockDelayDialog(wechatUnblockDelayValue));
+            Runnable refreshWechatUnblockDelayState = () -> {
+                boolean available = !app.isGlobalBlock();
+                wechatUnblockDelaySetting.setEnabled(available);
+                wechatUnblockDelaySetting.setClickable(available);
+                wechatUnblockDelaySetting.setFocusable(available);
+                wechatUnblockDelaySetting.setAlpha(available ? 1f : 0.4f);
+            };
+            refreshWechatUnblockDelayState.run();
+            onGlobalBlockChanged = refreshWechatUnblockDelayState;
             globalBlockHelp.setVisibility(View.GONE);
         } else {
             wechatUnblockDelaySetting.setVisibility(View.GONE);
@@ -956,7 +966,7 @@ public class HomeNav extends Fragment implements
                 settingsDialogManager.showFloatingPositionDialogForApp(app));
 
         globalBlockToggle.setChecked(app.isGlobalBlock());
-        bindGlobalBlockToggle(globalBlockToggle, app);
+        bindGlobalBlockToggle(globalBlockToggle, app, onGlobalBlockChanged);
         String globalBlockHelpMessage = wechat
                 ? ""
                 : "全局屏蔽：该 APP 的所有页面都会被遮挡，也无法搜索";
@@ -1189,14 +1199,14 @@ public class HomeNav extends Fragment implements
         inputParams.setMarginStart(dp(8));
         customRow.addView(customInput, inputParams);
 
-        TextView rangeLabel = new TextView(requireContext());
-        rangeLabel.setText("秒（" + minCustomSeconds + "-" + maxCustomSeconds + "）");
-        rangeLabel.setTextSize(13);
-        rangeLabel.setTextColor(0xFF757575);
-        LinearLayout.LayoutParams rangeParams = new LinearLayout.LayoutParams(
+        TextView unitLabel = new TextView(requireContext());
+        unitLabel.setText("秒");
+        unitLabel.setTextSize(13);
+        unitLabel.setTextColor(0xFF757575);
+        LinearLayout.LayoutParams unitParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rangeParams.setMarginStart(dp(4));
-        customRow.addView(rangeLabel, rangeParams);
+        unitParams.setMarginStart(dp(4));
+        customRow.addView(unitLabel, unitParams);
         content.addView(customRow, customRowParams);
 
         Runnable selectCustom = () -> {
@@ -1644,17 +1654,26 @@ public class HomeNav extends Fragment implements
         dialog.show();
     }
 
-    private void bindGlobalBlockToggle(ToggleButton globalBlockToggle, CustomApp app) {
+    private void bindGlobalBlockToggle(
+            ToggleButton globalBlockToggle,
+            CustomApp app,
+            @Nullable Runnable onGlobalBlockChanged) {
         globalBlockToggle.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) {
                 setGlobalBlock(app, true);
+                if (onGlobalBlockChanged != null) {
+                    onGlobalBlockChanged.run();
+                }
                 return;
             }
-            showMathChallengeForGlobalBlockToggle(globalBlockToggle, app);
+            showMathChallengeForGlobalBlockToggle(globalBlockToggle, app, onGlobalBlockChanged);
         });
     }
 
-    private void showMathChallengeForGlobalBlockToggle(ToggleButton globalBlockToggle, CustomApp app) {
+    private void showMathChallengeForGlobalBlockToggle(
+            ToggleButton globalBlockToggle,
+            CustomApp app,
+            @Nullable Runnable onGlobalBlockChanged) {
         View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_math_challenge, null);
         TextView headerText = dialogView.findViewById(R.id.tv_math_header);
         TextView questionText = dialogView.findViewById(R.id.tv_math_question);
@@ -1676,7 +1695,7 @@ public class HomeNav extends Fragment implements
         final boolean[] answerVerified = {false};
         dialog.setOnCancelListener(ignored -> {
             if (!answerVerified[0]) {
-                restoreGlobalBlockToggle(globalBlockToggle, app);
+                restoreGlobalBlockToggle(globalBlockToggle, app, onGlobalBlockChanged);
             }
         });
 
@@ -1698,6 +1717,9 @@ public class HomeNav extends Fragment implements
                     new Handler(Looper.getMainLooper()).postDelayed(() -> {
                         dialog.dismiss();
                         setGlobalBlock(app, false);
+                        if (onGlobalBlockChanged != null) {
+                            onGlobalBlockChanged.run();
+                        }
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
                     return;
                 }
@@ -1740,10 +1762,13 @@ public class HomeNav extends Fragment implements
                 QuestionConst.MUL_SECOND_LEN_DEFAULT);
     }
 
-    private void restoreGlobalBlockToggle(ToggleButton globalBlockToggle, CustomApp app) {
+    private void restoreGlobalBlockToggle(
+            ToggleButton globalBlockToggle,
+            CustomApp app,
+            @Nullable Runnable onGlobalBlockChanged) {
         globalBlockToggle.setOnCheckedChangeListener(null);
         globalBlockToggle.setChecked(true);
-        bindGlobalBlockToggle(globalBlockToggle, app);
+        bindGlobalBlockToggle(globalBlockToggle, app, onGlobalBlockChanged);
     }
 
     private void setGlobalBlock(CustomApp app, boolean enabled) {

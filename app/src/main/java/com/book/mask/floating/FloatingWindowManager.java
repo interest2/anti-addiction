@@ -109,6 +109,16 @@ public class FloatingWindowManager {
      * 显示悬浮窗
      */
     public void showFloatingWindow(CustomApp currentActiveApp) {
+        if (currentActiveApp != null
+                && relaxManager != null
+                && relaxManager.getRecordedRemainingTime(currentActiveApp) > 0) {
+            Log.d(TAG, "APP " + currentActiveApp.getAppName() + " 仍在解禁有效期内，跳过显示悬浮窗");
+            if (isFloatingWindowVisible) {
+                hideFloatingWindow();
+            }
+            return;
+        }
+
         if (tryResumeFromPageTransition(currentActiveApp)) {
             return;
         }
@@ -540,6 +550,14 @@ public class FloatingWindowManager {
         }
 
         CustomApp recoveryApp = currentWindowApp;
+        if (Share.currentApp != null
+                && relaxManager != null
+                && relaxManager.getRecordedRemainingTime(Share.currentApp) > 0) {
+            Log.d(TAG, "当前 APP " + Share.currentApp.getAppName()
+                    + " 仍在解禁有效期内，直接移除悬浮窗而不是从 SystemUI 恢复");
+            hideFloatingWindow();
+            return;
+        }
         if (!resumeAttachedWindow(WindowSuspensionState.Reason.SYSTEM_UI)) {
             hideFloatingWindow();
             if (recoveryApp != null) {

@@ -26,6 +26,7 @@ public class RelaxManager {
     private static final String KEY_LAST_RELAXED_CLOSE_DATE = "app_last_relaxed_close_date_";
     private static final String KEY_LAST_CLOSE_TIME = "app_last_close_time_";
     private static final String KEY_LAST_CLOSE_INTERVAL = "app_last_close_interval_";
+    private static final String KEY_LAST_CLOSE_RESET_RELAXED = "app_last_close_reset_relaxed_";
     static final String KEY_APP_MONITORING_ENABLED = "app_monitoring_enabled_";
 
     // 严格、宽松模式的各选项
@@ -94,6 +95,10 @@ public class RelaxManager {
      * 获取指定APP的自动显示间隔（秒）
      */
     public int getAppInterval(CustomApp app) {
+        if (app == null || app.getPackageName() == null) {
+            return getMaxStrictInterval();
+        }
+        settlePendingStrictResetIfExpired(app);
         String key = KEY_SHOW_INTERVAL + app.getPackageName();
         return mmkv.getInt(key, getMaxStrictInterval());
     }
@@ -102,11 +107,13 @@ public class RelaxManager {
      * 设置指定APP的自动显示间隔（秒）
      */
     public void setAppInterval(CustomApp app, int seconds) {
-        String packageName = app.getPackageName();
+        String packageName = app == null ? null : app.getPackageName();
         if (packageName == null) return;
         
         String key = KEY_SHOW_INTERVAL + packageName;
-        mmkv.putInt(key, seconds).commit();
+        mmkv.putInt(key, seconds)
+            .putBoolean(KEY_LAST_CLOSE_RESET_RELAXED + packageName, false)
+            .commit();
 
         android.util.Log.d("SettingsManager", "APP " + packageName + " 设置时间间隔为: " + seconds + "秒");
         android.util.Log.d("SettingsManager", "  新设置将在下次关闭悬浮窗后生效");
@@ -218,18 +225,52 @@ public class RelaxManager {
      * 记录指定APP的悬浮窗关闭时间和使用的时间间隔
      */
     public void recordAppCloseTime(CustomApp app, int intervalSeconds) {
+        recordAppCloseTime(app, intervalSeconds, false);
+    }
+
+    /**
+     * 记录指定APP的悬浮窗关闭时间、使用的时间间隔及到期后是否需要切回严格档最长时长。
+     */
+    public void recordAppCloseTime(CustomApp app, int intervalSeconds, boolean resetRelaxedOnExpire) {
         Log.d(TAG, "recordAppCloseTime:" + intervalSeconds);
-        String packageName = app.getPackageName();
+        String packageName = app == null ? null : app.getPackageName();
         if (packageName == null) return;
-        
+
+        settlePendingStrictResetIfExpired(app);
         String timeKey = KEY_LAST_CLOSE_TIME + packageName;
         String intervalKey = KEY_LAST_CLOSE_INTERVAL + packageName;
+        String resetRelaxedKey = KEY_LAST_CLOSE_RESET_RELAXED + packageName;
         long currentTime = System.currentTimeMillis();
         /* 这里是分别对 2 个 key 进行设置 */
         mmkv.putLong(timeKey, currentTime)
             .putInt(intervalKey, intervalSeconds)
+            .putBoolean(resetRelaxedKey, resetRelaxedOnExpire && isRelaxedInterval(intervalSeconds))
             .commit();
         android.util.Log.d("SettingsManager", "记录APP " + packageName + " 关闭时间: " + formatTime(currentTime) + ", 使用间隔: " + intervalSeconds + "秒");
+    }
+
+    /**
+     * 若上次普通宽松解禁已到期，但因进程重建或休眠错过了内存定时器，则在此补齐“切回严格档最长时长”。
+     */
+    public boolean settlePendingStrictResetIfExpired(CustomApp app) {
+        if (app == null || app.getPackageName() == null) {
+            return false;
+        }
+        if (getRecordedRemainingTime(app) > 0) {
+            return false;
+        }
+        String packageName = app.getPackageName();
+        String resetRelaxedKey = KEY_LAST_CLOSE_RESET_RELAXED + packageName;
+        if (!mmkv.getBoolean(resetRelaxedKey, false)) {
+            return false;
+        }
+        mmkv.putBoolean(resetRelaxedKey, false).commit();
+        int storedInterval = mmkv.getInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval());
+        if (isRelaxedInterval(storedInterval)) {
+            setAppInterval(app, getMaxStrictInterval());
+            return true;
+        }
+        return false;
     }
     
     /**
@@ -254,12 +295,23 @@ public class RelaxManager {
      * @return 剩余时间（毫秒），如果可以自由使用则返回-1
      */
     public long getAppRemainingTime(CustomApp app) {
-        // 如果悬浮窗正在显示，且是当前APP，则不可用
-        if (com.book.mask.config.Share.isFloatingWindowVisible && app == com.book.mask.config.Share.currentApp) {
+        if (app == null) {
+            return -1;
+        }
+        long recordedRemaining = getRecordedRemainingTime(app);
+        if (recordedRemaining > 0) {
+            return recordedRemaining;
+        }
+        // 未处于解禁有效期内且悬浮窗正在当前 APP 显示时，返回 0 表示不可自由使用
+        String pkg = app.getPackageName();
+        if (com.book.mask.config.Share.isFloatingWindowVisible
+                && com.book.mask.config.Share.currentApp != null
+                && pkg != null
+                && pkg.equals(com.book.mask.config.Share.currentApp.getPackageName())) {
             return 0;
         }
 
-        return getRecordedRemainingTime(app);
+        return recordedRemaining;
     }
 
     /**
@@ -324,12 +376,31 @@ public class RelaxManager {
                 KEY_LAST_RELAXED_CLOSE_DATE + packageName,
                 KEY_LAST_CLOSE_TIME + packageName,
                 KEY_LAST_CLOSE_INTERVAL + packageName,
+                KEY_LAST_CLOSE_RESET_RELAXED + packageName,
                 KEY_APP_MONITORING_ENABLED + packageName,
         };
         for (String key : keys) {
             mmkv.removeValueForKey(key);
         }
         android.util.Log.d(TAG, "清除APP在RelaxManager中的所有设置: " + packageName);
+    }
+
+    /**
+     * 清除所有 APP 的关闭时间与解禁间隔记录（供“重置所有APP悬浮窗状态”使用）。
+     */
+    public void clearAllAppCloseRecords() {
+        String[] allKeys = mmkv.allKeys();
+        if (allKeys == null) {
+            return;
+        }
+        for (String key : allKeys) {
+            if (key.startsWith(KEY_LAST_CLOSE_TIME)
+                    || key.startsWith(KEY_LAST_CLOSE_INTERVAL)
+                    || key.startsWith(KEY_LAST_CLOSE_RESET_RELAXED)) {
+                mmkv.removeValueForKey(key);
+            }
+        }
+        android.util.Log.d(TAG, "已清除所有APP的解禁关闭记录");
     }
 
     /**

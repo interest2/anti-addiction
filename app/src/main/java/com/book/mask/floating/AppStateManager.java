@@ -67,8 +67,8 @@ public class AppStateManager {
         }
     }
 
-    // 定时器相关
-    private Map<CustomApp, Runnable> appTimers = new HashMap<>();
+    // 定时器相关（按包名索引，避免 CustomApp 实例替换导致键失配）
+    private final Map<String, Runnable> appTimers = new HashMap<>();
     private Runnable contentCheckRunnable;
     
     // 应用状态检测增强
@@ -211,6 +211,9 @@ public class AppStateManager {
 
         // 只在支持的APP中检测文本内容
         if (currentActiveApp != null && event.getPackageName() != null) {
+            if (stillInHidePeriod()) {
+                return;
+            }
             String packageName = event.getPackageName().toString();
             if (currentActiveApp.getPackageName().equals(packageName)) {
                 requestContentCheck("accessibility_content_changed");
@@ -274,11 +277,15 @@ public class AppStateManager {
                 return;
             }
 
-            boolean appManuallyHidden = Share.isAppManuallyHidden(currentActiveApp);
-            // 手动隐藏过悬浮窗、且有效期内
-            if (appManuallyHidden && stillInHidePeriod()) {
+            // 以持久化记录为准判断是否仍在解禁期限内
+            if (stillInHidePeriod()) {
+                ensureUnlockTimerScheduled(currentActiveApp);
+                if (listener != null) {
+                    listener.onAppLeft(currentActiveApp);
+                }
                 return;
             }
+            boolean appManuallyHidden = Share.isAppManuallyHidden(currentActiveApp);
 
             String currentPackageName = currentActiveApp.getPackageName();
             if (CustomAppManager.WECHAT_PACKAGE.equals(currentPackageName)) {
@@ -381,102 +388,203 @@ public class AppStateManager {
         return false;
     }
 
+    public boolean isAppUnlocked(CustomApp app) {
+        return isAppStillInHidePeriod(app);
+    }
+
     private boolean stillInHidePeriod() {
         return isAppStillInHidePeriod(currentActiveApp);
     }
 
     private boolean isAppStillInHidePeriod(CustomApp app) {
+        if (app == null || app.getPackageName() == null) {
+            return false;
+        }
         // 用持久化的关闭时间 + 间隔，判断是否仍在解禁期限内
         long remainingMillis = relaxManager.getRecordedRemainingTime(app);
         if (remainingMillis > 0) {
+            Share.setAppManuallyHidden(app, true);
             return true;
         }
-        Log.d(TAG, "手动隐藏已超期");
-        Share.setAppManuallyHidden(app, false);
+        cancelTimer(app);
+        relaxManager.settlePendingStrictResetIfExpired(app);
+        if (Share.isAppManuallyHidden(app)) {
+            Log.d(TAG, "手动隐藏已超期: " + app.getAppName());
+            Share.setAppManuallyHidden(app, false);
+        }
         return false;
     }
-    
+
+    private static boolean isSameApp(CustomApp first, CustomApp second) {
+        if (first == second) {
+            return true;
+        }
+        if (first == null || second == null) {
+            return false;
+        }
+        String firstPkg = first.getPackageName();
+        return firstPkg != null && firstPkg.equals(second.getPackageName());
+    }
+
+    private CustomApp resolveLatestApp(CustomApp fallback) {
+        if (fallback == null || fallback.getPackageName() == null) {
+            return fallback;
+        }
+        CustomApp latest = CustomAppManager.getInstance()
+                .getAppByPackageName(fallback.getPackageName());
+        return latest != null ? latest : fallback;
+    }
+
     /**
      * 创建定时器任务
      */
-
-    private Runnable createTimerTask(CustomApp app, boolean resetRelaxedModeOnTrigger) {
-        CustomApp appForTimer = app;
+    private Runnable createTimerTask(CustomApp app) {
+        String packageName = app.getPackageName();
 
         Runnable nextShowTask = () -> {
+            appTimers.remove(packageName);
+            CustomApp appForTimer = resolveLatestApp(app);
             Log.d(TAG, appForTimer + " 到达预期时间");
-            if (appForTimer != null) {
-                long leisureRemainingMillis =
-                        leisureTimeManager.getMaxLeisureTimeRemainingMillis();
-                if (leisureTimeManager.isAnyLeisureTimeActive()) {
-                    scheduleTimer(appForTimer,
-                            leisureRemainingMillis + 100, resetRelaxedModeOnTrigger);
-                    Log.d(TAG, "休闲时刻进行中，APP " + appForTimer.getAppName()
-                            + " 的自动显示定时器顺延至休闲结束");
-                    return;
-                }
+            if (appForTimer == null) {
+                return;
+            }
 
-                boolean beforeState = Share.isAppManuallyHidden(appForTimer);
-                String timerAppName = appForTimer.getAppName();
-                Log.d(TAG, "定时器触发 - APP: " + timerAppName + ", 设置前手动隐藏状态: " + beforeState);
+            long remainingMillis = relaxManager.getRecordedRemainingTime(appForTimer);
+            if (remainingMillis > 0) {
+                // uptimeMillis 定时器可能因休眠/校时提前或偏差触发，以持久化时间为准补足剩余时间
+                scheduleTimer(appForTimer, remainingMillis);
+                Log.d(TAG, "解禁尚未到期，重新对齐定时器，APP=" + appForTimer.getAppName()
+                        + "，剩余 " + remainingMillis + "ms");
+                return;
+            }
 
-                Share.setAppManuallyHidden(appForTimer, false);
+            long leisureRemainingMillis =
+                    leisureTimeManager.getMaxLeisureTimeRemainingMillis();
+            if (leisureTimeManager.isAnyLeisureTimeActive() && leisureRemainingMillis > 0) {
+                scheduleTimer(appForTimer, leisureRemainingMillis + 100);
+                Log.d(TAG, "休闲时刻进行中，APP " + appForTimer.getAppName()
+                        + " 的自动显示定时器顺延至休闲结束");
+                return;
+            }
 
-                boolean afterState = Share.isAppManuallyHidden(appForTimer);
-                Log.d(TAG, "解除APP " + timerAppName + " 的手动隐藏状态 - 设置后状态: " + afterState);
+            boolean beforeState = Share.isAppManuallyHidden(appForTimer);
+            String timerAppName = appForTimer.getAppName();
+            Log.d(TAG, "定时器触发 - APP: " + timerAppName + ", 设置前手动隐藏状态: " + beforeState);
 
-                // 如果是宽松模式，现在切换到严格模式
-                if (resetRelaxedModeOnTrigger
-                        && relaxManager.isAppRelaxedMode(appForTimer)) {
-                    relaxManager.setAppInterval(appForTimer, relaxManager.getMaxStrictInterval());
-                    Log.d(TAG, "APP " + timerAppName + " 宽松模式已切换到严格模式");
-                }
+            Share.setAppManuallyHidden(appForTimer, false);
+            if (relaxManager.settlePendingStrictResetIfExpired(appForTimer)) {
+                Log.d(TAG, "APP " + timerAppName + " 宽松模式已切换到严格模式");
+            }
 
-                // 检查当前是否在该APP中，如果是则尝试显示悬浮窗
-                if (currentActiveApp == appForTimer) {
-                    // 重新检测内容并显示悬浮窗
-                    Log.d(TAG, "开始重新检测内容 - APP: " + timerAppName);
-                    checkTextContentOptimized(true); // 使用强制检查模式
-                    Log.d(TAG, "自动重新显示悬浮窗 - 重新检测内容完成 - APP: " + timerAppName);
-                } else {
-                    String currentAppName = currentActiveApp != null ? currentActiveApp.getAppName() : "null";
-                    Log.d(TAG, "自动重新显示条件不满足 - 当前APP: " + currentAppName + ", 定时器APP: " + timerAppName + " (用户可能已离开该APP)");
-                }
-                
-                if (listener != null) {
-                    listener.onTimerTriggered(appForTimer);
-                }
+            boolean afterState = Share.isAppManuallyHidden(appForTimer);
+            Log.d(TAG, "解除APP " + timerAppName + " 的手动隐藏状态 - 设置后状态: " + afterState);
+
+            // 检查当前是否在该APP中，如果是则尝试显示悬浮窗
+            if (isSameApp(currentActiveApp, appForTimer)) {
+                // 重新检测内容并显示悬浮窗
+                Log.d(TAG, "开始重新检测内容 - APP: " + timerAppName);
+                checkTextContentOptimized(true); // 使用强制检查模式
+                Log.d(TAG, "自动重新显示悬浮窗 - 重新检测内容完成 - APP: " + timerAppName);
+            } else {
+                String currentAppName = currentActiveApp != null ? currentActiveApp.getAppName() : "null";
+                Log.d(TAG, "自动重新显示条件不满足 - 当前APP: " + currentAppName + ", 定时器APP: " + timerAppName + " (用户可能已离开该APP)");
+            }
+
+            if (listener != null) {
+                listener.onTimerTriggered(appForTimer);
             }
         };
         return nextShowTask;
     }
-    
+
     /**
      * 启动定时器
      */
     public void startTimer(CustomApp app, long interval) {
-        scheduleTimer(app, interval, true);
+        scheduleTimer(app, interval);
     }
 
     /**
      * 启动休闲解禁定时器；到期时不消耗或重置该 APP 的宽松模式。
      */
     public void startLeisureTimer(CustomApp app, long interval) {
-        scheduleTimer(app, interval, false);
+        scheduleTimer(app, interval);
     }
 
-    private void scheduleTimer(CustomApp app, long interval, boolean resetRelaxedModeOnTrigger) {
-        // 如果已有当前 APP 的定时显示任务，则移除它
-        if (appTimers.get(app) != null) {
-            autoShowHandler.removeCallbacks(appTimers.get(app));
+    public void syncUnlockTimer(CustomApp app) {
+        if (app == null || app.getPackageName() == null) {
+            return;
         }
+        long remainingMillis = relaxManager.getRecordedRemainingTime(app);
+        if (remainingMillis > 0) {
+            scheduleTimer(app, remainingMillis);
+        } else {
+            cancelTimer(app);
+        }
+    }
+
+    private void ensureUnlockTimerScheduled(CustomApp app) {
+        if (app == null || app.getPackageName() == null) {
+            return;
+        }
+        if (!appTimers.containsKey(app.getPackageName())) {
+            syncUnlockTimer(app);
+        }
+    }
+
+    private void cancelTimer(CustomApp app) {
+        if (app == null || app.getPackageName() == null) {
+            return;
+        }
+        Runnable existing = appTimers.remove(app.getPackageName());
+        if (existing != null && autoShowHandler != null) {
+            autoShowHandler.removeCallbacks(existing);
+        }
+    }
+
+    public void cancelAllUnlockTimers() {
+        if (autoShowHandler != null && appTimers != null) {
+            for (Runnable timer : appTimers.values()) {
+                autoShowHandler.removeCallbacks(timer);
+            }
+            appTimers.clear();
+        }
+    }
+
+    /**
+     * 服务连接时恢复仍在有效期内的解禁状态与到期定时器，并结算离线期间已到期的宽松回退。
+     */
+    public void restoreActiveUnlockStates() {
+        for (CustomApp app : CustomAppManager.getInstance().getAllApps()) {
+            if (app == null || app.getPackageName() == null) {
+                continue;
+            }
+            long remainingMillis = relaxManager.getRecordedRemainingTime(app);
+            if (remainingMillis > 0) {
+                Share.setAppManuallyHidden(app, true);
+                scheduleTimer(app, remainingMillis);
+                Log.d(TAG, "恢复APP解禁状态与定时器: " + app.getAppName()
+                        + ", 剩余 " + remainingMillis + "ms");
+            } else {
+                Share.setAppManuallyHidden(app, false);
+                relaxManager.settlePendingStrictResetIfExpired(app);
+            }
+        }
+    }
+
+    private void scheduleTimer(CustomApp app, long interval) {
+        if (app == null || app.getPackageName() == null) {
+            return;
+        }
+        String packageName = app.getPackageName();
+        cancelTimer(app);
 
         // 创建新的定时任务
-        Runnable nextShowTask = createTimerTask(app, resetRelaxedModeOnTrigger);
+        Runnable nextShowTask = createTimerTask(app);
 
         // 使用当前的时间间隔安排下次显示
-        autoShowHandler.postDelayed(nextShowTask, interval);
-        appTimers.put(app, nextShowTask);
+        autoShowHandler.postDelayed(nextShowTask, Math.max(0L, interval));
+        appTimers.put(packageName, nextShowTask);
 
         String intervalText = RelaxManager.getIntervalDisplayText((int)(interval / 1000));
         Log.d(TAG, "计划在" + intervalText + "后自动重新显示悬浮窗 (APP: " + app.getAppName() + ")");
@@ -740,7 +848,7 @@ public class AppStateManager {
                 return;
             }
             pendingPackageConfirmation = null;
-            if (currentActiveApp != expectedApp || currentActiveApp == null) {
+            if (!isSameApp(currentActiveApp, expectedApp) || currentActiveApp == null) {
                 return;
             }
 
@@ -781,22 +889,25 @@ public class AppStateManager {
     private void applyConfirmedPackage(String packageName, String source) {
         CustomApp detectedApp = detectSupportedApp(packageName);
         if (detectedApp != null) {
-            if (detectedApp != currentActiveApp) {
+            if (!isSameApp(detectedApp, currentActiveApp)) {
                 boolean enteringWechat = CustomAppManager.WECHAT_PACKAGE.equals(packageName);
-                if (enteringWechat
-                        && Share.isAppManuallyHidden(detectedApp)
-                        && isAppStillInHidePeriod(detectedApp)) {
-                    // 微信仍处于正常解禁/休闲手动隐藏有效期内，沿用原解禁到期定时器
+                if (isAppStillInHidePeriod(detectedApp)) {
+                    // 目标 APP 仍处于解禁/休闲有效期内：彻底清理前一个 APP 残留的悬浮窗（含 SystemUI 暂停态）
+                    if (enteringWechat) {
+                        clearWechatBlockDelay();
+                    }
                     if (currentActiveApp != null) {
                         confirmCurrentAppLeft(source, true);
                     } else if (listener != null) {
                         listener.onAppLeft(detectedApp);
                     }
                     cancelPendingContentCheck();
+                    lastDetectionNotTarget.remove(detectedApp.getPackageName());
                     currentActiveApp = detectedApp;
                     Share.currentApp = currentActiveApp;
+                    syncUnlockTimer(detectedApp);
                     setSuspendedForSystemUi(false);
-                    Log.d(TAG, source + "进入已解禁微信，继续等待解禁结束");
+                    Log.d(TAG, source + "进入已解禁 APP: " + detectedApp.getAppName() + "，继续等待解禁结束");
                     return;
                 }
 
@@ -809,6 +920,7 @@ public class AppStateManager {
                     if (currentActiveApp != null) {
                         confirmCurrentAppLeft(source, true);
                     }
+                    setSuspendedForSystemUi(false);
                     cancelPendingContentCheck();
                     currentActiveApp = detectedApp;
                     Share.currentApp = currentActiveApp;
@@ -822,10 +934,9 @@ public class AppStateManager {
                 }
 
                 if (currentActiveApp != null) {
-                    Log.d(TAG, source + "确认离开 APP: " + currentActiveApp.getAppName());
-                    rememberNextEntryDisplayOrder(currentActiveApp);
-                    Share.clearAppState(currentActiveApp);
+                    confirmCurrentAppLeft(source, true);
                 }
+                setSuspendedForSystemUi(false);
 
                 cancelPendingContentCheck();
                 currentActiveApp = detectedApp;
@@ -836,7 +947,7 @@ public class AppStateManager {
                 lastDetectionNotTarget.remove(detectedApp.getPackageName());
                 boolean shouldShowBeforeContentCheck = !shouldDetectBeforeShow
                         && !suspendedForSystemUi
-                        && !Share.isAppManuallyHidden(detectedApp);
+                        && !isAppStillInHidePeriod(detectedApp);
                 if (shouldDetectBeforeShow) {
                     Log.d(TAG, "上次离开 " + detectedApp.getAppName()
                             + " 时页面未检测到目标关键词，本次先检测页面文字，再决定是否显示悬浮窗");
@@ -857,7 +968,13 @@ public class AppStateManager {
                     checkTextContentOptimized(false, "entry_direct_check");
                 }
             } else if (listener == null || !listener.isChallengeActive()) {
-                requestContentCheck(source + "_same_target_package");
+                currentActiveApp = detectedApp;
+                Share.currentApp = currentActiveApp;
+                if (stillInHidePeriod()) {
+                    ensureUnlockTimerScheduled(currentActiveApp);
+                } else {
+                    requestContentCheck(source + "_same_target_package");
+                }
             }
             return;
         }
@@ -957,6 +1074,11 @@ public class AppStateManager {
 
     public void onUserPresent() {
         if (currentActiveApp != null) {
+            if (isAppStillInHidePeriod(currentActiveApp)) {
+                syncUnlockTimer(currentActiveApp);
+                Log.d(TAG, "用户解锁后APP仍在解禁期内，已重新校准定时器: " + currentActiveApp.getAppName());
+                return;
+            }
             Log.d(TAG, "用户解锁后重新检测APP: " + currentActiveApp.getAppName());
             checkTextContentOptimized();
             return;
@@ -975,7 +1097,7 @@ public class AppStateManager {
 
     public void onWechatBlockDelayChanged() {
         clearWechatBlockDelay();
-        if (isUncoveredWechat() && !Share.isAppManuallyHidden(currentActiveApp)) {
+        if (isUncoveredWechat() && !isAppStillInHidePeriod(currentActiveApp)) {
             if (appSettingsManager.isWechatBlockDelayEnabled()) {
                 scheduleWechatBlockCheck(currentActiveApp);
             } else {
@@ -1024,7 +1146,7 @@ public class AppStateManager {
         boolean shouldDetectBeforeShow = lastDetectionNotTarget.getOrDefault(
                         app.getPackageName(), false)
                 && !leisureTimeManager.isAnyLeisureTimeActive()
-                && !Share.isAppManuallyHidden(app);
+                && !isAppStillInHidePeriod(app);
         detectBeforeShowOnNextEntry.put(app.getPackageName(), shouldDetectBeforeShow);
         Log.d(TAG, "记录 " + app.getAppName() + " 下次进入策略: "
                 + (shouldDetectBeforeShow ? "先检测再决定是否显示" : "按常规抢先显示"));
@@ -1042,12 +1164,7 @@ public class AppStateManager {
 
     public void cleanup() {
         // 清理所有APP的定时器
-        if (autoShowHandler != null && appTimers != null) {
-            for (Runnable timer : appTimers.values()) {
-                autoShowHandler.removeCallbacks(timer);
-            }
-            appTimers.clear();
-        }
+        cancelAllUnlockTimers();
         
         // 清理应用状态检测Handler
         if (appStateHandler != null && appStateCheckRunnable != null) {

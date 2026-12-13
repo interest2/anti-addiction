@@ -207,7 +207,8 @@ public class FloatService extends AccessibilityService
             }
         });
         
-        // 启动应用状态检测增强机制
+        // 启动应用状态检测增强机制，并从持久化记录恢复未到期解禁状态
+        appStateManager.restoreActiveUnlockStates();
         appStateManager.initAppStateEnhancement();
     }
     
@@ -252,17 +253,23 @@ public class FloatService extends AccessibilityService
         logInfoOfLeisure(currentActiveApp, leisureMode, leisureSeconds);
 
         // 休闲时刻不消耗该 APP 的宽松次数
-        // 记录本次关闭时间，供暖窗口复用期间按"记录的剩余时长"判断是否仍应隐藏
-        relaxManager.recordAppCloseTime(currentActiveApp, leisureSeconds);
+        // 仅在休闲剩余时长不短于该 APP 当前已有解禁剩余时长时覆盖记录，避免缩短原有解禁
+        long existingRemainingMs = relaxManager.getRecordedRemainingTime(currentActiveApp);
+        long leisureRemainingMs = leisureSeconds * 1000L;
+        if (leisureRemainingMs >= existingRemainingMs) {
+            relaxManager.recordAppCloseTime(currentActiveApp, leisureSeconds, false);
+        }
         // 标为手动隐藏，防止后续检测
         Share.setAppManuallyHidden(currentActiveApp, true);
+        Share.clearAppState(currentActiveApp);
         // 取消排队的页面检测任务
         appStateManager.pauseDetectionForLeisureTime(currentActiveApp);
 
         // 悬浮窗的隐藏、到期恢复定时器
         floatingWindowManager.hideFloatingWindow();
         appStateManager.onAppUnlocked(currentActiveApp);
-        appStateManager.startLeisureTimer(currentActiveApp, leisureSeconds * 1000L);
+        appStateManager.startLeisureTimer(
+                currentActiveApp, Math.max(leisureRemainingMs, existingRemainingMs));
         return true;
     }
 
@@ -295,12 +302,14 @@ public class FloatService extends AccessibilityService
             notifyHomeFragmentUpdate(currentActiveApp);
         }
 
+        boolean usedRelaxedInterval = relaxManager.isAppRelaxedMode(currentActiveApp);
         int intervalSeconds = relaxManager.getAppInterval(currentActiveApp);
         long interval = intervalSeconds * 1000L;
         Log.d(TAG, "APP " + appName + " 本次关闭时长: " + intervalSeconds + "秒");
 
-        relaxManager.recordAppCloseTime(currentActiveApp, intervalSeconds);
+        relaxManager.recordAppCloseTime(currentActiveApp, intervalSeconds, usedRelaxedInterval);
         Share.setAppManuallyHidden(currentActiveApp, true);
+        Share.clearAppState(currentActiveApp);
         floatingWindowManager.hideFloatingWindow();
         appStateManager.onAppUnlocked(currentActiveApp);
         appStateManager.startTimer(currentActiveApp, interval);
@@ -328,7 +337,8 @@ public class FloatService extends AccessibilityService
                 // 屏幕解锁后，重新检查当前APP状态
                 CustomApp currentActiveApp = Share.currentApp;
                 if (currentActiveApp != null && "target".equals(Share.getAppState(currentActiveApp))) {
-                    boolean appManuallyHidden = Share.isAppManuallyHidden(currentActiveApp);
+                    boolean appManuallyHidden =
+                            appStateManager != null && appStateManager.isAppUnlocked(currentActiveApp);
                     if (!floatingWindowManager.isFloatingWindowVisible() && !appManuallyHidden) {
                         handler.postDelayed(() -> {
                             String appName = currentActiveApp.getAppName();
@@ -409,6 +419,20 @@ public class FloatService extends AccessibilityService
 
     public static boolean isServiceRunning() {
         return instance != null;
+    }
+
+    /**
+     * 重置所有 APP 的悬浮窗/解禁状态：同步清空持久化关闭记录、内存态与恢复定时器。
+     */
+    public static void resetAllFloatingStates(android.content.Context context) {
+        if (context != null) {
+            new RelaxManager(context).clearAllAppCloseRecords();
+        }
+        Share.appManuallyHidden.clear();
+        Share.appStates.clear();
+        if (instance != null && instance.appStateManager != null) {
+            instance.appStateManager.cancelAllUnlockTimers();
+        }
     }
 
     /**

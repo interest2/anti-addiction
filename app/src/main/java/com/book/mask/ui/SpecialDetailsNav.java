@@ -14,7 +14,7 @@ import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
 import com.book.mask.config.PackageLogManager;
-import com.book.mask.config.Share;
+import com.book.mask.floating.FloatService;
 import com.book.mask.personalize.RelaxManager;
 
 import java.util.List;
@@ -53,10 +53,7 @@ public class SpecialDetailsNav extends Fragment {
                 .create();
 
         dialogView.findViewById(R.id.btn_reset_floating_state).setOnClickListener(v -> {
-            java.util.Set<String> keys = Share.appManuallyHidden.keySet();
-            for (String key : keys) {
-                Share.appManuallyHidden.put(key, false);
-            }
+            FloatService.resetAllFloatingStates(requireContext());
             dialog.dismiss();
             UiFeedback.show(requireContext(), "所有APP悬浮窗状态已重置");
         });
