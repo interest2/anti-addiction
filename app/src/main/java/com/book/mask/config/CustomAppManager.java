@@ -18,6 +18,7 @@ public class CustomAppManager {
     public static final String PREF_NAME = "custom_apps";
     public static final String KEY_CUSTOM_APPS = "custom_apps_list";
     public static final String KEY_DEFAULT_APP_MODIFY = "predefined_apps_modifications";
+    public static final String KEY_APP_ORDER = "app_package_order";
 
     /*预置支持 APP 的包名常量*/
     public static final String XHS_PACKAGE = "com.xingin.xhs";
@@ -39,6 +40,8 @@ public class CustomAppManager {
     private final List<CustomApp> defaultApps = buildDefaultApps();
     // 预定义APP的修改记录
     private List<CustomApp> predefinedAppModifications;
+    // 首页卡片展示顺序（包名列表）
+    private List<String> appPackageOrder;
 
     private static List<CustomApp> buildDefaultApps() {
         List<CustomApp> copies = new ArrayList<>();
@@ -64,6 +67,7 @@ public class CustomAppManager {
         this.gson = new Gson();
         loadCustomApps();
         loadPredefinedAppModifications();
+        loadAppPackageOrder();
     }
 
     public static synchronized CustomAppManager getInstance() {
@@ -151,19 +155,72 @@ public class CustomAppManager {
     }
     
     /**
-     * 获取所有APP（包括预定义和自定义）
+     * 获取所有APP（包括预定义和自定义），按用户保存的卡片顺序排列。
      */
     public List<CustomApp> getAllApps() {
-        List<CustomApp> allApps = new ArrayList<>();
-        // 添加预定义应用（优先使用修改后的版本）
+        java.util.Map<String, CustomApp> byPackage = new java.util.LinkedHashMap<>();
+        // 添加预定义应用（优先使用修改后的版本，保持实例引用稳定）
         for (CustomApp predefinedApp : defaultApps) {
             CustomApp modifiedApp = getModifiedPredefinedApp(predefinedApp.getPackageName());
-            allApps.add(modifiedApp != null ? modifiedApp : predefinedApp);
+            CustomApp effective = modifiedApp != null ? modifiedApp : predefinedApp;
+            byPackage.put(effective.getPackageName(), effective);
         }
         // 添加自定义应用
-        allApps.addAll(customApps);
+        for (CustomApp customApp : customApps) {
+            if (customApp != null && customApp.getPackageName() != null) {
+                byPackage.put(customApp.getPackageName(), customApp);
+            }
+        }
+
+        List<CustomApp> ordered = new ArrayList<>(byPackage.size());
+        if (appPackageOrder != null) {
+            for (String pkg : appPackageOrder) {
+                CustomApp app = byPackage.remove(pkg);
+                if (app != null) {
+                    ordered.add(app);
+                }
+            }
+        }
+        ordered.addAll(byPackage.values());
         Log.d(TAG, "customApps: " + customApps);
-        return allApps;
+        return ordered;
+    }
+
+    /**
+     * 获取当前所有 APP 按展示顺序排列的包名列表。
+     */
+    public List<String> getCurrentAppOrderPackages() {
+        List<CustomApp> allApps = getAllApps();
+        List<String> packages = new ArrayList<>(allApps.size());
+        for (CustomApp app : allApps) {
+            if (app != null && app.getPackageName() != null) {
+                packages.add(app.getPackageName());
+            }
+        }
+        return packages;
+    }
+
+    /**
+     * 更新并持久化首页卡片顺序（按包名列表）。
+     */
+    public void updateAppOrder(List<String> orderedPackages) {
+        this.appPackageOrder = normalizePackageOrder(orderedPackages, true);
+        saveAppPackageOrder();
+    }
+
+    /**
+     * 根据当前卡片列表顺序持久化首页卡片顺序。
+     */
+    public void updateAppOrderFromApps(List<CustomApp> orderedApps) {
+        List<String> packages = new ArrayList<>();
+        if (orderedApps != null) {
+            for (CustomApp app : orderedApps) {
+                if (app != null && app.getPackageName() != null) {
+                    packages.add(app.getPackageName());
+                }
+            }
+        }
+        updateAppOrder(packages);
     }
     
     /**
@@ -258,6 +315,9 @@ public class CustomAppManager {
         }
         if (removed) {
             saveCustomApps();
+            if (appPackageOrder != null && appPackageOrder.remove(packageName)) {
+                saveAppPackageOrder();
+            }
             Log.d(TAG, "Removed custom app: " + packageName);
         }
         return removed;
@@ -486,6 +546,68 @@ public class CustomAppManager {
             mmkv.putString(KEY_DEFAULT_APP_MODIFY, json).commit();
         } catch (Exception e) {
             Log.e("CustomAppManager", "Error saving predefined app modifications", e);
+        }
+    }
+
+    /**
+     * 从 MMKV 加载首页卡片顺序；若存在已失效或重复包名则就地清洗回写。
+     */
+    private void loadAppPackageOrder() {
+        if (mmkv == null) {
+            appPackageOrder = new ArrayList<>();
+            return;
+        }
+
+        String json = mmkv.getString(KEY_APP_ORDER, "[]");
+        List<String> rawOrder = null;
+        try {
+            Type type = new TypeToken<List<String>>() {}.getType();
+            rawOrder = gson.fromJson(json, type);
+        } catch (Exception e) {
+            Log.e(TAG, "Error loading app package order", e);
+        }
+
+        appPackageOrder = normalizePackageOrder(rawOrder, true);
+        if (rawOrder != null && !appPackageOrder.equals(rawOrder)) {
+            saveAppPackageOrder();
+        }
+    }
+
+    private List<String> normalizePackageOrder(List<String> rawOrder, boolean requireExisting) {
+        List<String> normalized = new ArrayList<>();
+        if (rawOrder == null) {
+            return normalized;
+        }
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        for (String pkg : rawOrder) {
+            if (pkg == null) {
+                continue;
+            }
+            String cleaned = sanitizePackageName(pkg);
+            if (!isValidPackageName(cleaned)) {
+                continue;
+            }
+            if (requireExisting && !isPackageNameExists(cleaned)) {
+                continue;
+            }
+            if (seen.add(cleaned)) {
+                normalized.add(cleaned);
+            }
+        }
+        return normalized;
+    }
+
+    private void saveAppPackageOrder() {
+        if (mmkv == null) {
+            Log.w(TAG, "Cannot save app package order: MMKV unavailable");
+            return;
+        }
+
+        try {
+            String json = gson.toJson(appPackageOrder);
+            mmkv.putString(KEY_APP_ORDER, json).commit();
+        } catch (Exception e) {
+            Log.e(TAG, "Error saving app package order", e);
         }
     }
 }

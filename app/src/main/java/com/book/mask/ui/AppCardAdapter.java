@@ -141,6 +141,30 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         notifyDataSetChanged();
     }
 
+    public List<CustomApp> getApps() {
+        return apps;
+    }
+
+    public boolean moveItem(int fromPosition, int toPosition) {
+        if (apps == null
+                || fromPosition < 0 || fromPosition >= apps.size()
+                || toPosition < 0 || toPosition >= apps.size()
+                || fromPosition == toPosition) {
+            return false;
+        }
+        if (fromPosition < toPosition) {
+            for (int i = fromPosition; i < toPosition; i++) {
+                java.util.Collections.swap(apps, i, i + 1);
+            }
+        } else {
+            for (int i = fromPosition; i > toPosition; i--) {
+                java.util.Collections.swap(apps, i, i - 1);
+            }
+        }
+        notifyItemMoved(fromPosition, toPosition);
+        return true;
+    }
+
     public void refreshCountdowns() {
         if (apps == null || relaxManager == null) {
             return;

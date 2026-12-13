@@ -17,6 +17,7 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -35,6 +36,7 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.book.mask.R;
@@ -71,6 +73,8 @@ public class HomeNav extends Fragment implements
     // APP卡片相关
     private RecyclerView rvAppCards;
     private AppCardAdapter appCardAdapter;
+    private ItemTouchHelper itemTouchHelper;
+    private boolean isDraggingCard = false;
     private List<CustomApp> allApps; // 包含预定义APP和自定义APP
     private TextView permissionStatusView;
     private TextView permissionOptionalView;
@@ -715,6 +719,104 @@ public class HomeNav extends Fragment implements
             appCardAdapter = new AppCardAdapter(
                     allApps, relaxManager, this, this, this, this, this::showAddAppDialog);
             rvAppCards.setAdapter(appCardAdapter);
+            rvAppCards.setClipChildren(false);
+            rvAppCards.setClipToPadding(false);
+
+            itemTouchHelper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
+                private boolean orderChangedDuringDrag = false;
+
+                @Override
+                public boolean isItemViewSwipeEnabled() {
+                    return false;
+                }
+
+                @Override
+                public int getMovementFlags(
+                        @NonNull RecyclerView recyclerView,
+                        @NonNull RecyclerView.ViewHolder viewHolder) {
+                    if (appCardAdapter == null
+                            || !(viewHolder instanceof AppCardAdapter.AppCardViewHolder)) {
+                        return makeMovementFlags(0, 0);
+                    }
+                    int dragFlags = ItemTouchHelper.UP
+                            | ItemTouchHelper.DOWN
+                            | ItemTouchHelper.LEFT
+                            | ItemTouchHelper.RIGHT;
+                    return makeMovementFlags(dragFlags, 0);
+                }
+
+                @Override
+                public boolean canDropOver(
+                        @NonNull RecyclerView recyclerView,
+                        @NonNull RecyclerView.ViewHolder current,
+                        @NonNull RecyclerView.ViewHolder target) {
+                    return target instanceof AppCardAdapter.AppCardViewHolder;
+                }
+
+                @Override
+                public boolean onMove(
+                        @NonNull RecyclerView recyclerView,
+                        @NonNull RecyclerView.ViewHolder viewHolder,
+                        @NonNull RecyclerView.ViewHolder target) {
+                    if (appCardAdapter == null
+                            || !(target instanceof AppCardAdapter.AppCardViewHolder)) {
+                        return false;
+                    }
+                    boolean moved = appCardAdapter.moveItem(
+                            viewHolder.getAdapterPosition(),
+                            target.getAdapterPosition());
+                    if (moved) {
+                        orderChangedDuringDrag = true;
+                    }
+                    return moved;
+                }
+
+                @Override
+                public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
+                }
+
+                @Override
+                public void onSelectedChanged(
+                        @Nullable RecyclerView.ViewHolder viewHolder,
+                        int actionState) {
+                    super.onSelectedChanged(viewHolder, actionState);
+                    if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                        isDraggingCard = true;
+                        orderChangedDuringDrag = false;
+                        viewHolder.itemView.setPressed(false);
+                        viewHolder.itemView.performHapticFeedback(
+                                HapticFeedbackConstants.LONG_PRESS);
+                        viewHolder.itemView.animate()
+                                .scaleX(1.04f)
+                                .scaleY(1.04f)
+                                .alpha(0.92f)
+                                .setDuration(120)
+                                .start();
+                        viewHolder.itemView.setTranslationZ(dp(8));
+                    }
+                }
+
+                @Override
+                public void clearView(
+                        @NonNull RecyclerView recyclerView,
+                        @NonNull RecyclerView.ViewHolder viewHolder) {
+                    super.clearView(recyclerView, viewHolder);
+                    viewHolder.itemView.animate().cancel();
+                    viewHolder.itemView.setScaleX(1f);
+                    viewHolder.itemView.setScaleY(1f);
+                    viewHolder.itemView.setAlpha(1f);
+                    viewHolder.itemView.setTranslationZ(0f);
+                    isDraggingCard = false;
+                    if (orderChangedDuringDrag && appCardAdapter != null) {
+                        orderChangedDuringDrag = false;
+                        customAppManager.updateAppOrderFromApps(appCardAdapter.getApps());
+                    }
+                    if (appCardAdapter != null) {
+                        appCardAdapter.refreshCountdowns();
+                    }
+                }
+            });
+            itemTouchHelper.attachToRecyclerView(rvAppCards);
         }
     }
 
@@ -1520,6 +1622,8 @@ public class HomeNav extends Fragment implements
                     new Handler().postDelayed(() -> {
                         dialog.dismiss();
                         // 删除APP并立即清理每-APP设置；先快照以便撤销时恢复
+                        List<String> orderBeforeDelete =
+                                customAppManager.getCurrentAppOrderPackages();
                         boolean removed = customAppManager.removeCustomApp(packageName);
                         if (removed) {
                             android.util.Log.d(TAG, "已删除自定义APP: " + packageName);
@@ -1529,7 +1633,7 @@ public class HomeNav extends Fragment implements
                             appSettingsManager.clearAppSettings(packageName);
                             relaxManager.clearAppSettings(packageName);
                             updateAppCardsDisplay();
-                            showDeleteUndo(app, snapshot);
+                            showDeleteUndo(app, snapshot, orderBeforeDelete);
                         } else {
                             UiFeedback.showError(requireContext(), "删除失败");
                         }
@@ -1675,7 +1779,10 @@ public class HomeNav extends Fragment implements
         answerEdit.requestFocus();
     }
 
-    private void showDeleteUndo(CustomApp deletedApp, AppSettingsSnapshot snapshot) {
+    private void showDeleteUndo(
+            CustomApp deletedApp,
+            AppSettingsSnapshot snapshot,
+            List<String> orderBeforeDelete) {
         Snackbar snackbar = UiFeedback.make(requireView(), "已删除")
                 .setAction("撤销", v -> {
                     boolean restored = customAppManager.addCustomApp(
@@ -1687,6 +1794,7 @@ public class HomeNav extends Fragment implements
                         // 每-APP设置已在删除时清理，此处从快照一并恢复
                         appSettingsManager.restoreFrom(snapshot, deletedApp.getPackageName());
                         relaxManager.restoreFrom(snapshot, deletedApp.getPackageName());
+                        customAppManager.updateAppOrder(orderBeforeDelete);
                         updateAppCardsDisplay();
                     }
                 });
@@ -1738,6 +1846,11 @@ public class HomeNav extends Fragment implements
     @Override
     public void onDestroyView() {
         stopCountdown();
+        if (itemTouchHelper != null) {
+            itemTouchHelper.attachToRecyclerView(null);
+            itemTouchHelper = null;
+        }
+        isDraggingCard = false;
         rvAppCards = null;
         appCardAdapter = null;
         permissionStatusView = null;
@@ -1767,8 +1880,8 @@ public class HomeNav extends Fragment implements
             countdownRunnable = new Runnable() {
                 @Override
                 public void run() {
-                    // 仅局部刷新有倒计时变化的卡片，避免整表重置取消点击事件
-                    if (appCardAdapter != null) {
+                    // 仅局部刷新有倒计时变化的卡片，避免整表重置取消点击事件；拖拽期间暂停刷新
+                    if (!isDraggingCard && appCardAdapter != null) {
                         appCardAdapter.refreshCountdowns();
                     }
                     // 每秒更新一次

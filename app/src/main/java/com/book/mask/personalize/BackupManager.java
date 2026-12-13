@@ -46,6 +46,7 @@ public class BackupManager {
     private static final String KEY_CUSTOM_APPS_LIST = CustomAppManager.KEY_CUSTOM_APPS;
     private static final String KEY_PREDEFINED_MODIFICATIONS =
             CustomAppManager.KEY_DEFAULT_APP_MODIFY;
+    private static final String KEY_APP_ORDER = CustomAppManager.KEY_APP_ORDER;
 
     // 个性化：字符串型配置键（均引用各 manager 的原始常量定义）
     private static final String[] PERSONALIZE_STRING_KEYS = {
@@ -230,6 +231,9 @@ public class BackupManager {
         home.put("customAppsList", customApps.getString(KEY_CUSTOM_APPS_LIST, "[]"));
         home.put("predefinedModifications",
                 customApps.getString(KEY_PREDEFINED_MODIFICATIONS, "[]"));
+        if (customApps.contains(KEY_APP_ORDER)) {
+            home.put("appOrder", customApps.getString(KEY_APP_ORDER, "[]"));
+        }
         // 各卡片的警示语来源、悬浮窗大小
         home.put("appSettings", buildPerAppSettings());
         return home;
@@ -351,6 +355,7 @@ public class BackupManager {
         if (home != null) {
             importCustomApps(home, result);
             importPredefinedModifications(home, result);
+            importAppOrder(home, result);
             importPerAppSettings(home, result);
         }
 
@@ -410,6 +415,25 @@ public class BackupManager {
             } catch (Exception e) {
                 result.skipped++;
             }
+        }
+    }
+
+    private void importAppOrder(JsonObject home, ImportResult result) {
+        JsonArray arr = optArrayFromString(home, "appOrder");
+        if (arr == null) {
+            return;
+        }
+        List<String> orderedPackages = new ArrayList<>();
+        for (JsonElement el : arr) {
+            if (el != null && el.isJsonPrimitive()) {
+                orderedPackages.add(el.getAsString());
+            } else {
+                result.skipped++;
+            }
+        }
+        CustomAppManager.getInstance().updateAppOrder(orderedPackages);
+        if (!orderedPackages.isEmpty()) {
+            result.imported++;
         }
     }
 
