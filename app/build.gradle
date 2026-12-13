@@ -19,8 +19,8 @@ android {
         applicationId "com.book.mask"
         minSdk 24
         targetSdk 35
-        versionCode 72
-        versionName "3.3.1"
+        versionCode 74
+        versionName "3.3.2"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 

@@ -132,9 +132,6 @@ public class HomeNav extends Fragment implements
         }
         refreshPermissionStatus();
 
-        // 启动倒计时更新
-        startCountdown();
-        
         return view;
     }
 
@@ -694,9 +691,14 @@ public class HomeNav extends Fragment implements
         android.util.Log.d("HomeFragment", "RecyclerView找到: " + (rvAppCards != null));
         
         if (rvAppCards != null) {
-            // 使用GridLayoutManager实现两列布局
+            // 使用GridLayoutManager实现两列布局；禁用内部纵向滚动，避免与外层ScrollView抢夺触摸拦截
             androidx.recyclerview.widget.GridLayoutManager layoutManager =
-                    new androidx.recyclerview.widget.GridLayoutManager(requireContext(), 2);
+                    new androidx.recyclerview.widget.GridLayoutManager(requireContext(), 2) {
+                        @Override
+                        public boolean canScrollVertically() {
+                            return false;
+                        }
+                    };
             layoutManager.setSpanSizeLookup(new androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
                 @Override
                 public int getSpanSize(int position) {
@@ -706,6 +708,10 @@ public class HomeNav extends Fragment implements
                 }
             });
             rvAppCards.setLayoutManager(layoutManager);
+            if (rvAppCards.getItemAnimator() instanceof androidx.recyclerview.widget.SimpleItemAnimator) {
+                ((androidx.recyclerview.widget.SimpleItemAnimator) rvAppCards.getItemAnimator())
+                        .setSupportsChangeAnimations(false);
+            }
             appCardAdapter = new AppCardAdapter(
                     allApps, relaxManager, this, this, this, this, this::showAddAppDialog);
             rvAppCards.setAdapter(appCardAdapter);
@@ -1731,6 +1737,9 @@ public class HomeNav extends Fragment implements
 
     @Override
     public void onDestroyView() {
+        stopCountdown();
+        rvAppCards = null;
+        appCardAdapter = null;
         permissionStatusView = null;
         permissionOptionalView = null;
         super.onDestroyView();
@@ -1753,22 +1762,25 @@ public class HomeNav extends Fragment implements
         if (countdownHandler == null) {
             countdownHandler = new Handler(Looper.getMainLooper());
         }
-        
+
         if (countdownRunnable == null) {
             countdownRunnable = new Runnable() {
                 @Override
                 public void run() {
-                    // 更新APP卡片数据
+                    // 仅局部刷新有倒计时变化的卡片，避免整表重置取消点击事件
                     if (appCardAdapter != null) {
-                        appCardAdapter.updateData(allApps);
+                        appCardAdapter.refreshCountdowns();
                     }
                     // 每秒更新一次
-                    countdownHandler.postDelayed(this, 1000);
+                    if (countdownHandler != null) {
+                        countdownHandler.postDelayed(this, 1000);
+                    }
                 }
             };
         }
-        
-        countdownHandler.post(countdownRunnable);
+
+        countdownHandler.removeCallbacks(countdownRunnable);
+        countdownHandler.postDelayed(countdownRunnable, 1000);
     }
     
     /**
