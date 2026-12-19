@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -147,7 +148,11 @@ public class SettingsNav extends Fragment {
         ImageView imageView = new ImageView(requireContext());
         int size = (int) (280 * getResources().getDisplayMetrics().density);
         imageView.setLayoutParams(new ViewGroup.LayoutParams(size, size));
-        imageView.setImageResource(R.drawable.appreciate_1);
+        try (InputStream input = getResources().openRawResource(R.raw.appreciate_1)) {
+            imageView.setImageBitmap(BitmapFactory.decodeStream(input));
+        } catch (Exception e) {
+            android.util.Log.e(TAG, "加载打赏图片失败", e);
+        }
         imageView.setAdjustViewBounds(true);
         new android.app.AlertDialog.Builder(requireContext())
                 .setTitle(R.string.appreciate_dialog_title)
@@ -193,7 +198,7 @@ public class SettingsNav extends Fragment {
                 UiFeedback.showError(requireContext(), "保存失败：无法创建图片文件");
                 return;
             }
-            try (InputStream input = getResources().openRawResource(R.drawable.appreciate_1);
+            try (InputStream input = getResources().openRawResource(R.raw.appreciate_1);
                  OutputStream output = requireContext().getContentResolver().openOutputStream(imageUri)) {
                 if (output == null) {
                     throw new IllegalStateException("无法写入图片文件");

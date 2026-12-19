@@ -1,6 +1,7 @@
 package com.book.mask.floating;
 
 import android.graphics.PixelFormat;
+import android.os.Build;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
@@ -12,42 +13,66 @@ import com.book.mask.constant.Const;
 import com.book.mask.personalize.AppSettingsManager;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 
 public class FloatHelper {
     private static final String TAG = "FloatingAccessibility";
+    private static final Set<String> KNOWN_INPUT_METHOD_PACKAGES = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "com.touchtype.swiftkey",
+                    "com.tencent.qqpinyin",
+                    "com.samsung.android.honeyboard",
+                    "com.baidu.input",
+                    "com.baidu.input_hihonor",
+                    "com.baidu.input_huawei",
+                    "com.baidu.input_mi",
+                    "com.baidu.input_oppo",
+                    "com.baidu.input_vivo",
+                    "com.sohu.inputmethod.sogou",
+                    "com.sohu.inputmethod.sogou.xiaomi",
+                    "com.sohu.inputmethod.sogou.vivo",
+                    "com.sohu.inputmethod.sogou.oppo",
+                    "com.iflytek.inputmethod",
+                    "com.iflytek.inputmethod.miui",
+                    "com.google.android.inputmethod.latin",
+                    "com.android.inputmethod.latin",
+                    "com.huawei.inputmethod",
+                    "com.huawei.secime",
+                    "com.hihonor.secime",
+                    "com.miui.securityinputmethod",
+                    "com.coloros.securitykeyboard",
+                    "com.oplus.securitykeyboard",
+                    "com.vivo.secime.service",
+                    "com.qihoo.inputmethod",
+                    "com.oppo.inputmethod",
+                    "com.coloros.inputmethod",
+                    "com.vivo.inputmethod",
+                    "com.bbk.inputmethod"
+            )));
 
     /**
      * 判断是否是输入法应用
      */
     static boolean isInputMethodApp(String packageName) {
-        // 输入法特殊包名列表（含input的包名直接放行，详见方法后的注释）
-        String[] inputMethodPackages = {
-                "com.touchtype.swiftkey",    // SwiftKey
-                "com.tencent.qqpinyin",      // QQ输入法
-                "com.samsung.android.honeyboard" // 三星输入法
-        };
-
-        for (String inputMethodPackage : inputMethodPackages) {
-            if (packageName.contains("input") || packageName.contains(inputMethodPackage)) {
-                return true;
-            }
+        if (packageName == null || packageName.isEmpty()) {
+            return false;
         }
+        return InputMethodPackageManager.getInstance().contains(packageName)
+                || KNOWN_INPUT_METHOD_PACKAGES.contains(packageName);
+    }
 
-        return InputMethodPackageManager.getInstance().contains(packageName);
-//        "com.baidu.input",           // 百度输入法
-//        "com.baidu.input_hihonor",   // 荣耀百度输入法
-//        "com.sohu.inputmethod.sogou", // 搜狗输入法
-//        "com.iflytek.inputmethod",   // 讯飞输入法
-//        "com.google.android.inputmethod.latin", // Google输入法
-//        "com.android.inputmethod.latin", // 系统输入法
-//        "com.huawei.inputmethod",    // 华为输入法
-//        "com.xiaomi.inputmethod",    // 小米输入法
-//        "com.qihoo.inputmethod",     // 360输入法
-//        "com.oppo.inputmethod",      // OPPO输入法
-//        "com.coloros.inputmethod",   // ColorOS输入法
-//        "com.vivo.inputmethod",      // vivo输入法
-//        "com.bbk.inputmethod"       // vivo输入法（旧版本）
+    /**
+     * 返回兼容 minSdk 24 的悬浮窗窗口类型。
+     */
+    @SuppressWarnings("deprecation")
+    public static int getOverlayWindowType() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
     }
 
     private static final class NodeCursor {
@@ -262,7 +287,7 @@ public class FloatHelper {
 
         // 设置悬浮窗参数
         WindowManager.LayoutParams layoutParams = new WindowManager.LayoutParams();
-        layoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+        layoutParams.type = getOverlayWindowType();
         // 添加FLAG_NOT_FOCUSABLE确保悬浮窗不会获得焦点，避免影响前台应用检测
         // 添加FLAG_NOT_TOUCH_MODAL确保触摸事件可以传递到下层窗口
         // 添加FLAG_NOT_TOUCHABLE确保悬浮窗默认不拦截触摸事件（除了特定区域）

@@ -4,6 +4,8 @@ import android.content.Context;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
+import android.view.inputmethod.InputMethodInfo;
+import android.view.inputmethod.InputMethodManager;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -59,6 +61,40 @@ public class InputMethodPackageManager {
         return true;
     }
 
+    public void registerEnabledInputMethods(Context context) {
+        if (context == null) {
+            return;
+        }
+        try {
+            InputMethodManager imm =
+                    (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                List<InputMethodInfo> enabledList = imm.getEnabledInputMethodList();
+                if (enabledList != null) {
+                    boolean addedAny = false;
+                    synchronized (this) {
+                        for (InputMethodInfo info : enabledList) {
+                            if (info == null) {
+                                continue;
+                            }
+                            String pkg = normalize(info.getPackageName());
+                            if (!pkg.isEmpty() && !packages.contains(pkg)) {
+                                packages.add(pkg);
+                                addedAny = true;
+                            }
+                        }
+                        if (addedAny) {
+                            save();
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Failed to register enabled input methods", e);
+        }
+        registerDefaultInputMethod(context);
+    }
+
     public void registerDefaultInputMethod(Context context) {
         if (context == null) {
             return;
@@ -89,15 +125,7 @@ public class InputMethodPackageManager {
         if (normalizedPackageName.isEmpty()) {
             return false;
         }
-
-        for (String savedPackage : packages) {
-            if (normalizedPackageName.equals(savedPackage)
-                    || normalizedPackageName.contains(savedPackage)
-                    || savedPackage.contains(normalizedPackageName)) {
-                return true;
-            }
-        }
-        return false;
+        return packages.contains(normalizedPackageName);
     }
 
     private void load() {

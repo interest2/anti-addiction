@@ -860,6 +860,14 @@ public class FloatingWindowManager {
             return;
         }
         textFetcher.onProviderConfigurationChanged();
+        if (!appSettingsManager.isAnyAppUsingModelHintSource()) {
+            goalReminderPrefetchGeneration++;
+            awaitingGoalReminderRefresh = false;
+            if (currentWindowApp != null) {
+                updateFloatingWindowContent(currentWindowApp);
+            }
+            return;
+        }
         // 用户改目标：进入待刷新态，悬浮窗展示占位文案直至新文字预取完成
         awaitingGoalReminderRefresh = true;
         final int generation = ++goalReminderPrefetchGeneration;
@@ -1035,7 +1043,7 @@ public class FloatingWindowManager {
     }
 
     private void showChallengeNow() {
-        InputMethodPackageManager.getInstance().registerDefaultInputMethod(context);
+        InputMethodPackageManager.getInstance().registerEnabledInputMethods(context);
         challengeManager.showChallenge();
     }
 

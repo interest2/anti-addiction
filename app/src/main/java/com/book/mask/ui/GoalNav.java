@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
 import com.book.mask.constant.Const;
+import com.book.mask.network.TextFetcher;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.floating.FloatService;
@@ -167,6 +168,7 @@ public class GoalNav extends Fragment {
                 () -> {
                     appSettingsManager.setGlobalHintSource(Const.DEFAULT_HINT_SOURCE, null);
                     onGlobalHintSourceChanged();
+                    new TextFetcher(requireContext()).prefetchLatestText();
                     UiFeedback.show(requireContext(), "已选择大模型作为悬浮窗警示语来源");
                 });
     }

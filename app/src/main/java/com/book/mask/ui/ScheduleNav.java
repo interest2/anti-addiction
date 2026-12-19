@@ -194,7 +194,8 @@ public class ScheduleNav extends Fragment {
         if (viewingCustomTab) {
             return;
         }
-        boolean allDayActive = !scheduleManager.isScheduleModeEnabled();
+        // 以实际生效结果为准：选了指定时段但所有时段均已关闭时，同样按全天管控生效
+        boolean allDayActive = !scheduleManager.isEffectiveScheduleModeEnabled();
         if (allDayActive) {
             tvAllDaySubtitle.setText("全天 24 小时防沉迷生效中");
             tvAllDaySubtitle.setTextColor(
@@ -216,7 +217,7 @@ public class ScheduleNav extends Fragment {
         }
         if (!viewingCustomTab) {
             customInactiveBar.setVisibility(View.GONE);
-            if (scheduleManager.isScheduleModeEnabled()) {
+            if (scheduleManager.isEffectiveScheduleModeEnabled()) {
                 tvStatusSummary.setText("未启用 · 当前为指定时段模式");
                 tvStatusSummary.setTextColor(
                         ContextCompat.getColor(requireContext(), R.color.text_secondary));
@@ -606,13 +607,10 @@ public class ScheduleNav extends Fragment {
         long now = System.currentTimeMillis();
         boolean isLoosening = ScheduleManager.isLooseningChange(committed, candidate, now);
         if (isLoosening) {
-            String headerMessage = ScheduleManager.isWeeklyDurationReduced(committed, candidate)
-                    ? "🔢 缩减管控时长需答题"
-                    : "🔢 放宽 24 小时内管控需答题";
             MathChallengeDialog.show(
                     requireContext(),
                     "修改时段验证",
-                    headerMessage,
+                    "🔢 缩减管控时长需答题",
                     () -> applyCommit(candidate, successMessage),
                     () -> {
                         if (onCancelled != null) {

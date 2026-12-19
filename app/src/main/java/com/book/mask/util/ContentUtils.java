@@ -4,17 +4,22 @@ import android.util.Log;
 
 import org.json.JSONException;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
-import java.util.Random;
 
 public class ContentUtils {
     private static final String TAG = "ContentUtils";
+    private static final int CONNECT_TIMEOUT_MS = 10_000;
+    private static final int GET_READ_TIMEOUT_MS = 10_000;
+    private static final int POST_READ_TIMEOUT_MS = 15_000;
+    private static final int MAX_RESPONSE_BYTES = 512 * 1024;
+    private static final int MAX_ERROR_PREVIEW_BYTES = 2 * 1024;
 
     /**
      * 通用POST请求方法
@@ -29,8 +34,8 @@ public class ContentUtils {
             URL url = new URL(urlString);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(90000);
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(POST_READ_TIMEOUT_MS);
             conn.setDoOutput(true);
             conn.setDoInput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
@@ -41,22 +46,24 @@ public class ContentUtils {
             }
             if (bodyJson != null) {
                 try (OutputStream os = conn.getOutputStream()) {
-                    os.write(bodyJson.getBytes("UTF-8"));
+                    os.write(bodyJson.getBytes(StandardCharsets.UTF_8));
                 }
             }
             int responseCode = conn.getResponseCode();
-            BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    (responseCode >= 200 && responseCode < 300) ? conn.getInputStream() : conn.getErrorStream(), "UTF-8"));
-            StringBuilder response = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                response.append(line);
+            if (responseCode < 200 || responseCode >= 300) {
+                String errorPreview = "";
+                InputStream errorStream = conn.getErrorStream();
+                if (errorStream != null) {
+                    try {
+                        errorPreview = readStreamBounded(errorStream, MAX_ERROR_PREVIEW_BYTES);
+                    } catch (IOException ignored) {
+                        // 读取错误响应体失败不应遮蔽原始 HTTP 状态码
+                    }
+                }
+                throw new IOException("HTTP POST 请求失败，状态码: " + responseCode
+                        + (errorPreview.isEmpty() ? "" : ", 响应: " + errorPreview));
             }
-            reader.close();
-            return response.toString();
-        }catch(Exception e){
-            Log.e(TAG, "网络调用失败", e);
-            return null;
+            return readStreamBounded(conn.getInputStream(), MAX_RESPONSE_BYTES);
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -70,8 +77,8 @@ public class ContentUtils {
         try {
             conn = (HttpURLConnection) new URL(urlString).openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(90000);
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(GET_READ_TIMEOUT_MS);
             conn.setDoInput(true);
             if (headers != null) {
                 for (Map.Entry<String, String> entry : headers.entrySet()) {
@@ -82,17 +89,29 @@ public class ContentUtils {
             if (responseCode < 200 || responseCode >= 300) {
                 throw new IOException("HTTP 请求失败，状态码: " + responseCode);
             }
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(conn.getInputStream(), "UTF-8"))) {
-                StringBuilder response = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    response.append(line);
-                }
-                return response.toString();
-            }
+            return readStreamBounded(conn.getInputStream(), MAX_RESPONSE_BYTES);
         } finally {
             if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String readStreamBounded(InputStream stream, int maxBytes) throws IOException {
+        if (stream == null) {
+            return "";
+        }
+        try (InputStream in = stream;
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    throw new IOException("响应体超过大小限制: " + maxBytes + " bytes");
+                }
+                out.write(buffer, 0, read);
+            }
+            return out.toString(StandardCharsets.UTF_8.name());
         }
     }
 

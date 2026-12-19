@@ -364,9 +364,9 @@
 
   [`ServiceKeepAliveManager`](../app/src/main/java/com/book/mask/lifecycle/ServiceKeepAliveManager.java) 当前执行：
 
-  - 动态注册亮屏、息屏、用户解锁、开机完成及系统/厂商省电模式广播（含华为/荣耀/小米设置项 `ContentObserver` 兜底）。
-  - 亮屏时恢复并运行 2 秒前台包名轮询与 30 秒服务状态自检；息屏时立即暂停轮询与自检，减少后台唤醒耗电。
-  - 用户解锁后复查窗口/页面状态。
+  - 动态注册亮屏、息屏、用户解锁与系统时间/时区/日期变更广播，并复用 [`PowerSaveModeDetector`](../app/src/main/java/com/book/mask/lifecycle/PowerSaveModeDetector.java) 监听系统/厂商省电模式广播及设置项 `ContentObserver`。
+  - 亮屏时恢复 2 秒前台包名轮询，息屏时立即暂停轮询，减少后台唤醒耗电。
+  - 用户解锁后立即复查窗口/页面状态。
 
   [`SentinelOverlayManager`](../app/src/main/java/com/book/mask/floating/SentinelOverlayManager.java) 提供防冻结哨兵窗机制：
 

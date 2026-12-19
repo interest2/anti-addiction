@@ -17,7 +17,6 @@ import java.io.IOException;
 
 public final class OpenAiCompatibleProvider implements ReminderProvider {
     private static final String TAG = "OpenAiCompatibleProvider";
-    private static final int RESPONSE_PREVIEW_LENGTH = 500;
     private static final int MAX_TOKENS = 1_024;
     private static final String SYSTEM_PROMPT =
             "你是防沉迷提醒助手。请用有力度的中文，生成一条帮助用户停止刷手机、回到目标的提醒。"
@@ -59,6 +58,10 @@ public final class OpenAiCompatibleProvider implements ReminderProvider {
                     ? invalidResponse("normalize 后为空", null)
                     : ProviderResult.success(text);
         } catch (OpenAiChatClient.OpenAiChatException e) {
+            if (e.getHttpStatus() > 0) {
+                Log.w(TAG, "Provider 请求返回 HTTP 错误: " + e.getMessage());
+                return ProviderResponseMapper.fromHttpStatus(e.getHttpStatus(), e.getMessage());
+            }
             return invalidResponse(e.getMessage(), null);
         } catch (IOException e) {
             Log.w(TAG, "Provider 请求发生网络异常", e);

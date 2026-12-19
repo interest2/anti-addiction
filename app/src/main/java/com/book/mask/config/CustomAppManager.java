@@ -93,12 +93,12 @@ public class CustomAppManager {
     /**
      * 添加自定义APP
      */
-    public boolean addCustomApp(String appName, String packageName, String targetWord,
+    public synchronized boolean addCustomApp(String appName, String packageName, String targetWord,
                                 int relaxedLimitCount) {
         return addCustomApp(appName, packageName, targetWord, relaxedLimitCount, false);
     }
 
-    public boolean addCustomApp(String appName, String packageName, String targetWord,
+    public synchronized boolean addCustomApp(String appName, String packageName, String targetWord,
                                 int relaxedLimitCount, boolean globalBlock) {
         return addCustomApp(appName, packageName, targetWord, relaxedLimitCount, globalBlock, null);
     }
@@ -106,7 +106,7 @@ public class CustomAppManager {
     /**
      * @param looseMatch 宽松匹配；null 表示不显式设置，按包名取默认值
      */
-    public boolean addCustomApp(String appName, String packageName, String targetWord,
+    public synchronized boolean addCustomApp(String appName, String packageName, String targetWord,
                                 int relaxedLimitCount, boolean globalBlock, Boolean looseMatch) {
         // 入口清洗：去除零宽字符等不可见字符，并校验包名合法性
         String cleanedPkg = sanitizePackageName(packageName);
@@ -142,7 +142,7 @@ public class CustomAppManager {
      * 新增或原地更新自定义 APP（预定义 APP 返回 false，不在此修改）。
      * 用于备份导入时同步已有自定义 APP 的名称、关键词、宽松次数上限、全局屏蔽与宽松匹配设置。
      */
-    public boolean upsertCustomApp(String appName, String packageName, String targetWord,
+    public synchronized boolean upsertCustomApp(String appName, String packageName, String targetWord,
                                    int relaxedLimitCount, boolean globalBlock, Boolean looseMatch) {
         String cleanedPkg = sanitizePackageName(packageName);
         if (!isValidPackageName(cleanedPkg)) {
@@ -203,7 +203,7 @@ public class CustomAppManager {
     /**
      * 获取所有APP（包括预定义和自定义），按用户保存的卡片顺序排列。
      */
-    public List<CustomApp> getAllApps() {
+    public synchronized List<CustomApp> getAllApps() {
         java.util.Map<String, CustomApp> byPackage = new java.util.LinkedHashMap<>();
         // 添加预定义应用（优先使用修改后的版本，保持实例引用稳定）
         for (CustomApp predefinedApp : defaultApps) {
@@ -235,7 +235,7 @@ public class CustomAppManager {
     /**
      * 获取当前所有 APP 按展示顺序排列的包名列表。
      */
-    public List<String> getCurrentAppOrderPackages() {
+    public synchronized List<String> getCurrentAppOrderPackages() {
         List<CustomApp> allApps = getAllApps();
         List<String> packages = new ArrayList<>(allApps.size());
         for (CustomApp app : allApps) {
@@ -249,7 +249,7 @@ public class CustomAppManager {
     /**
      * 更新并持久化首页卡片顺序（按包名列表）。
      */
-    public void updateAppOrder(List<String> orderedPackages) {
+    public synchronized void updateAppOrder(List<String> orderedPackages) {
         this.appPackageOrder = normalizePackageOrder(orderedPackages, true);
         saveAppPackageOrder();
     }
@@ -257,7 +257,7 @@ public class CustomAppManager {
     /**
      * 根据当前卡片列表顺序持久化首页卡片顺序。
      */
-    public void updateAppOrderFromApps(List<CustomApp> orderedApps) {
+    public synchronized void updateAppOrderFromApps(List<CustomApp> orderedApps) {
         List<String> packages = new ArrayList<>();
         if (orderedApps != null) {
             for (CustomApp app : orderedApps) {
@@ -272,7 +272,10 @@ public class CustomAppManager {
     /**
      * 根据包名获取APP
      */
-    public CustomApp getAppByPackageName(String packageName) {
+    public synchronized CustomApp getAppByPackageName(String packageName) {
+        if (packageName == null) {
+            return null;
+        }
         // 先检查预定义应用的修改版本
         CustomApp modifiedApp = getModifiedPredefinedApp(packageName);
         if (modifiedApp != null) {
@@ -281,14 +284,14 @@ public class CustomAppManager {
         
         // 再检查原始预定义应用
         for (CustomApp app : defaultApps) {
-            if (app.getPackageName().equals(packageName)) {
+            if (packageName.equals(app.getPackageName())) {
                 return app;
             }
         }
         
         // 最后检查自定义应用
         for (CustomApp app : customApps) {
-            if (app.getPackageName().equals(packageName)) {
+            if (app != null && packageName.equals(app.getPackageName())) {
                 return app;
             }
         }
@@ -301,7 +304,7 @@ public class CustomAppManager {
      * @param relaxManager 用于检查监测开关状态
      * @return 支持的APP，如果不支持或监测关闭则返回null
      */
-    public CustomApp detectSupportedApp(String packageName, RelaxManager relaxManager) {
+    public synchronized CustomApp detectSupportedApp(String packageName, RelaxManager relaxManager) {
         // 检查所有APP（包括预定义和自定义）
         try {
             CustomApp app = getAppByPackageName(packageName);
@@ -332,15 +335,15 @@ public class CustomAppManager {
     /**
      * 判断是否为用户手动添加的自定义APP（非预定义）
      */
-    public boolean isCustomApp(String packageName) {
+    public synchronized boolean isCustomApp(String packageName) {
         if (packageName == null) return false;
         for (CustomApp predefinedApp : defaultApps) {
-            if (predefinedApp.getPackageName().equals(packageName)) {
+            if (packageName.equals(predefinedApp.getPackageName())) {
                 return false;
             }
         }
         for (CustomApp app : customApps) {
-            if (app.getPackageName().equals(packageName)) {
+            if (app != null && packageName.equals(app.getPackageName())) {
                 return true;
             }
         }
@@ -350,11 +353,12 @@ public class CustomAppManager {
     /**
      * 删除用户手动添加的自定义APP（预定义APP不可删除）
      */
-    public boolean removeCustomApp(String packageName) {
+    public synchronized boolean removeCustomApp(String packageName) {
         if (packageName == null) return false;
         boolean removed = false;
         for (int i = customApps.size() - 1; i >= 0; i--) {
-            if (packageName.equals(customApps.get(i).getPackageName())) {
+            CustomApp app = customApps.get(i);
+            if (app != null && packageName.equals(app.getPackageName())) {
                 customApps.remove(i);
                 removed = true;
             }
@@ -372,16 +376,17 @@ public class CustomAppManager {
     /**
      * 检查包名是否已存在（包括预定义和自定义APP）
      */
-    public boolean isPackageNameExists(String packageName) {
+    public synchronized boolean isPackageNameExists(String packageName) {
+        if (packageName == null) return false;
         // 检查预定义应用
         for (CustomApp app : defaultApps) {
-            if (app.getPackageName().equals(packageName)) {
+            if (packageName.equals(app.getPackageName())) {
                 return true;
             }
         }
         // 检查自定义应用
         for (CustomApp app : customApps) {
-            if (app.getPackageName().equals(packageName)) {
+            if (app != null && packageName.equals(app.getPackageName())) {
                 return true;
             }
         }
@@ -478,7 +483,7 @@ public class CustomAppManager {
     /**
      * 保存自定义APP的更改（公共方法）
      */
-    public void saveCustomAppsChanges() {
+    public synchronized void saveCustomAppsChanges() {
         saveCustomApps();
     }
 
@@ -488,7 +493,7 @@ public class CustomAppManager {
      * {@link #KEY_DEFAULT_APP_MODIFY}。避免调用方误用单一保存路径而导致某类 APP 的
      * 修改不落盘（进而备份导出丢失）。
      */
-    public void persistAppChange(CustomApp app) {
+    public synchronized void persistAppChange(CustomApp app) {
         if (app == null) return;
         if (isCustomApp(app.getPackageName())) {
             saveCustomApps();
@@ -500,7 +505,10 @@ public class CustomAppManager {
     /**
      * 更新预定义APP（保存修改）
      */
-    public void updatePredefinedApp(CustomApp modifiedApp) {
+    public synchronized void updatePredefinedApp(CustomApp modifiedApp) {
+        if (modifiedApp == null) {
+            return;
+        }
         // 入口清洗：拒绝带不可见字符的脏数据
         String pkg = modifiedApp.getPackageName();
         String cleanedPkg = sanitizePackageName(pkg);
@@ -523,7 +531,8 @@ public class CustomAppManager {
             // 更新或添加修改记录
             boolean found = false;
             for (int i = 0; i < predefinedAppModifications.size(); i++) {
-                if (predefinedAppModifications.get(i).getPackageName().equals(modifiedApp.getPackageName())) {
+                CustomApp existing = predefinedAppModifications.get(i);
+                if (existing != null && modifiedApp.getPackageName().equals(existing.getPackageName())) {
                     predefinedAppModifications.set(i, modifiedApp);
                     found = true;
                     break;
@@ -543,8 +552,11 @@ public class CustomAppManager {
      * 获取修改后的预定义APP
      */
     private CustomApp getModifiedPredefinedApp(String packageName) {
+        if (packageName == null) {
+            return null;
+        }
         for (CustomApp modifiedApp : predefinedAppModifications) {
-            if (modifiedApp.getPackageName().equals(packageName)) {
+            if (modifiedApp != null && packageName.equals(modifiedApp.getPackageName())) {
                 return modifiedApp;
             }
         }

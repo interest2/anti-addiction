@@ -19,7 +19,8 @@ public final class ReminderProviderConfigValidator {
         INVALID_ENDPOINT("接口地址格式不正确"),
         EMPTY_MODEL("请输入指定模型"),
         MODEL_TOO_LONG("指定模型过长"),
-        EMPTY_API_KEY("请输入 API Key");
+        EMPTY_API_KEY("请输入 API Key"),
+        INVALID_API_KEY("API Key 格式不正确（不能包含换行或控制字符）");
 
         private final String message;
 
@@ -46,7 +47,20 @@ public final class ReminderProviderConfigValidator {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             return Error.EMPTY_API_KEY;
         }
+        if (containsControlCharacter(apiKey.trim())) {
+            return Error.INVALID_API_KEY;
+        }
         return null;
+    }
+
+    private static boolean containsControlCharacter(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x20 || c == 0x7F) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Error validateProfile(ReminderProviderConfig config) {

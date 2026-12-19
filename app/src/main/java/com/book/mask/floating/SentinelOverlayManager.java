@@ -219,7 +219,7 @@ public class SentinelOverlayManager {
 
     private static WindowManager.LayoutParams buildLayoutParams(int sizePx) {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams();
-        params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+        params.type = FloatHelper.getOverlayWindowType();
         params.width = sizePx;
         params.height = sizePx;
         params.x = 0;

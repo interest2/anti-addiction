@@ -62,10 +62,9 @@ android {
         targetCompatibility JavaVersion.VERSION_11
     }
     
-    lintOptions {
-        checkReleaseBuilds false
-        abortOnError false
-        disable 'ProtectedPermissions'
+    lint {
+        checkReleaseBuilds true
+        abortOnError true
     }
 }
 

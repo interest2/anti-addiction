@@ -28,87 +28,112 @@ public final class ProviderSecretStore {
     private static final int FILE_VERSION = 1;
     private static final int GCM_TAG_LENGTH_BITS = 128;
 
+    private static final Object LOCK = new Object();
     private final Context context;
 
     public ProviderSecretStore(Context context) {
         this.context = context.getApplicationContext();
     }
 
-    public synchronized void saveApiKey(String profileId, String apiKey)
+    public void saveApiKey(String profileId, String apiKey)
             throws GeneralSecurityException {
-        AtomicFile secretFile = secretFile(profileId);
-        if (apiKey == null || apiKey.isEmpty()) {
-            deleteApiKey(profileId);
-            return;
-        }
+        synchronized (LOCK) {
+            AtomicFile secretFile = secretFile(profileId);
+            if (apiKey == null || apiKey.isEmpty()) {
+                deleteApiKey(profileId);
+                return;
+            }
 
+            Cipher cipher = initEncryptCipherWithRecovery(profileId);
+            byte[] encrypted = cipher.doFinal(apiKey.getBytes(StandardCharsets.UTF_8));
+            byte[] iv = cipher.getIV();
+
+            FileOutputStream output = null;
+            try {
+                output = secretFile.startWrite();
+                DataOutputStream dataOutput = new DataOutputStream(output);
+                dataOutput.writeInt(FILE_VERSION);
+                dataOutput.writeInt(iv.length);
+                dataOutput.write(iv);
+                dataOutput.writeInt(encrypted.length);
+                dataOutput.write(encrypted);
+                dataOutput.flush();
+                secretFile.finishWrite(output);
+                output = null;
+            } catch (Exception e) {
+                if (output != null) {
+                    secretFile.failWrite(output);
+                }
+                throw new GeneralSecurityException("API Key 保存失败", e);
+            }
+        }
+    }
+
+    private Cipher initEncryptCipherWithRecovery(String profileId) throws GeneralSecurityException {
         Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(profileId));
-        byte[] encrypted = cipher.doFinal(apiKey.getBytes(StandardCharsets.UTF_8));
-        byte[] iv = cipher.getIV();
-
-        FileOutputStream output = null;
         try {
-            output = secretFile.startWrite();
-            DataOutputStream dataOutput = new DataOutputStream(output);
-            dataOutput.writeInt(FILE_VERSION);
-            dataOutput.writeInt(iv.length);
-            dataOutput.write(iv);
-            dataOutput.writeInt(encrypted.length);
-            dataOutput.write(encrypted);
-            dataOutput.flush();
-            secretFile.finishWrite(output);
-            output = null;
-        } catch (Exception e) {
-            if (output != null) {
-                secretFile.failWrite(output);
-            }
-            throw new GeneralSecurityException("API Key 保存失败", e);
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(profileId));
+            return cipher;
+        } catch (GeneralSecurityException firstError) {
+            deleteKeyAliasQuietly(profileId);
+            cipher = Cipher.getInstance(TRANSFORMATION);
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(profileId));
+            return cipher;
         }
     }
 
-    public synchronized String getApiKey(String profileId) throws GeneralSecurityException {
-        AtomicFile secretFile = secretFile(profileId);
-        if (!secretFile.getBaseFile().exists()) {
-            return null;
-        }
-        try (DataInputStream input = new DataInputStream(secretFile.openRead())) {
-            int version = input.readInt();
-            if (version != FILE_VERSION) {
-                throw new GeneralSecurityException("API Key 存储版本不受支持");
+    public String getApiKey(String profileId) throws GeneralSecurityException {
+        synchronized (LOCK) {
+            AtomicFile secretFile = secretFile(profileId);
+            if (!secretFile.getBaseFile().exists()) {
+                return null;
             }
-            int ivLength = input.readInt();
-            if (ivLength < 12 || ivLength > 32) {
-                throw new GeneralSecurityException("API Key 存储内容无效");
-            }
-            byte[] iv = new byte[ivLength];
-            input.readFully(iv);
-            int encryptedLength = input.readInt();
-            if (encryptedLength <= 0 || encryptedLength > 16 * 1024) {
-                throw new GeneralSecurityException("API Key 存储内容无效");
-            }
-            byte[] encrypted = new byte[encryptedLength];
-            input.readFully(encrypted);
+            try (DataInputStream input = new DataInputStream(secretFile.openRead())) {
+                int version = input.readInt();
+                if (version != FILE_VERSION) {
+                    throw new GeneralSecurityException("API Key 存储版本不受支持");
+                }
+                int ivLength = input.readInt();
+                if (ivLength < 12 || ivLength > 32) {
+                    throw new GeneralSecurityException("API Key 存储内容无效");
+                }
+                byte[] iv = new byte[ivLength];
+                input.readFully(iv);
+                int encryptedLength = input.readInt();
+                if (encryptedLength <= 0 || encryptedLength > 16 * 1024) {
+                    throw new GeneralSecurityException("API Key 存储内容无效");
+                }
+                byte[] encrypted = new byte[encryptedLength];
+                input.readFully(encrypted);
 
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    getExistingKey(profileId),
-                    new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
-            return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
-        } catch (GeneralSecurityException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new GeneralSecurityException("API Key 读取失败", e);
+                Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                cipher.init(
+                        Cipher.DECRYPT_MODE,
+                        getExistingKey(profileId),
+                        new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
+                return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+            } catch (GeneralSecurityException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new GeneralSecurityException("API Key 读取失败", e);
+            }
         }
     }
 
-    public synchronized boolean hasApiKey(String profileId) {
-        return secretFile(profileId).getBaseFile().exists();
+    public boolean hasApiKey(String profileId) {
+        synchronized (LOCK) {
+            return secretFile(profileId).getBaseFile().exists();
+        }
     }
 
-    public synchronized void deleteApiKey(String profileId) {
-        secretFile(profileId).delete();
+    public void deleteApiKey(String profileId) {
+        synchronized (LOCK) {
+            secretFile(profileId).delete();
+            deleteKeyAliasQuietly(profileId);
+        }
+    }
+
+    private void deleteKeyAliasQuietly(String profileId) {
         try {
             KeyStore keyStore = loadKeyStore();
             String alias = keyAlias(profileId);

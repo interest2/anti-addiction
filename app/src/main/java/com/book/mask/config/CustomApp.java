@@ -103,7 +103,7 @@ public class CustomApp {
     }
 
     /** 用户显式设置的原始值（null=未设置），供重建对象时原样保留，不把包名默认值固化下来。 */
-    Boolean getLooseMatchSetting() {
+    public Boolean getLooseMatchSetting() {
         return looseMatch;
     }
 

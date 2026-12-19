@@ -53,6 +53,7 @@ import com.book.mask.floating.FloatService;
 import com.book.mask.util.ArithmeticUtils.MultiplicationTier;
 import com.book.mask.util.DateUtils;
 import com.book.mask.R;
+import com.google.android.material.slider.LabelFormatter;
 import com.google.android.material.slider.Slider;
 
 import java.util.ArrayList;
@@ -72,10 +73,6 @@ public class SettingsDialogManager {
     private static final long LEISURE_STATE_REFRESH_INTERVAL_MS = 200;
     /** 答题记录弹窗打开期间的自动刷新间隔：答新题后返回弹窗，最新记录能及时出现。 */
     private static final long ANSWER_RECORDS_REFRESH_INTERVAL_MS = 800;
-
-    /** 答题记录表格中使用的紧凑时间格式（月-日 时:分）。 */
-    private static final java.text.SimpleDateFormat RECORD_TABLE_TIME_FORMAT =
-            new java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
 
     private final Context context;
     private final RelaxManager relaxManager;
@@ -1806,7 +1803,7 @@ public class SettingsDialogManager {
         fontSizeSlider.setValueTo(32);
         fontSizeSlider.setStepSize(1);
         fontSizeSlider.setTickVisible(false);
-        fontSizeSlider.setLabelBehavior(2); // LabelBehavior.LABEL_GONE in Material Components 1.10.0.
+        fontSizeSlider.setLabelBehavior(LabelFormatter.LABEL_GONE);
         fontSizeSlider.setValue(appSettingsManager.getFloatingStrictReminderFontSize());
         fontSizeSlider.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
@@ -2211,7 +2208,8 @@ public class SettingsDialogManager {
     }
 
     private String formatRecordTime(long timestamp) {
-        return RECORD_TABLE_TIME_FORMAT.format(new java.util.Date(timestamp));
+        return new java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+                .format(new java.util.Date(timestamp));
     }
 
     /** 耗时列：有计时数据显示 MM:SS，否则显示 "-"。 */

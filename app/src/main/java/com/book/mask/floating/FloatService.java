@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityEvent;
 import com.book.mask.R;
 
 import com.book.mask.constant.Const;
+import com.book.mask.config.InputMethodPackageManager;
 import com.book.mask.config.Share;
 import com.book.mask.lifecycle.ServiceKeepAliveManager;
 import com.book.mask.personalize.RelaxManager;
@@ -90,6 +91,9 @@ public class FloatService extends AccessibilityService
         info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
         setServiceInfo(info);
         
+        // 预注册当前已启用的输入法与默认输入法，避免键盘弹出时误判为离开目标 APP
+        InputMethodPackageManager.getInstance().registerEnabledInputMethods(this);
+
         // 初始化设置管理器
         relaxManager = new RelaxManager(this);
         appSettingsManager = new AppSettingsManager(this);
@@ -386,31 +390,6 @@ public class FloatService extends AccessibilityService
             }
 
             @Override
-            public void onScreenUnlocked() {
-                Log.d(TAG, "屏幕解锁，检查悬浮窗状态");
-                if (appStateManager != null && !appStateManager.isScheduleActiveNow()) {
-                    Log.d(TAG, "当前处于非防沉迷时段，屏幕解锁后不恢复悬浮窗");
-                    return;
-                }
-                // 屏幕解锁后，重新检查当前APP状态
-                CustomApp currentActiveApp = Share.currentApp;
-                if (currentActiveApp != null && "target".equals(Share.getAppState(currentActiveApp))) {
-                    boolean appManuallyHidden =
-                            appStateManager != null && appStateManager.isAppUnlocked(currentActiveApp);
-                    if (!floatingWindowManager.isFloatingWindowVisible() && !appManuallyHidden) {
-                        handler.postDelayed(() -> {
-                            String appName = currentActiveApp.getAppName();
-                            Log.d(TAG, "屏幕解锁后恢复悬浮窗显示 (APP: " + appName + ")");
-                            floatingWindowManager.showFloatingWindow(currentActiveApp);
-                        }, 100);
-                    } else if (appManuallyHidden) {
-                        String appName = currentActiveApp.getAppName();
-                        Log.d(TAG, "APP " + appName + " 被手动隐藏，屏幕解锁后不恢复悬浮窗");
-                    }
-                }
-            }
-            
-            @Override
             public void onUserPresent() {
                 Log.d(TAG, "用户解锁设备，重新检查应用状态");
                 if (sentinelOverlayManager != null) {
@@ -443,18 +422,10 @@ public class FloatService extends AccessibilityService
                     instance.sendBroadcast(updateIntent);
                 }
             }
-            
-            @Override
-            public void onServiceNeedRestart() {
-                Log.w(TAG, "检测到服务需要重启，但AccessibilityService由系统管理");
-                // AccessibilityService由系统管理，这里主要是记录日志
-                // 用户需要手动到设置中重新开启无障碍服务
-            }
         });
         
         // 启动保活机制
         keepAliveManager.startKeepAlive();
-        keepAliveManager.startPeriodicCheck();
         
         Log.d(TAG, "保活管理器已初始化");
     }

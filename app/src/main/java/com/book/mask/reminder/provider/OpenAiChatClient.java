@@ -24,8 +24,19 @@ public final class OpenAiChatClient {
 
     /** 请求失败（HTTP 非 2xx、响应结构异常、内容为空）时抛出，message 携带可读原因。 */
     public static final class OpenAiChatException extends Exception {
+        private final int httpStatus;
+
         public OpenAiChatException(String message) {
+            this(0, message);
+        }
+
+        public OpenAiChatException(int httpStatus, String message) {
             super(message);
+            this.httpStatus = httpStatus;
+        }
+
+        public int getHttpStatus() {
+            return httpStatus;
         }
     }
 
@@ -48,14 +59,18 @@ public final class OpenAiChatClient {
             int maxTokens,
             double temperature) throws IOException, OpenAiChatException {
         JSONObject requestJson;
+        boolean reasoningDisabledApplied;
         try {
             requestJson = new JSONObject();
             requestJson.put("model", config.getModel().trim());
             requestJson.put("messages", messages);
-            requestJson.put("max_tokens", maxTokens);
+            String tokenLimitKey = "openai".equals(config.getPresetId())
+                    ? "max_completion_tokens"
+                    : "max_tokens";
+            requestJson.put(tokenLimitKey, maxTokens);
             requestJson.put("temperature", temperature);
             requestJson.put("stream", false);
-            applyReasoningDisabled(config, requestJson);
+            reasoningDisabledApplied = applyReasoningDisabled(config, requestJson);
         } catch (JSONException e) {
             throw new OpenAiChatException("构造请求失败：" + e.getMessage());
         }
@@ -63,12 +78,21 @@ public final class OpenAiChatClient {
         Map<String, String> headers = new HashMap<>();
         headers.put("Authorization", "Bearer " + apiKey.trim());
 
+        String endpointUrl = config.getEndpointUrl().trim();
         ProviderHttpClient.HttpResponse response = httpClient.postJson(
-                config.getEndpointUrl().trim(),
+                endpointUrl,
                 headers,
                 requestJson.toString());
+        if (reasoningDisabledApplied && response.getStatusCode() == 400) {
+            Log.w(TAG, "请求携带 thinking/reasoning_effort 返回 HTTP 400，移除该参数重试一次: model="
+                    + config.getModel());
+            requestJson.remove("thinking");
+            requestJson.remove("reasoning_effort");
+            response = httpClient.postJson(endpointUrl, headers, requestJson.toString());
+        }
         if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
             throw new OpenAiChatException(
+                    response.getStatusCode(),
                     "HTTP " + response.getStatusCode()
                             + "，响应前200字符=" + preview(response.getBody()));
         }
@@ -96,19 +120,24 @@ public final class OpenAiChatClient {
         }
     }
 
-    private static void applyReasoningDisabled(ReminderProviderConfig config, JSONObject requestJson)
+    private static boolean applyReasoningDisabled(ReminderProviderConfig config, JSONObject requestJson)
             throws JSONException {
         String presetId = config.getPresetId();
         String model = config.getModel().trim();
         if ("deepseek".equals(presetId)) {
             requestJson.put("thinking", new JSONObject().put("type", "disabled"));
+            return true;
         } else if ("moonshot".equals(presetId) && "kimi-k2.6".equals(model)) {
             requestJson.put("thinking", new JSONObject().put("type", "disabled"));
+            return true;
         } else if ("zhipu".equals(presetId)) {
             requestJson.put("thinking", new JSONObject().put("type", "disabled"));
+            return true;
         } else if ("openai".equals(presetId)) {
             requestJson.put("reasoning_effort", "none");
+            return true;
         }
+        return false;
     }
 
     private static String preview(String body) {

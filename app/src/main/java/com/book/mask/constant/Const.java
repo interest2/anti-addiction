@@ -5,7 +5,6 @@ public class Const {
     /**
      * 定期轮询
      */
-    public static final int CHECK_SERVICE_RUNNING_DELAY = 30000; // 无障碍服务运行状态的定期检查间隔；发现服务未运行时通知上层尝试恢复。
     public static final long APP_STATE_CHECK_INTERVAL = 2000; // 前台 APP 状态的兜底轮询间隔，用于补偿无障碍窗口事件未及时上报的情况。
     public static final long SERVICE_CONNECT_GRACE_MS = 1500L; // 进程刚启动时等待无障碍服务完成绑定的宽限时间，避免首页冷启动瞬间误报未连接。
 

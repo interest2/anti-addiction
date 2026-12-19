@@ -13,6 +13,8 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Log;
 
+import androidx.core.content.ContextCompat;
+
 import java.lang.reflect.Method;
 import java.util.Locale;
 
@@ -171,29 +173,47 @@ public final class PowerSaveModeDetector {
             Log.w(TAG, "注册标准省电广播失败", e);
         }
 
-        BroadcastReceiver vendorReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context ctx, Intent intent) {
-                if (intent != null) {
-                    onChanged.run();
-                }
-            }
-        };
+        String vendor = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(Locale.ROOT);
+        boolean isHuaweiOrHonor = vendor.contains("huawei") || vendor.contains("honor");
+        boolean isXiaomi = vendor.contains("xiaomi")
+                || vendor.contains("redmi")
+                || vendor.contains("poco");
+
+        BroadcastReceiver vendorReceiver = null;
         boolean vendorRegistered = false;
-        try {
+        if (isHuaweiOrHonor || isXiaomi) {
             IntentFilter vendorFilter = new IntentFilter();
-            vendorFilter.addAction(ACTION_HUAWEI_POWER_MODE_CHANGED);
-            vendorFilter.addAction(ACTION_HONOR_POWER_MODE_CHANGED);
-            vendorFilter.addAction(ACTION_MIUI_POWER_SAVE_CHANGED);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                appContext.registerReceiver(
-                        vendorReceiver, vendorFilter, Context.RECEIVER_EXPORTED);
-            } else {
-                appContext.registerReceiver(vendorReceiver, vendorFilter);
+            if (isHuaweiOrHonor) {
+                vendorFilter.addAction(ACTION_HUAWEI_POWER_MODE_CHANGED);
+                vendorFilter.addAction(ACTION_HONOR_POWER_MODE_CHANGED);
             }
-            vendorRegistered = true;
-        } catch (Throwable e) {
-            Log.w(TAG, "注册厂商省电广播失败", e);
+            if (isXiaomi) {
+                vendorFilter.addAction(ACTION_MIUI_POWER_SAVE_CHANGED);
+            }
+            vendorReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, Intent intent) {
+                    if (intent == null) {
+                        return;
+                    }
+                    String action = intent.getAction();
+                    if (ACTION_HUAWEI_POWER_MODE_CHANGED.equals(action)
+                            || ACTION_HONOR_POWER_MODE_CHANGED.equals(action)
+                            || ACTION_MIUI_POWER_SAVE_CHANGED.equals(action)) {
+                        onChanged.run();
+                    }
+                }
+            };
+            try {
+                ContextCompat.registerReceiver(
+                        appContext,
+                        vendorReceiver,
+                        vendorFilter,
+                        ContextCompat.RECEIVER_EXPORTED);
+                vendorRegistered = true;
+            } catch (Throwable e) {
+                Log.w(TAG, "注册厂商省电广播失败", e);
+            }
         }
 
         ContentObserver observer = registerSettingsObservers(appContext, handler, onChanged);

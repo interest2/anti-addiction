@@ -18,6 +18,7 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * 设备信息上报器
@@ -43,14 +44,27 @@ public class DeviceInfoReporter {
             return;
         }
         
-        executor.execute(() -> {
-            try {
-                JSONObject deviceInfo = collectDeviceInfo();
-                sendDeviceInfo(deviceInfo);
-            } catch (Exception e) {
-                Log.e(TAG, "上报设备信息失败", e);
-            }
-        });
+        ExecutorService exec = this.executor;
+        if (exec == null || exec.isShutdown()) {
+            Log.w(TAG, "上报器已关闭，跳过设备信息上报");
+            return;
+        }
+
+        try {
+            exec.execute(() -> {
+                try {
+                    JSONObject deviceInfo = collectDeviceInfo();
+                    sendDeviceInfo(deviceInfo);
+                } catch (IOException e) {
+                    // sendDeviceInfo 已记录错误并回调 onReportFailure
+                } catch (Exception e) {
+                    Log.e(TAG, "上报设备信息失败", e);
+                    onReportFailure("上报异常: " + e.getMessage());
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            Log.w(TAG, "上报器已关闭，任务被拒绝", e);
+        }
     }
     
     /**

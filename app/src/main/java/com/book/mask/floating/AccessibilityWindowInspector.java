@@ -69,7 +69,9 @@ class AccessibilityWindowInspector {
                 && SentinelOverlayManager.isSentinelWindowClass(event.getClassName())) {
             return null;
         }
-        PackageLogManager.getInstance().record(packageNameString);
+        if (!shouldIgnorePackage(packageNameString, false)) {
+            PackageLogManager.getInstance().record(packageNameString);
+        }
 
         if (shouldIgnorePackage(packageNameString, includeOwnApp)) {
             return null;

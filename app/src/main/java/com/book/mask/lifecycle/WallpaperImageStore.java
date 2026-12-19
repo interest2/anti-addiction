@@ -11,6 +11,7 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,8 +53,63 @@ public final class WallpaperImageStore {
     private WallpaperImageStore() {
     }
 
-    public static File getImageFile(Context context) {
+    public static synchronized File getImageFile(Context context) {
+        File target = new File(context.getNoBackupFilesDir(), DIR_NAME + File.separator + IMAGE_FILE_NAME);
+        migrateLegacyFileIfNeeded(context, target);
+        return target;
+    }
+
+    private static File getLegacyImageFile(Context context) {
         return new File(context.getFilesDir(), DIR_NAME + File.separator + IMAGE_FILE_NAME);
+    }
+
+    private static void migrateLegacyFileIfNeeded(Context context, File target) {
+        if (target.isFile() && target.length() > 0) {
+            return;
+        }
+        File legacy = getLegacyImageFile(context);
+        if (!legacy.isFile() || legacy.length() <= 0) {
+            return;
+        }
+        File targetDir = target.getParentFile();
+        if (targetDir == null || (!targetDir.isDirectory() && !targetDir.mkdirs())) {
+            Log.w(TAG, "无法创建新壁纸目录，迁移失败");
+            return;
+        }
+        if (legacy.renameTo(target)) {
+            cleanupEmptyLegacyDir(legacy);
+            return;
+        }
+        File tempFile = new File(targetDir, TEMP_FILE_NAME);
+        try {
+            try (InputStream in = new FileInputStream(legacy);
+                 OutputStream out = new FileOutputStream(tempFile)) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, read);
+                }
+            }
+            replaceFile(tempFile, target);
+            if (!legacy.delete()) {
+                Log.w(TAG, "迁移后删除旧壁纸文件失败");
+            }
+            cleanupEmptyLegacyDir(legacy);
+        } catch (IOException e) {
+            Log.w(TAG, "迁移旧壁纸文件失败", e);
+        } finally {
+            tempFile.delete();
+        }
+    }
+
+    private static void cleanupEmptyLegacyDir(File legacyFile) {
+        File legacyDir = legacyFile.getParentFile();
+        if (legacyDir != null && legacyDir.isDirectory()) {
+            String[] remaining = legacyDir.list();
+            if (remaining != null && remaining.length == 0) {
+                legacyDir.delete();
+            }
+        }
     }
 
     public static boolean hasImage(Context context) {
@@ -97,11 +153,20 @@ public final class WallpaperImageStore {
     }
 
     public static void clear(Context context) {
-        File file = getImageFile(context);
-        if (file.exists() && !file.delete()) {
-            Log.w(TAG, "删除壁纸照片失败");
+        synchronized (WallpaperImageStore.class) {
+            File file = new File(context.getNoBackupFilesDir(), DIR_NAME + File.separator + IMAGE_FILE_NAME);
+            if (file.exists() && !file.delete()) {
+                Log.w(TAG, "删除壁纸照片失败");
+            }
+            File legacy = getLegacyImageFile(context);
+            if (legacy.exists() && !legacy.delete()) {
+                Log.w(TAG, "删除旧壁纸照片失败");
+            }
+            cleanupEmptyLegacyDir(legacy);
+            cachedBitmap = new SoftReference<>(null);
+            cachedFileStamp = 0L;
         }
-        onImageFileChanged();
+        notifyImageChanged();
     }
 
     /**
@@ -145,11 +210,15 @@ public final class WallpaperImageStore {
                 }
             }
             // 先写临时文件再整体替换，避免壁纸引擎读到只写了一半的文件
-            replaceFile(tempFile, imageFile);
+            synchronized (WallpaperImageStore.class) {
+                replaceFile(tempFile, imageFile);
+                cachedBitmap = new SoftReference<>(null);
+                cachedFileStamp = 0L;
+            }
         } finally {
             tempFile.delete();
         }
-        onImageFileChanged();
+        notifyImageChanged();
     }
 
     private static void replaceFile(File tempFile, File target) throws IOException {
@@ -161,11 +230,7 @@ public final class WallpaperImageStore {
         }
     }
 
-    private static void onImageFileChanged() {
-        synchronized (WallpaperImageStore.class) {
-            cachedBitmap = new SoftReference<>(null);
-            cachedFileStamp = 0L;
-        }
+    private static void notifyImageChanged() {
         for (OnImageChangedListener listener : LISTENERS) {
             try {
                 listener.onWallpaperImageChanged();

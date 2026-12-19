@@ -680,6 +680,7 @@ public class ReminderProviderSettingsNav extends Fragment {
                 modelInput.requestFocus();
                 break;
             case EMPTY_API_KEY:
+            case INVALID_API_KEY:
                 UiFeedback.showInputError(apiKeyLayout, apiKeyInput, message);
                 break;
             default:

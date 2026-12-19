@@ -103,7 +103,7 @@ final class ChallengeTypeQuickSwitchDialog {
             }
         });
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+            dialog.getWindow().setType(FloatHelper.getOverlayWindowType());
         }
         try {
             activeDialog = dialog;

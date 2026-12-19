@@ -36,6 +36,7 @@ import com.book.mask.lifecycle.AppLifecycleObserver;
 import com.book.mask.lifecycle.PowerSaveModeDetector;
 import com.book.mask.network.AppConfigManager;
 import com.book.mask.network.DeviceInfoReporter;
+import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.network.TextFetcher;
@@ -113,19 +114,21 @@ public class MainActivity extends AppCompatActivity {
         deviceInfoReporter = new DeviceInfoReporter(this);
         deviceInfoReporter.reportDeviceInfo();
 
-        // 检查缓存并获取云端内容
-        TextFetcher fetcher = new TextFetcher(this);
-        fetcher.fetchLatestText(new TextFetcher.OnTextFetchListener() {
-            @Override
-            public void onTextFetched(String text) {
-                android.util.Log.d("MainActivity", "提醒文字获取成功");
-            }
+        // 检查缓存并获取云端内容（仅在有 APP 实际使用大模型警示语时发起请求）
+        if (new AppSettingsManager(this).isAnyAppUsingModelHintSource()) {
+            TextFetcher fetcher = new TextFetcher(this);
+            fetcher.fetchLatestText(new TextFetcher.OnTextFetchListener() {
+                @Override
+                public void onTextFetched(String text) {
+                    android.util.Log.d("MainActivity", "提醒文字获取成功");
+                }
 
-            @Override
-            public void onFetchError(String error) {
-                android.util.Log.w("MainActivity", "云端文字获取失败: " + error);
-            }
-        });
+                @Override
+                public void onFetchError(String error) {
+                    android.util.Log.w("MainActivity", "云端文字获取失败: " + error);
+                }
+            });
+        }
 
         alignRelaxedCountToLimit();
     }
@@ -388,9 +391,19 @@ public class MainActivity extends AppCompatActivity {
         openPermissionSettings(backgroundSettingsIntent(), REQUEST_BACKGROUND_PERMISSION);
     }
 
+    private HomeNav resolveActiveHomeNav() {
+        Fragment current = getSupportFragmentManager().findFragmentById(R.id.fragment_container);
+        if (current instanceof HomeNav) {
+            homeNav = (HomeNav) current;
+            return homeNav;
+        }
+        return (homeNav != null && homeNav.isAdded()) ? homeNav : null;
+    }
+
     private void refreshHomePermissionStatus() {
-        if (homeNav != null) {
-            homeNav.refreshPermissionStatus();
+        HomeNav activeHomeNav = resolveActiveHomeNav();
+        if (activeHomeNav != null) {
+            activeHomeNav.refreshPermissionStatus();
         }
     }
 
@@ -503,8 +516,9 @@ public class MainActivity extends AppCompatActivity {
             public void onReceive(Context context, Intent intent) {
                 if (Const.ACTION_UPDATE_RELAXED_COUNT.equals(intent.getAction())) {
                     // 通知HomeFragment更新APP卡片显示
-                    if (homeNav != null) {
-                        homeNav.updateAppCardsDisplay();
+                    HomeNav activeHomeNav = resolveActiveHomeNav();
+                    if (activeHomeNav != null) {
+                        activeHomeNav.updateAppCardsDisplay();
                     }
                 }
             }

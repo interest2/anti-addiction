@@ -90,7 +90,7 @@ public class PackageLogManager {
     public synchronized void record(String packageName) {
         if (!enabled) return;
         if (packageName == null || packageName.isEmpty()) return;
-        if (packageName.contains("android")) return;
+        if (isSystemNoisePackage(packageName)) return;
         if (!logs.isEmpty() && packageName.equals(logs.get(0))) return;
         logs.remove(packageName);
         logs.add(0, packageName);
@@ -98,6 +98,19 @@ public class PackageLogManager {
             logs.remove(logs.size() - 1);
         }
         save();
+    }
+
+    private static boolean isSystemNoisePackage(String pkg) {
+        return "android".equals(pkg)
+                || "com.android.systemui".equals(pkg)
+                || "com.book.mask".equals(pkg)
+                || "com.miui.home".equals(pkg)
+                || "com.google.android.apps.nexuslauncher".equals(pkg)
+                || pkg.endsWith(".permissioncontroller")
+                || pkg.endsWith(".packageinstaller")
+                || pkg.endsWith(".launcher")
+                || pkg.endsWith(".launcher2")
+                || pkg.endsWith(".launcher3");
     }
 
     /**

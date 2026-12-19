@@ -23,16 +23,13 @@ public class DateUtils {
     private static final int COLOR_LIGHT_PURPLE = Color.parseColor("#EAD2EE"); // 浅紫色：其余文字颜色
     private static final int GOAL_TEXT_MAX_LENGTH = 6;                        // 目标内容最多展示 6 个字，超出用…省略
 
-    // 时间格式化器
-    public static final SimpleDateFormat timeFormatter =
-            new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
-
     /**
      * 格式化时间戳为可读格式
      */
     public static String formatTime(long timestamp) {
         if (timestamp == 0) return "未设置";
-        return timeFormatter.format(new Date(timestamp));
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                .format(new Date(timestamp));
     }
 
     /**

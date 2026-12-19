@@ -53,6 +53,7 @@ import com.book.mask.config.CustomAppManager;
 import com.book.mask.config.CustomApp;
 import com.book.mask.floating.FloatService;
 import com.book.mask.network.LatestVersionManager;
+import com.book.mask.network.TextFetcher;
 import com.book.mask.util.ArithmeticUtils;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -1422,6 +1423,7 @@ public class HomeNav extends Fragment implements
                 () -> showCustomTextInputDialog(app, onSourceChanged),
                 () -> {
                     recordFloatingTextSource(Const.DEFAULT_HINT_SOURCE, app);
+                    new TextFetcher(requireContext()).prefetchLatestText();
                     onSourceChanged.run();
                     UiFeedback.show(requireContext(), "已选择大模型作为悬浮窗警示语来源");
                 });
@@ -1664,27 +1666,33 @@ public class HomeNav extends Fragment implements
             try {
                 int answer = Integer.parseInt(userAnswer);
                 if (answer == correctAnswer[0]) {
+                    submitButton.setEnabled(false);
                     UiFeedback.showTemporaryText(
                             resultText,
                             "✅ 答案正确！",
                             requireContext().getColor(android.R.color.holo_green_light));
 
-                    new Handler().postDelayed(() -> {
-                        dialog.dismiss();
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        if (dialog.isShowing()) {
+                            dialog.dismiss();
+                        }
                         // 删除APP并立即清理每-APP设置；先快照以便撤销时恢复
                         List<String> orderBeforeDelete =
                                 customAppManager.getCurrentAppOrderPackages();
+                        AppSettingsSnapshot snapshot = new AppSettingsSnapshot();
+                        appSettingsManager.captureInto(snapshot, packageName);
+                        relaxManager.captureInto(snapshot, packageName);
                         boolean removed = customAppManager.removeCustomApp(packageName);
                         if (removed) {
                             android.util.Log.d(TAG, "已删除自定义APP: " + packageName);
-                            AppSettingsSnapshot snapshot = new AppSettingsSnapshot();
-                            appSettingsManager.captureInto(snapshot, packageName);
-                            relaxManager.captureInto(snapshot, packageName);
                             appSettingsManager.clearAppSettings(packageName);
                             relaxManager.clearAppSettings(packageName);
+                            if (!isAdded() || getView() == null) {
+                                return;
+                            }
                             updateAppCardsDisplay();
                             showDeleteUndo(app, snapshot, orderBeforeDelete);
-                        } else {
+                        } else if (isAdded() && getView() != null) {
                             UiFeedback.showError(requireContext(), "删除失败");
                         }
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
@@ -1697,7 +1705,10 @@ public class HomeNav extends Fragment implements
 
                     answerEdit.setText("");
 
-                    new Handler().postDelayed(() -> {
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        if (!isAdded() || !dialog.isShowing()) {
+                            return;
+                        }
                         String newQuestion = ArithmeticUtils.customArithmetic(
                                 QuestionConst.ADD_LEN_MAX, QuestionConst.ADD_LEN_MAX, QuestionConst.MUL_LEN_MAX, QuestionConst.MUL_LEN_MAX);
                         correctAnswer[0] = ArithmeticUtils.getMathAnswer(newQuestion);
@@ -1842,13 +1853,19 @@ public class HomeNav extends Fragment implements
                             deletedApp.getAppName(),
                             deletedApp.getPackageName(),
                             deletedApp.getTargetWord(),
-                            deletedApp.getRelaxedLimitCount());
+                            deletedApp.getRelaxedLimitCount(),
+                            deletedApp.isGlobalBlock(),
+                            deletedApp.getLooseMatchSetting());
                     if (restored) {
-                        // 每-APP设置已在删除时清理，此处从快照一并恢复
+                        // 每-APP设置与当日状态已在删除时清理，此处从快照一并恢复
                         appSettingsManager.restoreFrom(snapshot, deletedApp.getPackageName());
                         relaxManager.restoreFrom(snapshot, deletedApp.getPackageName());
                         customAppManager.updateAppOrder(orderBeforeDelete);
-                        updateAppCardsDisplay();
+                        FloatService.notifyIntervalChanged();
+                        FloatService.notifyHintSourceChanged();
+                        if (isAdded()) {
+                            updateAppCardsDisplay();
+                        }
                     }
                 });
         snackbar.show();

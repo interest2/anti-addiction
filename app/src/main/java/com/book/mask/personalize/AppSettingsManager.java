@@ -3,9 +3,13 @@ package com.book.mask.personalize;
 import android.content.Context;
 
 import com.book.mask.constant.Const;
+import com.book.mask.config.CustomApp;
+import com.book.mask.config.CustomAppManager;
 import com.google.gson.Gson;
 import com.book.mask.config.Share;
 import com.tencent.mmkv.MMKV;
+
+import java.util.List;
 
 /**
  * 应用设置管理器
@@ -277,6 +281,24 @@ public class AppSettingsManager {
     private boolean isAppHintOverrideActive(String packageName) {
         return mmkv.getInt(KEY_APP_HINT_GENERATION + packageName, 0)
                 == getGlobalHintGeneration();
+    }
+
+    /**
+     * 判断当前是否有任意 APP 的生效警示语来源为「大模型」。
+     * 若 APP 列表为空，则回退到全局警示语来源判断。
+     */
+    public boolean isAnyAppUsingModelHintSource() {
+        List<CustomApp> apps = CustomAppManager.getInstance().getAllApps();
+        if (apps.isEmpty()) {
+            return Const.DEFAULT_HINT_SOURCE.equals(getGlobalHintSource());
+        }
+        for (CustomApp app : apps) {
+            if (app != null && app.getPackageName() != null
+                    && Const.DEFAULT_HINT_SOURCE.equals(getAppHintSource(app.getPackageName()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

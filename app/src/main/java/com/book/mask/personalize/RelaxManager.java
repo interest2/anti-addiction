@@ -8,11 +8,8 @@ import com.book.mask.config.Share;
 import com.book.mask.util.DateUtils;
 import com.tencent.mmkv.MMKV;
 
-import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * 解禁时长和严格版/宽松版管理器
@@ -51,14 +48,11 @@ public class RelaxManager {
     }
 
     // 时间格式化器
-    private static final SimpleDateFormat timeFormatter = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
-    
     /**
      * 格式化时间戳为可读格式
      */
     private static String formatTime(long timestamp) {
-        if (timestamp == 0) return "未设置";
-        return timeFormatter.format(new Date(timestamp));
+        return DateUtils.formatTime(timestamp);
     }
 
     /**
@@ -529,8 +523,7 @@ public class RelaxManager {
     }
 
     /**
-     * 把指定APP的监测开关读入快照（未设置过则保持 null）。
-     * 仅快照用户配置项，间隔 / 关闭记录 / 宽松计数等运行态数据不纳入。
+     * 把指定APP在本管理器中的设置与当日宽松/解禁记录读入快照（未设置的键保持 null）。
      */
     public void captureInto(AppSettingsSnapshot snapshot, String packageName) {
         if (packageName == null) return;
@@ -538,15 +531,85 @@ public class RelaxManager {
         if (monitoring != null) {
             snapshot.monitoringEnabled = monitoring;
         }
+        String showIntervalKey = KEY_SHOW_INTERVAL + packageName;
+        if (mmkv.contains(showIntervalKey)) {
+            snapshot.showInterval = mmkv.getInt(showIntervalKey, getMaxStrictInterval());
+        }
+        String relaxedCountKey = KEY_RELAXED_CLOSE_COUNT + packageName;
+        if (mmkv.contains(relaxedCountKey)) {
+            snapshot.relaxedCloseCount = mmkv.getInt(relaxedCountKey, 0);
+        }
+        String lastRelaxedDateKey = KEY_LAST_RELAXED_CLOSE_DATE + packageName;
+        if (mmkv.contains(lastRelaxedDateKey)) {
+            snapshot.lastRelaxedCloseDate = mmkv.getString(lastRelaxedDateKey, "");
+        }
+        String eightPmCapDateKey = KEY_EIGHT_PM_CAP_DATE + packageName;
+        if (mmkv.contains(eightPmCapDateKey)) {
+            snapshot.eightPmCapDate = mmkv.getString(eightPmCapDateKey, "");
+        }
+        String eightPmCapLimitKey = KEY_EIGHT_PM_CAP_LIMIT + packageName;
+        if (mmkv.contains(eightPmCapLimitKey)) {
+            snapshot.eightPmCapLimit = mmkv.getInt(eightPmCapLimitKey, 1);
+        }
+        String lastCloseTimeKey = KEY_LAST_CLOSE_TIME + packageName;
+        if (mmkv.contains(lastCloseTimeKey)) {
+            snapshot.lastCloseTime = mmkv.getLong(lastCloseTimeKey, 0L);
+        }
+        String lastCloseIntervalKey = KEY_LAST_CLOSE_INTERVAL + packageName;
+        if (mmkv.contains(lastCloseIntervalKey)) {
+            snapshot.lastCloseInterval = mmkv.getInt(lastCloseIntervalKey, getMaxStrictInterval());
+        }
+        String lastCloseResetKey = KEY_LAST_CLOSE_RESET_RELAXED + packageName;
+        if (mmkv.contains(lastCloseResetKey)) {
+            snapshot.lastCloseResetRelaxed = mmkv.getBoolean(lastCloseResetKey, false);
+        }
     }
 
     /**
-     * 从快照恢复指定APP的监测开关（仅恢复删除前确实设置过的项）。
+     * 从快照恢复指定APP的设置与当日宽松/解禁记录（仅恢复删除前确实存在的键）。
      */
     public void restoreFrom(AppSettingsSnapshot snapshot, String packageName) {
         if (packageName == null) return;
+        boolean changed = false;
         if (snapshot.monitoringEnabled != null) {
-            setAppMonitoringEnabled(packageName, snapshot.monitoringEnabled);
+            mmkv.putBoolean(KEY_APP_MONITORING_ENABLED + packageName, snapshot.monitoringEnabled);
+            changed = true;
+        }
+        if (snapshot.showInterval != null) {
+            mmkv.putInt(KEY_SHOW_INTERVAL + packageName, snapshot.showInterval);
+            changed = true;
+        }
+        if (snapshot.relaxedCloseCount != null) {
+            mmkv.putInt(KEY_RELAXED_CLOSE_COUNT + packageName, snapshot.relaxedCloseCount);
+            changed = true;
+        }
+        if (snapshot.lastRelaxedCloseDate != null) {
+            mmkv.putString(KEY_LAST_RELAXED_CLOSE_DATE + packageName, snapshot.lastRelaxedCloseDate);
+            changed = true;
+        }
+        if (snapshot.eightPmCapDate != null) {
+            mmkv.putString(KEY_EIGHT_PM_CAP_DATE + packageName, snapshot.eightPmCapDate);
+            changed = true;
+        }
+        if (snapshot.eightPmCapLimit != null) {
+            mmkv.putInt(KEY_EIGHT_PM_CAP_LIMIT + packageName, snapshot.eightPmCapLimit);
+            changed = true;
+        }
+        if (snapshot.lastCloseTime != null) {
+            mmkv.putLong(KEY_LAST_CLOSE_TIME + packageName, snapshot.lastCloseTime);
+            changed = true;
+        }
+        if (snapshot.lastCloseInterval != null) {
+            mmkv.putInt(KEY_LAST_CLOSE_INTERVAL + packageName, snapshot.lastCloseInterval);
+            changed = true;
+        }
+        if (snapshot.lastCloseResetRelaxed != null) {
+            mmkv.putBoolean(
+                    KEY_LAST_CLOSE_RESET_RELAXED + packageName, snapshot.lastCloseResetRelaxed);
+            changed = true;
+        }
+        if (changed) {
+            mmkv.commit();
         }
     }
 

@@ -4,12 +4,6 @@
 
     <!-- 悬浮窗权限 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- 无障碍服务权限 -->
-    <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />
-    <!-- 接收启动完成广播 -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 前台服务权限 -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- 请求忽略电池优化，用于改善后台运行稳定性 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 网络权限，用于上报设备信息 -->
@@ -26,11 +20,14 @@
         android:name="android.software.live_wallpaper"
         android:required="false" />
 
-    <!-- Android 11+ 包可见性：用于在“添加 APP”时列出已安装的可启动应用 -->
+    <!-- Android 11+ 包可见性：用于在“添加 APP”时列出已安装的可启动应用，以及查询已启用输入法 -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.view.InputMethod" />
         </intent>
     </queries>
 
