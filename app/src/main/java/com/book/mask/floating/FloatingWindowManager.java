@@ -593,8 +593,8 @@ public class FloatingWindowManager {
             // 获取缓存的动态文字内容
             String dynamicText = "";
 
-            if (leisureTimeManager.isLeisureTimeArmed()) {
-                // 待触发期间，所有受监测 APP 统一展示休闲提示，覆盖大模型与自定义警示语
+            if (shouldShowLeisureReminder()) {
+                // 休闲时刻待触发或进行中时，所有受监测 APP 统一展示休闲提示，覆盖大模型与自定义警示语
                 dynamicText = Const.LEISURE_TIME_ARMED_REMINDER;
             } else if (currentActiveApp != null) {
                 String packageName = currentActiveApp.getPackageName();
@@ -704,13 +704,19 @@ public class FloatingWindowManager {
         }
     }
 
+    private boolean shouldShowLeisureReminder() {
+        return leisureTimeManager != null
+                && (leisureTimeManager.isLeisureTimeArmed()
+                        || leisureTimeManager.isAnyLeisureTimeActive());
+    }
+
     /**
      * 悬浮窗展示（首次显示或暖窗口复用）时，预取当前目标与风格对应的提醒文字。
      * 请求完成后仅更新缓存，不替换当前已经展示的文案；新文案在下次创建窗口时读取。
      */
     private void prefetchReminderText(CustomApp app) {
-        // 待触发期间展示固定休闲提示，无需为这次悬浮窗继续请求下一条大模型警示语
-        if (textFetcher == null || app == null || leisureTimeManager.isLeisureTimeArmed()) {
+        // 休闲时刻待触发或进行中时展示固定休闲提示，无需为这次悬浮窗继续请求下一条大模型警示语
+        if (textFetcher == null || app == null || shouldShowLeisureReminder()) {
             return;
         }
         String packageName = app.getPackageName();
