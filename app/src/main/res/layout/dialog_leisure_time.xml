@@ -16,7 +16,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="16dp"
-        android:textColor="#666666"
+        android:textColor="@color/text_secondary"
         android:textSize="14sp" />
 
     <LinearLayout
@@ -43,7 +43,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="宽松模式"
-                    android:textColor="#333333"
+                    android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -77,7 +77,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:maxLines="1"
-                        android:textColor="#E91E63"
+                        android:textColor="@color/accent_countdown"
                         android:textSize="13sp"
                         android:visibility="gone" />
 
@@ -92,7 +92,7 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="16dp"
                 android:gravity="center"
-                android:textColor="#666666"
+                android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
             <LinearLayout
@@ -114,13 +114,14 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:textColor="@color/text_primary"
                         android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/tv_relaxed_tier_large_remaining"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="#666666"
+                        android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
                 </LinearLayout>
@@ -137,13 +138,14 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:textColor="@color/text_primary"
                         android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/tv_relaxed_tier_short_remaining"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="#666666"
+                        android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
                 </LinearLayout>
@@ -155,7 +157,7 @@
         <View
             android:layout_width="1dp"
             android:layout_height="match_parent"
-            android:background="#E0E0E0" />
+            android:background="@color/divider_section" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -175,7 +177,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="严格模式"
-                    android:textColor="#333333"
+                    android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -209,7 +211,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:maxLines="1"
-                        android:textColor="#E91E63"
+                        android:textColor="@color/accent_countdown"
                         android:textSize="13sp"
                         android:visibility="gone" />
 
@@ -224,7 +226,7 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="16dp"
                 android:gravity="center"
-                android:textColor="#666666"
+                android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
             <LinearLayout
@@ -243,13 +245,14 @@
                     android:clickable="false"
                     android:focusable="false"
                     android:text="2分钟"
+                    android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/tv_strict_remaining"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="#666666"
+                    android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
 
             </LinearLayout>
@@ -273,6 +276,6 @@
         android:paddingBottom="4dp"
         android:text="修改时长"
         android:textAllCaps="false"
-        android:textColor="@color/blue"
+        android:textColor="@color/text_link"
         android:textSize="14sp" />
 </LinearLayout>

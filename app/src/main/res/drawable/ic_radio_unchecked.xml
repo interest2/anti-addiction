@@ -7,6 +7,6 @@
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M12,12m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0"
-        android:strokeColor="#999999"
+        android:strokeColor="@color/icon_tertiary"
         android:strokeWidth="2" />
 </vector>

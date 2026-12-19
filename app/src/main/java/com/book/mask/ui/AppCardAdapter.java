@@ -7,6 +7,7 @@ import android.widget.TextView;
 import android.widget.ToggleButton;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.book.mask.R;
@@ -325,7 +326,8 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             if (remainingTime > 0 && !leisureActive) {
                 tvRemainingTime.setVisibility(View.VISIBLE);
                 tvRemainingTime.setText("倒计时: " + DateUtils.formatRemainingTime(remainingTime));
-                tvRemainingTime.setTextColor(0xFFE91E63);
+                tvRemainingTime.setTextColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.accent_countdown));
                 tvRelaxedCount.setVisibility(View.GONE);
             } else {
                 tvRemainingTime.setVisibility(View.GONE);

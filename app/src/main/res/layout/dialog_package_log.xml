@@ -14,14 +14,14 @@
         android:text="包名日志"
         android:textSize="20sp"
         android:textStyle="bold"
-        android:textColor="@android:color/black" />
+        android:textColor="@color/text_title" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="按时间排序，序号 1 是最新访问的；\n注意其中有部分包名是手机系统自己的，请自行甄别忽视掉它们"
         android:textSize="14sp"
-        android:textColor="#666666"
+        android:textColor="@color/text_secondary"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="12dp" />
 

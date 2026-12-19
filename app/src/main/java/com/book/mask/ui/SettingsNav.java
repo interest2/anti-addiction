@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
 import android.text.style.URLSpan;
@@ -27,6 +28,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
@@ -427,6 +429,8 @@ public class SettingsNav extends Fragment {
         dialog.setOnShowListener(ignored -> {
             TextView messageView = dialog.findViewById(android.R.id.message);
             if (messageView != null) {
+                messageView.setLinkTextColor(
+                        ContextCompat.getColor(requireContext(), R.color.text_link));
                 messageView.setMovementMethod(LinkMovementMethod.getInstance());
                 messageView.setLinksClickable(true);
             }
@@ -526,6 +530,7 @@ public class SettingsNav extends Fragment {
         Spanned spanned = (Spanned) text;
         SpannableString copyableText = new SpannableString(spanned);
         URLSpan[] urlSpans = spanned.getSpans(0, spanned.length(), URLSpan.class);
+        int linkColor = ContextCompat.getColor(requireContext(), R.color.text_link);
         for (URLSpan urlSpan : urlSpans) {
             int start = spanned.getSpanStart(urlSpan);
             int end = spanned.getSpanEnd(urlSpan);
@@ -536,9 +541,16 @@ public class SettingsNav extends Fragment {
                 public void onClick(@NonNull View widget) {
                     copyToClipboard(widget, urlSpan.getURL());
                 }
+
+                @Override
+                public void updateDrawState(@NonNull TextPaint ds) {
+                    ds.setColor(linkColor);
+                    ds.setUnderlineText(true);
+                }
             }, start, end, flags);
         }
 
+        textView.setLinkTextColor(linkColor);
         textView.setText(copyableText);
         textView.setMovementMethod(LinkMovementMethod.getInstance());
     }

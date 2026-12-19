@@ -10,6 +10,7 @@ import android.widget.ToggleButton;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
@@ -99,6 +100,8 @@ public class SpecialDetailsNav extends Fragment {
         if (logs.isEmpty()) {
             TextView emptyText = new TextView(requireContext());
             emptyText.setText("（暂无记录，请打开记录包名的开关）");
+            emptyText.setTextColor(
+                    ContextCompat.getColor(requireContext(), R.color.text_secondary));
             emptyText.setTextSize(14);
             container.addView(emptyText);
         } else {

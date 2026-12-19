@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
@@ -25,6 +26,7 @@ import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.config.CustomApp;
 import com.book.mask.network.DeviceInfoReporter;
 import com.book.mask.network.TextFetcher;
+import com.book.mask.ui.AppThemeManager;
 import com.book.mask.util.DateUtils;
 
 /**
@@ -398,6 +400,10 @@ public class FloatService extends AccessibilityService
 
             @Override
             public void onPowerSaveModeChanged() {
+                AppThemeManager.applyNightMode(FloatService.this);
+                if (floatingWindowManager != null) {
+                    floatingWindowManager.onThemeChanged();
+                }
                 if (sentinelOverlayManager != null) {
                     sentinelOverlayManager.refresh("power_save_changed");
                 }
@@ -416,6 +422,15 @@ public class FloatService extends AccessibilityService
         keepAliveManager.startPeriodicCheck();
         
         Log.d(TAG, "保活管理器已初始化");
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        AppThemeManager.applyNightMode(this);
+        if (floatingWindowManager != null) {
+            floatingWindowManager.onThemeChanged();
+        }
     }
 
     @Override

@@ -24,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
@@ -130,7 +131,8 @@ public class WallpaperSettingsNav extends Fragment {
         swatch.setCornerRadius(SWATCH_CORNER_DP * density);
         swatch.setColor(color);
         // 描边让纯黑 / 米白这类贴近底色的色块也有清晰边界
-        swatch.setStroke(Math.max(1, Math.round(density)), 0xFFDDDDDD);
+        swatch.setStroke(Math.max(1, Math.round(density)),
+                ContextCompat.getColor(requireContext(), R.color.border_subtle));
         return swatch;
     }
 

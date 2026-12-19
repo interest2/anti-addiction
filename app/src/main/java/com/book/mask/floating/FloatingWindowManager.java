@@ -1,16 +1,20 @@
 package com.book.mask.floating;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.text.TextUtils;
+
+import androidx.core.content.ContextCompat;
 
 import com.book.mask.R;
 import com.book.mask.challenge.common.ChallengeManager;
@@ -23,6 +27,7 @@ import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.network.TextFetcher;
+import com.book.mask.ui.AppThemeManager;
 import com.book.mask.util.DateUtils;
 
 /**
@@ -142,8 +147,9 @@ public class FloatingWindowManager {
             floatingView = null;
         }
         
-        // 创建悬浮窗布局
-        LayoutInflater inflater = LayoutInflater.from(context);
+        // 创建悬浮窗布局（按当前省电模式与系统深浅色动态包装 Context）
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
+        LayoutInflater inflater = LayoutInflater.from(themedContext);
         floatingView = inflater.inflate(R.layout.floating_window_layout, null);
         currentWindowApp = currentActiveApp;
         String currentPackageName = currentActiveApp == null ? null : currentActiveApp.getPackageName();
@@ -188,7 +194,7 @@ public class FloatingWindowManager {
             
             View topInfoLayout = floatingView.findViewById(R.id.top_info_layout);
             if (topInfoLayout != null) {
-                ChallengeTypeQuickSwitchDialog.attach(context, topInfoLayout);
+                ChallengeTypeQuickSwitchDialog.attach(themedContext, topInfoLayout);
             }
 
             Button closeButton = floatingView.findViewById(R.id.btn_close);
@@ -668,11 +674,13 @@ public class FloatingWindowManager {
             String strictReminder = appSettingsManager.getFloatingStrictReminder();
             boolean hasClickedSettings = appSettingsManager.getFloatingStrictReminderSettingsClicked();
             int fontSize = appSettingsManager.getFloatingStrictReminderFontSize();
-            int fontColor = appSettingsManager.getFloatingStrictReminderFontColor();
+            int rawFontColor = appSettingsManager.getFloatingStrictReminderFontColor();
+            Context themedContext = AppThemeManager.wrapThemedContext(context);
+            int fontColor = AppThemeManager.adaptMottoColorForTheme(themedContext, rawFontColor);
 
             // 应用自定义字体大小
             strictReminderText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fontSize);
-            // 应用自定义字体颜色
+            // 应用自定义字体颜色（深色模式下仅在渲染层适配过暗颜色）
             strictReminderText.setTextColor(fontColor);
             
             // 如果用户没有设置过提醒文字，显示默认文字
@@ -710,6 +718,63 @@ public class FloatingWindowManager {
             return;
         }
         textFetcher.prefetchLatestText();
+    }
+
+    /**
+     * 省电模式或系统深浅色切换时，原地刷新已挂载悬浮窗（含暖窗口）配色，
+     * 不触发 removeView/addView，也不替换 layoutParams。
+     */
+    public void onThemeChanged() {
+        if (floatingView == null) {
+            return;
+        }
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
+        int maskBgColor = ContextCompat.getColor(themedContext, R.color.bg_floating_mask);
+        floatingView.setBackgroundColor(maskBgColor);
+
+        View topInfoLayout = floatingView.findViewById(R.id.top_info_layout);
+        if (topInfoLayout != null) {
+            topInfoLayout.setBackground(
+                    ContextCompat.getDrawable(themedContext, R.drawable.floating_window_bg));
+        }
+        View mathChallengeLayout = floatingView.findViewById(R.id.math_challenge_layout);
+        if (mathChallengeLayout != null) {
+            mathChallengeLayout.setBackground(
+                    ContextCompat.getDrawable(themedContext, R.drawable.floating_window_bg));
+        }
+        View strictReminderLayout = floatingView.findViewById(R.id.strict_reminder_layout);
+        if (strictReminderLayout != null) {
+            strictReminderLayout.setBackgroundColor(maskBgColor);
+        }
+        TextView strictReminderHint = floatingView.findViewById(R.id.tv_strict_reminder_hint);
+        if (strictReminderHint != null) {
+            strictReminderHint.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.floating_motto_hint));
+        }
+        EditText answerEdit = floatingView.findViewById(R.id.et_math_answer);
+        if (answerEdit != null) {
+            answerEdit.setBackgroundColor(
+                    ContextCompat.getColor(themedContext, R.color.bg_floating_input));
+            answerEdit.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_floating_input));
+            answerEdit.setHintTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_tertiary));
+        }
+        Button submitButton = floatingView.findViewById(R.id.btn_submit_answer);
+        if (submitButton != null) {
+            submitButton.setBackgroundTintList(ColorStateList.valueOf(
+                    ContextCompat.getColor(themedContext, R.color.btn_green)));
+            submitButton.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.btn_on_colored));
+        }
+        Button cancelButton = floatingView.findViewById(R.id.btn_cancel_close);
+        if (cancelButton != null) {
+            cancelButton.setBackgroundTintList(ColorStateList.valueOf(
+                    ContextCompat.getColor(themedContext, R.color.btn_neutral)));
+            cancelButton.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.btn_on_colored));
+        }
+        updateStrictReminderDisplay();
     }
 
     public void onHintSourceChanged() {
@@ -765,7 +830,7 @@ public class FloatingWindowManager {
     
     /**
      * 微信免答题关闭悬浮窗：开启延迟解除屏蔽时采用二次关闭机制，
-     * 首次点击提示等待配置秒数，到期提示“可以点击关闭了”，再次点击后关闭。
+     * 首次点击提示等待配置秒数，到期后恢复关闭按钮可点击（提示文字保持不变），再次点击后关闭。
      */
     private void handleWechatQuizFreeCloseRequest() {
         if (wechatUnblockCloseState == WechatUnblockCloseState.WAITING) {
@@ -811,12 +876,6 @@ public class FloatingWindowManager {
                 return;
             }
             wechatUnblockCloseState = WechatUnblockCloseState.READY;
-            TextView readyHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
-            if (readyHint != null) {
-                readyHint.setText("可以点击关闭了");
-                readyHint.setTextColor(0xFF81C784);
-                readyHint.setVisibility(View.VISIBLE);
-            }
             Button readyCloseButton = floatingView.findViewById(R.id.btn_close);
             if (readyCloseButton != null) {
                 readyCloseButton.setEnabled(true);

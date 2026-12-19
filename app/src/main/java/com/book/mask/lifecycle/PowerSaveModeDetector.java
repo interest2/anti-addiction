@@ -1,7 +1,10 @@
 package com.book.mask.lifecycle;
 
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Build;
@@ -20,6 +23,13 @@ import java.util.Locale;
  * 系统设置标志位与系统属性识别，避免部分机型开启省电模式后标准 API 仍返回 false。
  */
 public final class PowerSaveModeDetector {
+
+    public static final String ACTION_HUAWEI_POWER_MODE_CHANGED =
+            "huawei.intent.action.POWER_MODE_CHANGED_ACTION";
+    public static final String ACTION_HONOR_POWER_MODE_CHANGED =
+            "hihonor.intent.action.POWER_MODE_CHANGED_ACTION";
+    public static final String ACTION_MIUI_POWER_SAVE_CHANGED =
+            "miui.intent.action.POWER_SAVE_MODE_CHANGED";
 
     private static final String TAG = "PowerSaveModeDetector";
     private static final String KEY_HUAWEI_SMART_MODE_STATUS = "SmartModeStatus";
@@ -126,6 +136,117 @@ public final class PowerSaveModeDetector {
             }
         } catch (Throwable e) {
             Log.w(TAG, "注销省电模式设置监听失败", e);
+        }
+    }
+
+    /**
+     * 统一注册标准省电广播、厂商省电广播及 Settings 变更监听，返回幂等的取消订阅句柄。
+     */
+    public static Subscription registerPowerSaveListener(
+            Context context, Handler handler, Runnable onChanged) {
+        if (context == null || onChanged == null) {
+            return Subscription.NO_OP;
+        }
+        Context appContext = context.getApplicationContext();
+        if (appContext == null) {
+            appContext = context;
+        }
+
+        BroadcastReceiver standardReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                if (intent != null
+                        && PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(intent.getAction())) {
+                    onChanged.run();
+                }
+            }
+        };
+        boolean standardRegistered = false;
+        try {
+            IntentFilter standardFilter =
+                    new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+            appContext.registerReceiver(standardReceiver, standardFilter);
+            standardRegistered = true;
+        } catch (Throwable e) {
+            Log.w(TAG, "注册标准省电广播失败", e);
+        }
+
+        BroadcastReceiver vendorReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                if (intent != null) {
+                    onChanged.run();
+                }
+            }
+        };
+        boolean vendorRegistered = false;
+        try {
+            IntentFilter vendorFilter = new IntentFilter();
+            vendorFilter.addAction(ACTION_HUAWEI_POWER_MODE_CHANGED);
+            vendorFilter.addAction(ACTION_HONOR_POWER_MODE_CHANGED);
+            vendorFilter.addAction(ACTION_MIUI_POWER_SAVE_CHANGED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(
+                        vendorReceiver, vendorFilter, Context.RECEIVER_EXPORTED);
+            } else {
+                appContext.registerReceiver(vendorReceiver, vendorFilter);
+            }
+            vendorRegistered = true;
+        } catch (Throwable e) {
+            Log.w(TAG, "注册厂商省电广播失败", e);
+        }
+
+        ContentObserver observer = registerSettingsObservers(appContext, handler, onChanged);
+        return new Subscription(
+                appContext,
+                standardRegistered ? standardReceiver : null,
+                vendorRegistered ? vendorReceiver : null,
+                observer);
+    }
+
+    public static final class Subscription {
+        static final Subscription NO_OP = new Subscription(null, null, null, null);
+
+        private final Context context;
+        private BroadcastReceiver standardReceiver;
+        private BroadcastReceiver vendorReceiver;
+        private ContentObserver settingsObserver;
+
+        private Subscription(
+                Context context,
+                BroadcastReceiver standardReceiver,
+                BroadcastReceiver vendorReceiver,
+                ContentObserver settingsObserver) {
+            this.context = context;
+            this.standardReceiver = standardReceiver;
+            this.vendorReceiver = vendorReceiver;
+            this.settingsObserver = settingsObserver;
+        }
+
+        public void unregister() {
+            if (context == null) {
+                return;
+            }
+            if (standardReceiver != null) {
+                try {
+                    context.unregisterReceiver(standardReceiver);
+                } catch (Throwable e) {
+                    Log.w(TAG, "注销标准省电广播失败", e);
+                }
+                standardReceiver = null;
+            }
+            if (vendorReceiver != null) {
+                try {
+                    context.unregisterReceiver(vendorReceiver);
+                } catch (Throwable e) {
+                    Log.w(TAG, "注销厂商省电广播失败", e);
+                }
+                vendorReceiver = null;
+            }
+            if (settingsObserver != null) {
+                unregisterSettingsObservers(context, settingsObserver);
+                settingsObserver = null;
+            }
         }
     }
 

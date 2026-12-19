@@ -1,7 +1,85 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Base.Theme.Basic" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="android:windowBackground">@color/bg_page</item>
+        <item name="android:colorBackground">@color/bg_page</item>
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="colorOnPrimary">@color/brand_on_primary</item>
+        <item name="colorPrimaryContainer">@color/brand_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/brand_on_primary_container</item>
+        <item name="colorSecondary">@color/brand_primary</item>
+        <item name="colorOnSecondary">@color/brand_on_primary</item>
+        <item name="colorSecondaryContainer">@color/brand_primary_container</item>
+        <item name="colorOnSecondaryContainer">@color/brand_on_primary_container</item>
+        <item name="colorSurface">@color/bg_card</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSurfaceVariant">@color/bg_subtle_box</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_tertiary</item>
+        <item name="android:popupBackground">@color/bg_dialog</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.Basic.AlertDialog</item>
+        <item name="android:alertDialogTheme">@style/ThemeOverlay.Basic.PlatformAlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Basic.MaterialAlertDialog</item>
+    </style>
+
+    <style name="ThemeOverlay.Basic.AlertDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:colorBackground">@color/bg_dialog</item>
+        <item name="colorSurface">@color/bg_dialog</item>
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="android:colorAccent">@color/brand_primary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:buttonBarButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+    </style>
+
+    <style name="ThemeOverlay.Basic.PlatformAlertDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:colorBackground">@color/bg_dialog</item>
+        <item name="colorSurface">@color/bg_dialog</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="android:colorAccent">@color/brand_primary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:buttonBarButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+    </style>
+
+    <style name="ThemeOverlay.Basic.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:colorBackground">@color/bg_dialog</item>
+        <item name="colorSurface">@color/bg_dialog</item>
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="android:colorAccent">@color/brand_primary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:buttonBarButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Basic.AlertDialog.Button</item>
     </style>
 </resources>

@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="4dp"
             android:text="大档："
-            android:textColor="#333333"
+            android:textColor="@color/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -26,7 +26,9 @@
             android:id="@+id/et_relaxed_tier_large_minutes"
             android:layout_width="60dp"
             android:layout_height="30dp"
-            android:background="@android:drawable/edit_text"
+            android:background="@drawable/bg_input_box"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_tertiary"
             android:inputType="number"
             android:maxLength="2"
             android:paddingStart="8dp"
@@ -40,7 +42,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:textColor="#666666"
+            android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
     </LinearLayout>
@@ -57,7 +59,7 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="4dp"
             android:text="小档："
-            android:textColor="#333333"
+            android:textColor="@color/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -65,7 +67,9 @@
             android:id="@+id/et_relaxed_tier_short_minutes"
             android:layout_width="60dp"
             android:layout_height="30dp"
-            android:background="@android:drawable/edit_text"
+            android:background="@drawable/bg_input_box"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_tertiary"
             android:inputType="number"
             android:maxLength="2"
             android:paddingStart="8dp"
@@ -79,7 +83,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:textColor="#666666"
+            android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
     </LinearLayout>
@@ -89,7 +93,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:text="新时长在下次开启休闲时刻时生效"
-        android:textColor="#999999"
+        android:textColor="@color/text_tertiary"
         android:textSize="12sp" />
 
 </LinearLayout>

@@ -5,6 +5,6 @@
     android:viewportWidth="32"
     android:viewportHeight="32">
     <path
-        android:fillColor="#999999"
+        android:fillColor="@color/icon_tertiary"
         android:pathData="M15,5L17,5L17,15L27,15L27,17L17,17L17,27L15,27L15,17L5,17L5,15L15,15Z" />
 </vector>

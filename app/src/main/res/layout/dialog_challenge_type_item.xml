@@ -22,7 +22,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
-        android:textColor="#202020"
+        android:textColor="@color/text_primary"
         android:textSize="16sp" />
 
     <TextView
@@ -30,7 +30,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:textColor="#999999"
+        android:textColor="@color/text_tertiary"
         android:textSize="13sp"
         android:visibility="gone" />
 </LinearLayout>

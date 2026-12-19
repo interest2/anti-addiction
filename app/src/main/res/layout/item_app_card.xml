@@ -13,7 +13,7 @@
     app:cardCornerRadius="12dp"
     app:cardElevation="4dp"
     app:cardUseCompatPadding="true"
-    app:cardBackgroundColor="#FFFFFF">
+    app:cardBackgroundColor="@color/bg_card">
 
     <RelativeLayout
         android:layout_width="match_parent"
@@ -39,7 +39,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="✕"
-                android:textColor="#999999"
+                android:textColor="@color/text_tertiary"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -71,7 +71,7 @@
                 android:maxLines="1"
                 android:gravity="center_vertical|start"
                 android:text="APP 名称"
-                android:textColor="#333333"
+                android:textColor="@color/text_primary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -93,7 +93,7 @@
                 android:layout_marginTop="6dp"
                 android:text="剩余时长: 00:00"
                 android:textSize="13sp"
-                android:textColor="#666666"
+                android:textColor="@color/text_secondary"
                 android:maxLines="1"
                 android:gravity="start" />
 
@@ -105,7 +105,7 @@
                 android:layout_marginTop="6dp"
                 android:text="宽松剩余: 3次"
                 android:textSize="13sp"
-                android:textColor="#666666"
+                android:textColor="@color/text_secondary"
                 android:gravity="start" />
 
         </LinearLayout>

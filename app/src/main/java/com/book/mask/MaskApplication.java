@@ -6,6 +6,7 @@ import android.util.Log;
 
 import com.book.mask.config.CustomAppManager;
 import com.book.mask.personalize.LegacyDataCleaner;
+import com.book.mask.ui.AppThemeManager;
 import com.tencent.mmkv.MMKV;
 
 /**
@@ -20,6 +21,7 @@ public class MaskApplication extends Application {
     public void onCreate() {
         processStartElapsedMs = SystemClock.elapsedRealtime();
         super.onCreate();
+        AppThemeManager.applyNightMode(this);
         String rootDir = MMKV.initialize(this);
         Log.d(TAG, "MMKV initialized, root: " + rootDir);
         CustomAppManager.initialize(this);

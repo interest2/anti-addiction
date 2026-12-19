@@ -13,7 +13,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
-        android:textColor="#555555"
+        android:textColor="@color/text_primary"
         android:textSize="15sp" />
 
     <Button
@@ -21,9 +21,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
-        android:backgroundTint="#4CAF50"
+        android:backgroundTint="@color/btn_green"
         android:text="@string/download_latest_apk"
-        android:textColor="#FFFFFF"
+        android:textColor="@color/btn_on_colored"
         android:textSize="16sp" />
 
     <TextView
@@ -31,7 +31,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="@string/latest_apk_download_hint"
-        android:textColor="#777777"
+        android:textColor="@color/text_secondary"
+        android:textColorLink="@color/text_link"
         android:textSize="13sp" />
 
     <TextView
@@ -41,7 +42,8 @@
         android:layout_marginTop="12dp"
         android:linksClickable="true"
         android:text="@string/release_notes_hint"
-        android:textColor="#777777"
+        android:textColor="@color/text_secondary"
+        android:textColorLink="@color/text_link"
         android:textSize="13sp" />
 
 </LinearLayout>

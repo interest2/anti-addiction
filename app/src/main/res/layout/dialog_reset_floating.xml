@@ -13,17 +13,17 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
         android:text="@string/reset_floating_window_hint"
-        android:textColor="#555555"
+        android:textColor="@color/text_secondary"
         android:textSize="14sp" />
 
     <Button
         android:id="@+id/btn_reset_floating_state"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:backgroundTint="#E91E63"
+        android:backgroundTint="@color/btn_pink_danger"
         android:text="@string/reset_all_floating_windows"
         android:textAllCaps="false"
-        android:textColor="#FFFFFF"
+        android:textColor="@color/btn_on_colored"
         android:textSize="16sp" />
 
 </LinearLayout>

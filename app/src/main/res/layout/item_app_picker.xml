@@ -29,7 +29,7 @@
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textColor="@android:color/black" />
+            android:textColor="@color/text_primary" />
 
         <TextView
             android:id="@+id/tv_app_package"
@@ -38,7 +38,7 @@
             android:textSize="11sp"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textColor="#757575" />
+            android:textColor="@color/text_secondary" />
 
     </LinearLayout>
 

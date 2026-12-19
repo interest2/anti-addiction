@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F7F7F7"
+    android:background="@color/bg_page"
     android:clipToPadding="false"
     android:fillViewport="true"
     android:overScrollMode="never">
@@ -39,7 +39,7 @@
                 android:paddingStart="52dp"
                 android:paddingEnd="52dp"
                 android:text="@string/reminder_provider_settings"
-                android:textColor="#202020"
+                android:textColor="@color/text_title"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
@@ -51,7 +51,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
             android:text="@string/provider_default_description_fallback"
-            android:textColor="#555555"
+            android:textColor="@color/text_secondary"
             android:textSize="15sp" />
 
         <TextView
@@ -59,7 +59,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="@string/provider_preset"
-            android:textColor="#555555"
+            android:textColor="@color/text_secondary"
             android:textStyle="bold"
             android:textSize="14sp" />
 
@@ -134,7 +134,7 @@
                 app:endIconMode="password_toggle"
                 app:placeholderText="@string/provider_api_key_hint"
                 app:placeholderTextAppearance="@style/TextAppearance.Provider.Placeholder"
-                app:placeholderTextColor="#999999">
+                app:placeholderTextColor="@color/text_tertiary">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/input_provider_api_key"
@@ -158,7 +158,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
                 android:text="@string/provider_model"
-                android:textColor="#555555"
+                android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
             <com.google.android.material.chip.ChipGroup

@@ -20,10 +20,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:background="#F5F5F5"
+            android:background="@color/bg_subtle_box"
             android:padding="8dp"
             android:text="微信无法按页面屏蔽，故整体屏蔽，但关悬浮窗默认无需答题，如需答题可开启下方按钮。微信重要，故默认延迟数十秒触发弹窗。小程序界面不保证成功弹窗。"
-            android:textColor="#999999"
+            android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:visibility="gone" />
 
@@ -32,7 +32,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="2dp"
             android:text="屏蔽模式"
-            android:textColor="#333333"
+            android:textColor="@color/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -49,7 +49,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="全局屏蔽"
-                android:textColor="#333333"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
             <ToggleButton
@@ -99,7 +99,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="页面屏蔽："
-                android:textColor="#333333"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
             <TextView
@@ -112,7 +112,7 @@
                 android:gravity="start"
                 android:maxLines="1"
                 android:text="关键词"
-                android:textColor="#8A8A8A"
+                android:textColor="@color/text_tertiary"
                 android:textSize="15sp" />
 
             <ImageView
@@ -141,7 +141,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/wechat_unblock_delay_label"
-                android:textColor="#333333"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
             <TextView
@@ -153,7 +153,7 @@
                 android:ellipsize="end"
                 android:gravity="start"
                 android:maxLines="1"
-                android:textColor="#8A8A8A"
+                android:textColor="@color/text_tertiary"
                 android:textSize="15sp" />
 
             <ImageView
@@ -169,14 +169,14 @@
             android:layout_height="1dp"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="16dp"
-            android:background="#E0E0E0" />
+            android:background="@color/divider_section" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="2dp"
             android:text="解禁时长"
-            android:textColor="#333333"
+            android:textColor="@color/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -196,7 +196,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="严格模式："
-                android:textColor="#333333"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
             <TextView
@@ -206,7 +206,7 @@
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:text="2分钟"
-                android:textColor="#8A8A8A"
+                android:textColor="@color/text_tertiary"
                 android:textSize="15sp" />
 
             <ImageView
@@ -233,7 +233,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="宽松模式："
-                android:textColor="#333333"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
             <TextView
@@ -242,7 +242,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:text="10分钟"
-                android:textColor="#8A8A8A"
+                android:textColor="@color/text_tertiary"
                 android:textSize="15sp" />
 
             <TextView
@@ -252,7 +252,7 @@
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:text="剩余 3 次"
-                android:textColor="#8A8A8A"
+                android:textColor="@color/text_tertiary"
                 android:textSize="13sp" />
 
             <ImageView
@@ -268,14 +268,14 @@
             android:layout_height="1dp"
             android:layout_marginTop="12dp"
             android:layout_marginBottom="16dp"
-            android:background="#E0E0E0" />
+            android:background="@color/divider_section" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="2dp"
             android:text="悬浮窗"
-            android:textColor="#333333"
+            android:textColor="@color/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -295,7 +295,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="警示语来源"
-                android:textColor="#333333"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
             <TextView
@@ -308,7 +308,7 @@
                 android:gravity="start"
                 android:maxLines="1"
                 android:text="大模型"
-                android:textColor="#8A8A8A"
+                android:textColor="@color/text_tertiary"
                 android:textSize="15sp" />
 
             <ImageView
@@ -336,7 +336,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="窗口大小"
-                android:textColor="#333333"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
             <ImageView

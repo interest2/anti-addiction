@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F7F7F7"
+    android:background="@color/bg_page"
     android:clipToPadding="false"
     android:fillViewport="true"
     android:overScrollMode="never">
@@ -23,14 +23,14 @@
             android:layout_marginBottom="28dp"
             android:gravity="center"
             android:text="@string/more_menu_title"
-            android:textColor="#202020"
+            android:textColor="@color/text_title"
             android:textSize="24sp"
             android:textStyle="bold" />
 
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/bg_card"
             app:cardCornerRadius="20dp"
             app:cardElevation="0dp"
             app:cardPreventCornerOverlap="true">
@@ -69,7 +69,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/version_update"
-                            android:textColor="#252525"
+                            android:textColor="@color/text_primary"
                             android:textSize="18sp" />
 
                         <TextView
@@ -81,7 +81,7 @@
                             android:gravity="center"
                             android:includeFontPadding="false"
                             android:text="@string/update_badge_count"
-                            android:textColor="#FFFFFF"
+                            android:textColor="@color/btn_on_colored"
                             android:textSize="11sp"
                             android:textStyle="bold"
                             android:visibility="gone" />
@@ -105,7 +105,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="66dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/row_export_backup"
@@ -131,7 +131,7 @@
                         android:layout_marginStart="18dp"
                         android:layout_weight="1"
                         android:text="@string/export_backup"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <ImageView
@@ -147,7 +147,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="66dp"
-                    android:background="#EEEEEE"
+                    android:background="@color/divider_row"
                     android:visibility="gone" />
 
                 <LinearLayout
@@ -175,7 +175,7 @@
                         android:layout_marginStart="18dp"
                         android:layout_weight="1"
                         android:text="@string/appreciate_support"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <ImageView
@@ -194,7 +194,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="36dp"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/bg_card"
             app:cardCornerRadius="20dp"
             app:cardElevation="0dp"
             app:cardPreventCornerOverlap="true">
@@ -228,7 +228,7 @@
                         android:layout_marginStart="18dp"
                         android:layout_weight="1"
                         android:text="@string/install_troubleshooting"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <ImageView
@@ -244,7 +244,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="66dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/row_sentinel_window"
@@ -270,7 +270,7 @@
                         android:layout_marginStart="18dp"
                         android:layout_weight="1"
                         android:text="@string/sentinel_window_settings"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <ImageView
@@ -285,7 +285,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="66dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/row_special_details"
@@ -311,7 +311,7 @@
                         android:layout_marginStart="18dp"
                         android:layout_weight="1"
                         android:text="@string/special_details"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <ImageView

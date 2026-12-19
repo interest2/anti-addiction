@@ -16,6 +16,6 @@
         android:layout_height="wrap_content"
         android:text="正在加载应用列表…"
         android:textSize="15sp"
-        android:textColor="@android:color/black" />
+        android:textColor="@color/text_primary" />
 
 </LinearLayout>

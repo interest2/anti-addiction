@@ -2,7 +2,7 @@
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FCF8EB"
+    android:background="@color/bg_floating_mask"
     android:clickable="true"
     android:focusable="true">
 
@@ -88,7 +88,7 @@
         android:layout_marginTop="16dp"
         android:layout_marginLeft="5dp"
         android:layout_marginRight="5dp"
-        android:background="#FCF8EB"
+        android:background="@color/bg_floating_mask"
         android:orientation="vertical"
         android:padding="5dp"
         android:gravity="center"
@@ -110,7 +110,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="此文字修改方式：APP底栏-个性化->座右铭"
-            android:textColor="#4CAF50"
+            android:textColor="@color/floating_motto_hint"
             android:textSize="14sp"
             android:layout_marginTop="10dp"
             android:gravity="center" />

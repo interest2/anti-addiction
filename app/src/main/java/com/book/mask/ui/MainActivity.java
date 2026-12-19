@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.content.BroadcastReceiver;
@@ -16,7 +18,9 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
@@ -28,6 +32,7 @@ import com.book.mask.constant.Const;
 import com.book.mask.config.CustomAppManager;
 import com.book.mask.config.CustomApp;
 import com.book.mask.lifecycle.AppLifecycleObserver;
+import com.book.mask.lifecycle.PowerSaveModeDetector;
 import com.book.mask.network.AppConfigManager;
 import com.book.mask.network.DeviceInfoReporter;
 import com.book.mask.personalize.LeisureTimeManager;
@@ -60,9 +65,13 @@ public class MainActivity extends AppCompatActivity {
     // 打开APP时自动引导前两个权限（悬浮窗、无障碍），每个权限一次启动内最多自动跳转一次，避免用户拒绝后陷入死循环
     private boolean autoOverlayGuided = false;
     private boolean autoAccessibilityGuided = false;
+    private final Handler themeSyncHandler = new Handler(Looper.getMainLooper());
+    private final Runnable delayedThemeSync = () -> AppThemeManager.applyNightMode(this);
+    private PowerSaveModeDetector.Subscription powerSaveSubscription;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        AppThemeManager.applyNightMode(this);
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
             pendingPermissionRequest = savedInstanceState.getInt(
@@ -74,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
                     savedInstanceState.getBoolean(STATE_AUTO_ACCESSIBILITY_GUIDED, false);
         }
         EdgeToEdge.enable(this);
+        applySystemBarAppearance();
         setContentView(R.layout.activity_main);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -431,9 +441,49 @@ public class MainActivity extends AppCompatActivity {
         advanceAutoPermissionGuide();
     }
 
+    private void applySystemBarAppearance() {
+        boolean lightIcons = AppThemeManager.isDarkThemeActive(this);
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(!lightIcons);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                controller.setAppearanceLightNavigationBars(!lightIcons);
+            }
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        AppThemeManager.applyNightMode(this);
+        if (powerSaveSubscription == null) {
+            powerSaveSubscription = PowerSaveModeDetector.registerPowerSaveListener(
+                    this,
+                    themeSyncHandler,
+                    () -> {
+                        AppThemeManager.applyNightMode(this);
+                        themeSyncHandler.removeCallbacks(delayedThemeSync);
+                        themeSyncHandler.postDelayed(delayedThemeSync, 150L);
+                    });
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        themeSyncHandler.removeCallbacks(delayedThemeSync);
+        if (powerSaveSubscription != null) {
+            powerSaveSubscription.unregister();
+            powerSaveSubscription = null;
+        }
+        super.onStop();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        AppThemeManager.applyNightMode(this);
+        applySystemBarAppearance();
         // 每次返回时检查权限状态
         if (PermissionStatus.isAccessibilityServiceEnabled(this)
                 && PermissionStatus.canDrawOverlays(this)) {
@@ -544,6 +594,15 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        themeSyncHandler.removeCallbacks(delayedThemeSync);
+        if (powerSaveSubscription != null) {
+            powerSaveSubscription.unregister();
+            powerSaveSubscription = null;
+        }
+        if (permissionDialog != null && permissionDialog.isShowing()) {
+            permissionDialog.dismiss();
+            permissionDialog = null;
+        }
         // 清理设备信息上报器
         if (deviceInfoReporter != null) {
             deviceInfoReporter.release();

@@ -36,6 +36,7 @@ import android.content.Context;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
@@ -233,7 +234,7 @@ public class HomeNav extends Fragment implements
         optional.append(" ");
         int clickStart = optional.length();
         optional.append("查看");
-        int clickColor = Color.rgb(66, 133, 190);
+        int clickColor = ContextCompat.getColor(requireContext(), R.color.text_link);
         optional.setSpan(new ClickableSpan() {
             @Override
             public void onClick(@NonNull View widget) {
@@ -299,6 +300,8 @@ public class HomeNav extends Fragment implements
         messageView.setPadding(padding, padding, padding, 0);
         messageView.setTextSize(16);
         messageView.setLineSpacing(0, 1.3f);
+        messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+        messageView.setLinkTextColor(ContextCompat.getColor(requireContext(), R.color.text_link));
         messageView.setText(message);
         messageView.setMovementMethod(LinkMovementMethod.getInstance());
         messageView.setHighlightColor(android.graphics.Color.TRANSPARENT);
@@ -340,7 +343,7 @@ public class HomeNav extends Fragment implements
                                      Runnable onClick) {
         int clickStart = text.length();
         text.append(label);
-        int clickColor = Color.rgb(66, 133, 190);
+        int clickColor = ContextCompat.getColor(requireContext(), R.color.text_link);
         text.setSpan(new ClickableSpan() {
             @Override
             public void onClick(@NonNull View widget) {
@@ -367,7 +370,7 @@ public class HomeNav extends Fragment implements
         text.append('\n').append("3.允许后台活动").append("：");
         int clickStart = text.length();
         text.append("查看");
-        int clickColor = Color.rgb(66, 133, 190);
+        int clickColor = ContextCompat.getColor(requireContext(), R.color.text_link);
         text.setSpan(new ClickableSpan() {
             @Override
             public void onClick(@NonNull View widget) {
@@ -410,6 +413,8 @@ public class HomeNav extends Fragment implements
         messageView.setPadding(padding, padding, padding, 0);
         messageView.setTextSize(16);
         messageView.setLineSpacing(0, 1.3f);
+        messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+        messageView.setLinkTextColor(ContextCompat.getColor(requireContext(), R.color.text_link));
         messageView.setText(message);
         messageView.setMovementMethod(LinkMovementMethod.getInstance());
         messageView.setLinksClickable(true);
@@ -444,7 +449,7 @@ public class HomeNav extends Fragment implements
         int statusStart = text.length();
         text.append(statusText);
         int statusColor = enabled
-                ? Color.parseColor("#2E7D32")
+                ? ContextCompat.getColor(requireContext(), R.color.provider_status_success)
                 : MaterialColors.getColor(
                         permissionStatusView,
                         com.google.android.material.R.attr.colorError);
@@ -1035,7 +1040,7 @@ public class HomeNav extends Fragment implements
         dialogTitleView.setText(app.getAppName());
         dialogTitleView.setTextSize(20);
         dialogTitleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        dialogTitleView.setTextColor(0xFF333333);
+        dialogTitleView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_title));
         dialogTitleView.setGravity(android.view.Gravity.CENTER);
         int titleTopPadding = (int) (10 * getResources().getDisplayMetrics().density);
         dialogTitleView.setPadding(0, titleTopPadding, 0, 0);
@@ -1173,7 +1178,7 @@ public class HomeNav extends Fragment implements
         TextView switchLabel = new TextView(requireContext());
         switchLabel.setText(enableLabelRes);
         switchLabel.setTextSize(16);
-        switchLabel.setTextColor(0xFF222222);
+        switchLabel.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
         switchRow.addView(switchLabel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -1257,7 +1262,7 @@ public class HomeNav extends Fragment implements
         TextView unitLabel = new TextView(requireContext());
         unitLabel.setText("秒");
         unitLabel.setTextSize(13);
-        unitLabel.setTextColor(0xFF757575);
+        unitLabel.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
         LinearLayout.LayoutParams unitParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         unitParams.setMarginStart(dp(4));
@@ -1391,12 +1396,12 @@ public class HomeNav extends Fragment implements
         TextView titleView = new TextView(requireContext());
         titleView.setText(title);
         titleView.setTextSize(20);
-        titleView.setTextColor(0xFF000000);
+        titleView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_title));
         header.addView(titleView);
         TextView noteView = new TextView(requireContext());
         noteView.setText(note);
         noteView.setTextSize(13);
-        noteView.setTextColor(0xFF757575);
+        noteView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
         noteView.setPadding(0, dp(4), 0, 0);
         header.addView(noteView);
         return header;
@@ -1517,7 +1522,7 @@ public class HomeNav extends Fragment implements
         TextView titleView = new TextView(requireContext());
         titleView.setText(title);
         titleView.setTextSize(15);
-        titleView.setTextColor(0xFF333333);
+        titleView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
         titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
         titleView.setPadding(0, 0, 0, dp(8));
         column.addView(titleView);
@@ -1574,7 +1579,7 @@ public class HomeNav extends Fragment implements
         TextView inaccurateLink = new TextView(requireContext());
         inaccurateLink.setText("效果不准确点这");
         inaccurateLink.setTextSize(16);
-        inaccurateLink.setTextColor(Color.rgb(66, 133, 190));
+        inaccurateLink.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_link));
         inaccurateLink.setPaintFlags(inaccurateLink.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
         inaccurateLink.setPadding(0, dp(12), dp(12), dp(12));
         inaccurateLink.setOnClickListener(v -> showLooseMatchDialog(app));
@@ -1616,7 +1621,7 @@ public class HomeNav extends Fragment implements
         TextView message = new TextView(requireContext());
         message.setText("如果很多不含关键词页面也被屏蔽，可勾选启用下方按钮");
         message.setTextSize(15);
-        message.setTextColor(0xFF333333);
+        message.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
 
         CheckBox looseMatch = new CheckBox(requireContext());
         looseMatch.setText("宽松匹配");
@@ -1757,7 +1762,8 @@ public class HomeNav extends Fragment implements
         submitButton.setOnClickListener(v -> {
             String userAnswer = answerEdit.getText().toString().trim();
             if (userAnswer.isEmpty()) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案", 0xFFFF5722);
+                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案",
+                        ContextCompat.getColor(requireContext(), R.color.status_warning));
                 return;
             }
 
@@ -1791,7 +1797,8 @@ public class HomeNav extends Fragment implements
                     resultText.setVisibility(View.GONE);
                 }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
             } catch (NumberFormatException e) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字", 0xFFFF5722);
+                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字",
+                        ContextCompat.getColor(requireContext(), R.color.status_warning));
             }
         });
 
@@ -1901,7 +1908,8 @@ public class HomeNav extends Fragment implements
         submitButton.setOnClickListener(v -> {
             String userAnswer = answerEdit.getText().toString().trim();
             if (userAnswer.isEmpty()) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案", 0xFFFF5722);
+                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案",
+                        ContextCompat.getColor(requireContext(), R.color.status_warning));
                 return;
             }
 
@@ -1951,7 +1959,8 @@ public class HomeNav extends Fragment implements
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
                 }
             } catch (NumberFormatException e) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字", 0xFFFF5722);
+                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字",
+                        ContextCompat.getColor(requireContext(), R.color.status_warning));
             }
         });
 
@@ -2005,7 +2014,8 @@ public class HomeNav extends Fragment implements
         submitButton.setOnClickListener(v -> {
             String userAnswer = answerEdit.getText().toString().trim();
             if (userAnswer.isEmpty()) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案", 0xFFFF5722);
+                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案",
+                        ContextCompat.getColor(requireContext(), R.color.status_warning));
                 return;
             }
             
@@ -2050,7 +2060,8 @@ public class HomeNav extends Fragment implements
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
                 }
             } catch (NumberFormatException e) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字", 0xFFFF5722);
+                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字",
+                        ContextCompat.getColor(requireContext(), R.color.status_warning));
             }
         });
         

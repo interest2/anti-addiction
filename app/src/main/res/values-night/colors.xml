@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 品牌主色 -->
+    <color name="brand_primary">#78B3F5</color>
+    <color name="brand_on_primary">#0A2642</color>
+    <color name="brand_primary_container">#1D3752</color>
+    <color name="brand_on_primary_container">#D4E6FF</color>
+
+    <!-- 背景表面 -->
+    <color name="bg_page">#121417</color>
+    <color name="bg_card">#1E2126</color>
+    <color name="bg_dialog">#24282E</color>
+    <color name="bg_subtle_box">#2F343D</color>
+    <color name="bg_input_box">#1B1E23</color>
+
+    <!-- 边框与分割线 -->
+    <color name="border_input_box">#49505C</color>
+    <color name="border_input_box_focused">#78B3F5</color>
+    <color name="border_subtle">#3E444F</color>
+    <color name="swatch_border_unselected">#707885</color>
+    <color name="divider_row">#2C3038</color>
+    <color name="divider_section">#363B44</color>
+
+    <!-- 底部导航胶囊 -->
+    <color name="bottom_nav_bg">#1E2228</color>
+    <color name="bottom_nav_border">#303640</color>
+    <color name="bottom_nav_active_indicator">#203A56</color>
+    <color name="bottom_nav_selected">#82BAFA</color>
+    <color name="bottom_nav_unselected">#9AA2AE</color>
+    <color name="bottom_nav_ripple">#2682BAFA</color>
+
+    <!-- 文字层级 -->
+    <color name="text_title">#F0F2F5</color>
+    <color name="text_primary">#E6E9EE</color>
+    <color name="text_secondary">#A7AFB9</color>
+    <color name="text_tertiary">#858E9B</color>
+    <color name="text_link">#78B6F5</color>
+
+    <!-- 图标层级 -->
+    <color name="icon_primary">#E6E9EE</color>
+    <color name="icon_secondary">#A7AFB9</color>
+    <color name="icon_tertiary">#858E9B</color>
+    <color name="icon_chevron">#6E7785</color>
+
+    <!-- 开关控件 -->
+    <color name="toggle_track_on">#3D9E42</color>
+    <color name="toggle_thumb_on">#FFFFFF</color>
+    <color name="toggle_small_track_off">#2B3038</color>
+    <color name="toggle_small_border_off">#58606E</color>
+    <color name="toggle_small_thumb_off">#8E97A4</color>
+    <color name="toggle_large_track_off">#3A404B</color>
+    <color name="toggle_large_thumb_off">#C9CFD8</color>
+
+    <!-- 彩色按钮与强调色 -->
+    <color name="btn_green">#388E3C</color>
+    <color name="btn_blue">#1E78C6</color>
+    <color name="btn_slate">#4B636E</color>
+    <color name="btn_neutral">#555C66</color>
+    <color name="btn_pink_danger">#C2185B</color>
+    <color name="btn_on_colored">#FFFFFF</color>
+    <color name="wallpaper_apply_bg">#1E3B28</color>
+    <color name="wallpaper_apply_text">#8CD9A3</color>
+    <color name="accent_countdown">#FF6E9C</color>
+    <color name="accent_math_question">#64B5F6</color>
+    <color name="provider_status_success">#66BB6A</color>
+    <color name="provider_status_error">#F28B82</color>
+    <color name="status_danger">#EF5350</color>
+    <color name="status_warning">#FFB74D</color>
+
+    <!-- 选项标签与答题记录表格 -->
+    <color name="option_chip_bg">#2D323B</color>
+    <color name="option_chip_custom_bg">#1E3526</color>
+    <color name="option_chip_border">#464D59</color>
+    <color name="option_chip_border_selected">#FFA726</color>
+    <color name="record_table_header_bg">#30353F</color>
+    <color name="record_day_bg_1">#232B3A</color>
+    <color name="record_day_bg_2">#332E22</color>
+    <color name="record_day_bg_3">#312536</color>
+    <color name="record_day_bg_4">#213227</color>
+    <color name="record_day_bg_5">#352A22</color>
+    <color name="record_type_arithmetic">#D7B899</color>
+    <color name="record_type_mixed">#CE93D8</color>
+    <color name="record_type_reasoning">#9FA8DA</color>
+    <color name="record_result_pass_bg">#1E3826</color>
+    <color name="record_result_fail_bg">#3C2226</color>
+
+    <!-- 悬浮窗资源 -->
+    <color name="bg_floating_mask">#1A1D22</color>
+    <color name="bg_floating_card">#EB262A31</color>
+    <color name="bg_floating_input">#2B3038</color>
+    <color name="text_floating_input">#F0F2F5</color>
+    <color name="floating_motto_hint">#66BB6A</color>
+</resources>

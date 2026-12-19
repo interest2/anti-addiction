@@ -1,15 +1,101 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 字面色（切勿在 values-night 中覆盖） -->
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="orange">#FF9800</color>
     <color name="green">#4CAF50</color>
     <color name="blue">#2196F3</color>
     <color name="grey">#BDBDBD</color>
-    <color name="provider_status_success">#2E7D32</color>
-    <color name="provider_status_error">#B3261E</color>
+
+    <!-- 品牌主色 -->
+    <color name="brand_primary">#2468AA</color>
+    <color name="brand_on_primary">#FFFFFF</color>
+    <color name="brand_primary_container">#DCEBFF</color>
+    <color name="brand_on_primary_container">#123C69</color>
+
+    <!-- 背景表面 -->
+    <color name="bg_page">#F7F7F7</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_dialog">#FFFFFF</color>
+    <color name="bg_subtle_box">#F3F5F7</color>
+    <color name="bg_input_box">#FFFFFF</color>
+
+    <!-- 边框与分割线 -->
+    <color name="border_input_box">#C4C8CE</color>
+    <color name="border_input_box_focused">#2468AA</color>
+    <color name="border_subtle">#D0D0D0</color>
+    <color name="swatch_border_unselected">#BBBBBB</color>
+    <color name="divider_row">#EEEEEE</color>
+    <color name="divider_section">#E0E0E0</color>
+
+    <!-- 底部导航胶囊 -->
+    <color name="bottom_nav_bg">#FFFFFF</color>
+    <color name="bottom_nav_border">#E6EAF0</color>
     <color name="bottom_nav_active_indicator">#DCEBFF</color>
     <color name="bottom_nav_selected">#2468AA</color>
     <color name="bottom_nav_unselected">#737B86</color>
     <color name="bottom_nav_ripple">#1F2468AA</color>
+
+    <!-- 文字层级 -->
+    <color name="text_title">#202020</color>
+    <color name="text_primary">#252525</color>
+    <color name="text_secondary">#666666</color>
+    <color name="text_tertiary">#8A8A8A</color>
+    <color name="text_link">#4285BE</color>
+
+    <!-- 图标层级 -->
+    <color name="icon_primary">#202020</color>
+    <color name="icon_secondary">#666666</color>
+    <color name="icon_tertiary">#999999</color>
+    <color name="icon_chevron">#B8B8B8</color>
+
+    <!-- 开关控件 -->
+    <color name="toggle_track_on">#4CAF50</color>
+    <color name="toggle_thumb_on">#FFFFFF</color>
+    <color name="toggle_small_track_off">#FFFFFF</color>
+    <color name="toggle_small_border_off">#CCCCCC</color>
+    <color name="toggle_small_thumb_off">#CCCCCC</color>
+    <color name="toggle_large_track_off">#E0E0E0</color>
+    <color name="toggle_large_thumb_off">#FFFFFF</color>
+
+    <!-- 彩色按钮与强调色 -->
+    <color name="btn_green">#4CAF50</color>
+    <color name="btn_blue">#2196F3</color>
+    <color name="btn_slate">#607D8B</color>
+    <color name="btn_neutral">#757575</color>
+    <color name="btn_pink_danger">#E91E63</color>
+    <color name="btn_on_colored">#FFFFFF</color>
+    <color name="wallpaper_apply_bg">#DCEFDF</color>
+    <color name="wallpaper_apply_text">#24693C</color>
+    <color name="accent_countdown">#E91E63</color>
+    <color name="accent_math_question">#2196F3</color>
+    <color name="provider_status_success">#2E7D32</color>
+    <color name="provider_status_error">#B3261E</color>
+    <color name="status_danger">#D32F2F</color>
+    <color name="status_warning">#EF6C00</color>
+
+    <!-- 选项标签与答题记录表格 -->
+    <color name="option_chip_bg">#FBFBFB</color>
+    <color name="option_chip_custom_bg">#E8F5E9</color>
+    <color name="option_chip_border">#EBD6CF</color>
+    <color name="option_chip_border_selected">#FF9800</color>
+    <color name="record_table_header_bg">#E8E8E8</color>
+    <color name="record_day_bg_1">#F0F4FF</color>
+    <color name="record_day_bg_2">#FFF8E1</color>
+    <color name="record_day_bg_3">#F3E5F5</color>
+    <color name="record_day_bg_4">#E8F5E9</color>
+    <color name="record_day_bg_5">#FFF3E0</color>
+    <color name="record_type_arithmetic">#5D4037</color>
+    <color name="record_type_mixed">#4A148C</color>
+    <color name="record_type_reasoning">#283593</color>
+    <color name="record_result_pass_bg">#E8F5E9</color>
+    <color name="record_result_fail_bg">#FFEBEE</color>
+
+    <!-- 悬浮窗资源 -->
+    <color name="bg_floating_mask">#FCF8EB</color>
+    <color name="bg_floating_card">#E0333333</color>
+    <color name="bg_floating_input">#FFFFFF</color>
+    <color name="text_floating_input">#000000</color>
+    <color name="floating_motto_hint">#4CAF50</color>
 </resources>

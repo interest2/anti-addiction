@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F7F7F7"
+    android:background="@color/bg_page"
     android:clipToPadding="false"
     android:fillViewport="true"
     android:overScrollMode="never">
@@ -23,7 +23,7 @@
             android:layout_marginBottom="20dp"
             android:gravity="center"
             android:text="个性化"
-            android:textColor="#202020"
+            android:textColor="@color/text_title"
             android:textSize="24sp"
             android:textStyle="bold" />
 
@@ -33,14 +33,14 @@
             android:layout_marginStart="4dp"
             android:layout_marginBottom="10dp"
             android:text="警示语"
-            android:textColor="#252525"
+            android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
 
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/bg_card"
             app:cardCornerRadius="20dp"
             app:cardElevation="0dp"
             app:cardPreventCornerOverlap="true">
@@ -71,7 +71,7 @@
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
                             android:text="目标"
-                            android:textColor="#252525"
+                            android:textColor="@color/text_primary"
                             android:textSize="18sp" />
 
                         <TextView
@@ -82,7 +82,7 @@
                             android:layout_weight="1"
                             android:gravity="start"
                             android:text="只剩 -- 天"
-                            android:textColor="#E91E63"
+                            android:textColor="@color/accent_countdown"
                             android:textSize="16sp" />
 
                     </LinearLayout>
@@ -101,12 +101,13 @@
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
-                            android:backgroundTint="#4CAF50"
+                            android:backgroundTint="@color/btn_green"
                             android:minWidth="0dp"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"
                             android:text="目标标签设置"
-                            android:textAllCaps="false" />
+                            android:textAllCaps="false"
+                            android:textColor="@color/btn_on_colored" />
 
                         <Button
                             android:id="@+id/btn_target_date_setting"
@@ -114,12 +115,13 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
-                            android:backgroundTint="#2196F3"
+                            android:backgroundTint="@color/btn_blue"
                             android:minWidth="0dp"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"
                             android:text="目标日期"
-                            android:textAllCaps="false" />
+                            android:textAllCaps="false"
+                            android:textColor="@color/btn_on_colored" />
 
                     </LinearLayout>
 
@@ -129,7 +131,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="20dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/btn_reminder_style"
@@ -147,7 +149,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="风格"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <TextView
@@ -159,7 +161,7 @@
                         android:ellipsize="end"
                         android:gravity="start"
                         android:maxLines="1"
-                        android:textColor="#8A8A8A"
+                        android:textColor="@color/text_tertiary"
                         android:textSize="14sp" />
 
                     <ImageView
@@ -175,7 +177,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="20dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/btn_reminder_provider"
@@ -193,7 +195,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/reminder_provider_settings"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <TextView
@@ -205,7 +207,7 @@
                         android:ellipsize="end"
                         android:gravity="start"
                         android:maxLines="1"
-                        android:textColor="#8A8A8A"
+                        android:textColor="@color/text_tertiary"
                         android:textSize="14sp" />
 
                     <ImageView
@@ -220,7 +222,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="20dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/btn_global_hint_source"
@@ -238,7 +240,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="警示语来源"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <TextView
@@ -250,7 +252,7 @@
                         android:ellipsize="end"
                         android:gravity="start"
                         android:maxLines="1"
-                        android:textColor="#8A8A8A"
+                        android:textColor="@color/text_tertiary"
                         android:textSize="14sp" />
 
                     <ImageView
@@ -265,7 +267,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="20dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/btn_floating_strict_reminder"
@@ -283,7 +285,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="座右铭"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <TextView
@@ -295,7 +297,7 @@
                         android:ellipsize="end"
                         android:gravity="start"
                         android:maxLines="1"
-                        android:textColor="#8A8A8A"
+                        android:textColor="@color/text_tertiary"
                         android:textSize="14sp" />
 
                     <ImageView
@@ -317,14 +319,14 @@
             android:layout_marginTop="28dp"
             android:layout_marginBottom="10dp"
             android:text="答题"
-            android:textColor="#252525"
+            android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
 
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/bg_card"
             app:cardCornerRadius="20dp"
             app:cardElevation="0dp"
             app:cardPreventCornerOverlap="true">
@@ -350,7 +352,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="题目类型"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <TextView
@@ -362,7 +364,7 @@
                         android:ellipsize="end"
                         android:gravity="start"
                         android:maxLines="1"
-                        android:textColor="#8A8A8A"
+                        android:textColor="@color/text_tertiary"
                         android:textSize="14sp" />
 
                     <ImageView
@@ -377,7 +379,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="20dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/btn_leisure_time"
@@ -395,7 +397,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="休闲时刻（免答题）"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <TextView
@@ -408,7 +410,7 @@
                         android:ellipsize="end"
                         android:gravity="start"
                         android:maxLines="1"
-                        android:textColor="#E91E63"
+                        android:textColor="@color/accent_countdown"
                         android:textSize="14sp"
                         android:visibility="invisible" />
 
@@ -425,7 +427,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="20dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
                 <LinearLayout
                     android:id="@+id/btn_answer_records"
@@ -444,7 +446,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="答题记录"
-                        android:textColor="#252525"
+                        android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
                     <ImageView
@@ -459,7 +461,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginStart="20dp"
-                    android:background="#EEEEEE" />
+                    android:background="@color/divider_row" />
 
             </LinearLayout>
 

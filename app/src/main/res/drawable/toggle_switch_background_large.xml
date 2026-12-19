@@ -5,7 +5,7 @@
         <layer-list>
             <item>
                 <shape android:shape="rectangle">
-                    <solid android:color="#4CAF50" />
+                    <solid android:color="@color/toggle_track_on" />
                     <corners android:radius="11dp" />
                 </shape>
             </item>
@@ -15,7 +15,7 @@
                 android:end="3dp"
                 android:gravity="end|center_vertical">
                 <shape android:shape="oval">
-                    <solid android:color="#FFFFFF" />
+                    <solid android:color="@color/toggle_thumb_on" />
                 </shape>
             </item>
             <item
@@ -24,18 +24,18 @@
                 android:end="9dp"
                 android:gravity="end|center_vertical">
                 <shape android:shape="oval">
-                    <solid android:color="#4CAF50" />
+                    <solid android:color="@color/toggle_track_on" />
                 </shape>
             </item>
         </layer-list>
     </item>
 
-    <!-- 关闭状态 - 灰色轨道，左端白色圆形滑块 -->
+    <!-- 关闭状态 - 灰色轨道，左端圆形滑块 -->
     <item android:state_checked="false">
         <layer-list>
             <item>
                 <shape android:shape="rectangle">
-                    <solid android:color="#E0E0E0" />
+                    <solid android:color="@color/toggle_large_track_off" />
                     <corners android:radius="11dp" />
                 </shape>
             </item>
@@ -45,7 +45,7 @@
                 android:gravity="start|center_vertical"
                 android:start="3dp">
                 <shape android:shape="oval">
-                    <solid android:color="#FFFFFF" />
+                    <solid android:color="@color/toggle_large_thumb_off" />
                 </shape>
             </item>
             <item
@@ -54,7 +54,7 @@
                 android:gravity="start|center_vertical"
                 android:start="9dp">
                 <shape android:shape="oval">
-                    <solid android:color="#E0E0E0" />
+                    <solid android:color="@color/toggle_large_track_off" />
                 </shape>
             </item>
         </layer-list>

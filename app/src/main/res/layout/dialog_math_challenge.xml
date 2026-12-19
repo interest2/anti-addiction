@@ -12,7 +12,7 @@
         android:layout_height="wrap_content"
         android:text="🔢 回答算术题才能关闭屏蔽"
         android:textSize="16sp"
-        android:textColor="#333333"
+        android:textColor="@color/text_primary"
         android:textStyle="bold"
         android:layout_marginBottom="16dp" />
 
@@ -22,7 +22,7 @@
         android:layout_height="wrap_content"
         android:text="123 + 456 = ?"
         android:textSize="24sp"
-        android:textColor="#2196F3"
+        android:textColor="@color/accent_math_question"
         android:textStyle="bold"
         android:layout_marginBottom="20dp" />
 
@@ -44,7 +44,9 @@
             android:maxLength="10"
             android:padding="12dp"
             android:textSize="16sp"
-            android:background="@android:drawable/edit_text"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_tertiary"
+            android:background="@drawable/bg_input_box"
             android:layout_marginEnd="8dp" />
 
         <Button
@@ -54,8 +56,8 @@
             android:text="确定"
             android:textSize="14sp"
             android:padding="12dp"
-            android:backgroundTint="#4CAF50"
-            android:textColor="#FFFFFF" />
+            android:backgroundTint="@color/btn_green"
+            android:textColor="@color/btn_on_colored" />
 
     </LinearLayout>
 
@@ -65,7 +67,7 @@
         android:layout_height="wrap_content"
         android:text=""
         android:textSize="14sp"
-        android:textColor="#666666"
+        android:textColor="@color/text_secondary"
         android:visibility="gone"
         android:layout_marginBottom="16dp" />
 
@@ -76,7 +78,7 @@
         android:text="取消"
         android:textSize="14sp"
         android:padding="8dp"
-        android:backgroundTint="#757575"
-        android:textColor="#FFFFFF" />
+        android:backgroundTint="@color/btn_neutral"
+        android:textColor="@color/btn_on_colored" />
 
 </LinearLayout> 

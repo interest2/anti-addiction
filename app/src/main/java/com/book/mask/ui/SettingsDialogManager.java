@@ -27,6 +27,7 @@ import android.widget.TextView;
 import android.widget.ToggleButton;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.LifecycleOwner;
@@ -63,8 +64,6 @@ import java.util.Map;
  */
 public class SettingsDialogManager {
     private static final long LEISURE_STATE_REFRESH_INTERVAL_MS = 200;
-    private static final int OPTION_CARD_BACKGROUND_COLOR = 0xFFFBFBFB;
-    private static final int CUSTOM_OPTION_CARD_BACKGROUND_COLOR = 0xFFE8F5E9;
     /** 答题记录弹窗打开期间的自动刷新间隔：答新题后返回弹窗，最新记录能及时出现。 */
     private static final long ANSWER_RECORDS_REFRESH_INTERVAL_MS = 800;
 
@@ -720,12 +719,13 @@ public class SettingsDialogManager {
 
     private TextView createAddTargetCard() {
         TextView card = new TextView(context);
-        card.setBackground(createOptionCardBackground(false, OPTION_CARD_BACKGROUND_COLOR));
+        card.setBackground(createOptionCardBackground(
+                false, ContextCompat.getColor(context, R.color.option_chip_bg)));
         card.setGravity(Gravity.CENTER);
         card.setPadding(dpToPx(14), 0, dpToPx(14), 0);
         card.setText("+");
         card.setTextSize(22);
-        card.setTextColor(0xFF555555);
+        card.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         card.setContentDescription("添加自定义目标");
         return card;
     }
@@ -735,7 +735,9 @@ public class SettingsDialogManager {
         android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
         background.setColor(backgroundColor);
         background.setCornerRadius(dpToPx(17));
-        background.setStroke(dpToPx(selected ? 2 : 1), selected ? 0xFFFF9800 : 0xFFEBD6CF);
+        background.setStroke(dpToPx(selected ? 2 : 1),
+                ContextCompat.getColor(context,
+                        selected ? R.color.option_chip_border_selected : R.color.option_chip_border));
         return background;
     }
 
@@ -969,11 +971,13 @@ public class SettingsDialogManager {
     }
 
     private TextView createOptionCard(String label, boolean selected) {
-        return createOptionCard(label, selected, OPTION_CARD_BACKGROUND_COLOR);
+        return createOptionCard(
+                label, selected, ContextCompat.getColor(context, R.color.option_chip_bg));
     }
 
     private TextView createCustomOptionCard(String label, boolean selected) {
-        return createOptionCard(label, selected, CUSTOM_OPTION_CARD_BACKGROUND_COLOR);
+        return createOptionCard(
+                label, selected, ContextCompat.getColor(context, R.color.option_chip_custom_bg));
     }
 
     private TextView createOptionCard(String label, boolean selected, int backgroundColor) {
@@ -983,7 +987,7 @@ public class SettingsDialogManager {
         card.setPadding(dpToPx(12), 0, dpToPx(12), 0);
         card.setText(label);
         card.setTextSize(14);
-        card.setTextColor(0xFF111111);
+        card.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         card.setContentDescription(label);
         return card;
     }
@@ -1164,7 +1168,7 @@ public class SettingsDialogManager {
         TextView hint = new TextView(context);
         hint.setText("单位：毫秒。仅控制刚进入抖音、悬浮窗抢先显示后的首次文字检测；后续内容变化防抖不受影响。");
         hint.setTextSize(14);
-        hint.setTextColor(0xFF666666);
+        hint.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         layout.addView(hint);
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
@@ -1236,6 +1240,7 @@ public class SettingsDialogManager {
         android.widget.TextView topLabel = new android.widget.TextView(context);
         topLabel.setText("上边缘距离顶部距离（像素）:");
         topLabel.setTextSize(16);
+        topLabel.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         layout.addView(topLabel);
 
         final android.widget.EditText topEdit = new android.widget.EditText(context);
@@ -1254,6 +1259,7 @@ public class SettingsDialogManager {
         android.widget.TextView bottomLabel = new android.widget.TextView(context);
         bottomLabel.setText("下边缘距离底部距离（像素）:");
         bottomLabel.setTextSize(16);
+        bottomLabel.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         layout.addView(bottomLabel);
 
         final android.widget.EditText bottomEdit = new android.widget.EditText(context);
@@ -1271,7 +1277,7 @@ public class SettingsDialogManager {
         android.widget.TextView hintText = new android.widget.TextView(context);
         hintText.setText(hint);
         hintText.setTextSize(14);
-        hintText.setTextColor(0xFF666666);
+        hintText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         layout.addView(hintText);
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
@@ -1396,7 +1402,7 @@ public class SettingsDialogManager {
         TextView note = new TextView(context);
         note.setText("注：难度是基于心算");
         note.setTextSize(12);
-        note.setTextColor(0xFF757575);
+        note.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         note.setPadding(0, dp(4), 0, dp(4));
 
         content.addView(optionList);
@@ -1430,7 +1436,7 @@ public class SettingsDialogManager {
         SpannableString option = new SpannableString(label + hint);
         int hintStart = label.length();
         option.setSpan(
-                new ForegroundColorSpan(0xFF999999),
+                new ForegroundColorSpan(ContextCompat.getColor(context, R.color.text_tertiary)),
                 hintStart,
                 option.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -1731,7 +1737,7 @@ public class SettingsDialogManager {
         android.widget.TextView messageText = new android.widget.TextView(context);
         messageText.setText("将在悬浮窗中间固定展示");
         messageText.setTextSize(14);
-        messageText.setTextColor(0xFF666666);
+        messageText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         messageText.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
             android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1769,7 +1775,7 @@ public class SettingsDialogManager {
         android.widget.TextView fontSizeTitle = new android.widget.TextView(context);
         fontSizeTitle.setText("字体大小: " + appSettingsManager.getFloatingStrictReminderFontSize() + "sp");
         fontSizeTitle.setTextSize(14);
-        fontSizeTitle.setTextColor(0xFF666666);
+        fontSizeTitle.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         fontSizeTitle.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
             android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1888,7 +1894,7 @@ public class SettingsDialogManager {
         TextView title = new TextView(context);
         title.setText("字体颜色");
         title.setTextSize(14);
-        title.setTextColor(0xFF666666);
+        title.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         parent.addView(title);
 
         final View[] swatches = new View[STRICT_REMINDER_FONT_COLORS.length];
@@ -1930,9 +1936,11 @@ public class SettingsDialogManager {
         d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         d.setColor(color);
         if (selected) {
-            d.setStroke(borderWidth, 0xFFFF9800);
+            d.setStroke(borderWidth,
+                    ContextCompat.getColor(context, R.color.option_chip_border_selected));
         } else {
-            d.setStroke((int) (context.getResources().getDisplayMetrics().density), 0xFFBBBBBB);
+            d.setStroke((int) (context.getResources().getDisplayMetrics().density),
+                    ContextCompat.getColor(context, R.color.swatch_border_unselected));
         }
         return d;
     }
@@ -1957,7 +1965,7 @@ public class SettingsDialogManager {
         dialog.setOnShowListener(ignored -> {
             android.widget.Button clearButton =
                     dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
-            clearButton.setTextColor(0xFFE53935);
+            clearButton.setTextColor(ContextCompat.getColor(context, R.color.status_danger));
             clearButton.setOnClickListener(v -> {
                 new android.app.AlertDialog.Builder(context)
                         .setTitle("清空答题记录")
@@ -2011,7 +2019,7 @@ public class SettingsDialogManager {
         if (entries.isEmpty()) {
             TextView empty = new TextView(context);
             empty.setText("暂无答题记录");
-            empty.setTextColor(0xFF8A8A8A);
+            empty.setTextColor(ContextCompat.getColor(context, R.color.text_tertiary));
             empty.setTextSize(15);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, dp(36), 0, dp(36));
@@ -2081,7 +2089,7 @@ public class SettingsDialogManager {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(8), dp(8), dp(8), dp(8));
-        header.setBackgroundColor(0xFFE8E8E8);
+        header.setBackgroundColor(ContextCompat.getColor(context, R.color.record_table_header_bg));
         header.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         header.addView(buildTableHeaderCell("题型", 1));
@@ -2107,7 +2115,7 @@ public class SettingsDialogManager {
         row.addView(buildRecordTypeCell(entry));
         row.addView(buildTableCell(formatRecordTime(entry.timestamp), 2));
         TextView elapsedCell = buildTableCell(formatRecordElapsed(entry), 1);
-        elapsedCell.setTextColor(0xFFEF6C00);
+        elapsedCell.setTextColor(ContextCompat.getColor(context, R.color.status_warning));
         row.addView(elapsedCell);
         row.addView(buildResultCell(entry));
         row.addView(buildRecordQuestionCell(entry));
@@ -2127,7 +2135,7 @@ public class SettingsDialogManager {
             return buildTableCell("-", 1);
         }
         TextView viewCell = buildTableCell("查看", 1);
-        viewCell.setTextColor(0xFF1976D2);
+        viewCell.setTextColor(ContextCompat.getColor(context, R.color.text_link));
         viewCell.setClickable(true);
         viewCell.setOnClickListener(v -> showRecordDetailDialog(entry));
         return viewCell;
@@ -2138,7 +2146,7 @@ public class SettingsDialogManager {
         TextView cell = new TextView(context);
         cell.setText(text);
         cell.setTextSize(13);
-        cell.setTextColor(0xFF333333);
+        cell.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         cell.setSingleLine(true);
         cell.setEllipsize(android.text.TextUtils.TruncateAt.END);
         cell.setGravity(Gravity.CENTER);
@@ -2150,7 +2158,7 @@ public class SettingsDialogManager {
     /** 表格表头单元格：加粗。 */
     private TextView buildTableHeaderCell(String text, int weight) {
         TextView cell = buildTableCell(text, weight);
-        cell.setTextColor(0xFF252525);
+        cell.setTextColor(ContextCompat.getColor(context, R.color.text_title));
         cell.setTypeface(cell.getTypeface(), android.graphics.Typeface.BOLD);
         return cell;
     }
@@ -2162,15 +2170,15 @@ public class SettingsDialogManager {
         return cell;
     }
 
-    private static int recordTypeTextColor(String type) {
+    private int recordTypeTextColor(String type) {
         if (AnswerOverviewRecord.TYPE_ARITHMETIC.equals(type)) {
-            return 0xFF5D4037;
+            return ContextCompat.getColor(context, R.color.record_type_arithmetic);
         }
         if (AnswerOverviewRecord.TYPE_MIXED.equals(type)) {
-            return 0xFF4A148C;
+            return ContextCompat.getColor(context, R.color.record_type_mixed);
         }
         // 推理题（含旧版本统一写成 challenge 的记录）
-        return 0xFF283593;
+        return ContextCompat.getColor(context, R.color.record_type_reasoning);
     }
 
     private String formatRecordType(AnswerRecordEntry entry) {
@@ -2202,10 +2210,12 @@ public class SettingsDialogManager {
         symbol.setText(passed ? "√" : "×");
         symbol.setTextSize(15);
         symbol.setTypeface(symbol.getTypeface(), android.graphics.Typeface.BOLD);
-        symbol.setTextColor(passed ? 0xFF2E7D32 : 0xFFD32F2F);
+        symbol.setTextColor(ContextCompat.getColor(
+                context, passed ? R.color.provider_status_success : R.color.status_danger));
         android.graphics.drawable.GradientDrawable bg =
                 new android.graphics.drawable.GradientDrawable();
-        bg.setColor(passed ? 0xFFE8F5E9 : 0xFFFFEBEE);
+        bg.setColor(ContextCompat.getColor(
+                context, passed ? R.color.record_result_pass_bg : R.color.record_result_fail_bg));
         bg.setCornerRadius(dp(6));
         symbol.setBackground(bg);
         symbol.setPadding(dp(7), dp(2), dp(7), dp(2));
@@ -2219,12 +2229,12 @@ public class SettingsDialogManager {
     }
 
     /** 表格行浅色背景色组，同一整天用同色、相邻不同天交替。 */
-    private static final int[] RECORD_DAY_BG_COLORS = {
-            0xFFF0F4FF, // 浅蓝
-            0xFFFFF8E1, // 浅黄
-            0xFFF3E5F5, // 浅紫
-            0xFFE8F5E9, // 浅绿
-            0xFFFFF3E0, // 浅橙
+    private static final int[] RECORD_DAY_BG_COLOR_RES = {
+            R.color.record_day_bg_1,
+            R.color.record_day_bg_2,
+            R.color.record_day_bg_3,
+            R.color.record_day_bg_4,
+            R.color.record_day_bg_5,
     };
 
     private android.graphics.drawable.GradientDrawable buildDayBackground(long timestamp) {
@@ -2235,7 +2245,9 @@ public class SettingsDialogManager {
         calendar.set(java.util.Calendar.SECOND, 0);
         calendar.set(java.util.Calendar.MILLISECOND, 0);
         long dayIndex = calendar.getTimeInMillis() / (24 * 60 * 60 * 1000L);
-        int color = RECORD_DAY_BG_COLORS[(int) Math.floorMod(dayIndex, RECORD_DAY_BG_COLORS.length)];
+        int color = ContextCompat.getColor(
+                context,
+                RECORD_DAY_BG_COLOR_RES[(int) Math.floorMod(dayIndex, RECORD_DAY_BG_COLOR_RES.length)]);
         android.graphics.drawable.GradientDrawable bg =
                 new android.graphics.drawable.GradientDrawable();
         bg.setColor(color);
@@ -2259,16 +2271,21 @@ public class SettingsDialogManager {
         content.setPadding(dp(20), dp(12), dp(20), dp(8));
 
         content.addView(buildRecordLine("【答题时间】" + DateUtils.formatTime(entry.timestamp),
-                14, 0xFF252525, 0));
+                14, ContextCompat.getColor(context, R.color.text_title), 0));
         content.addView(buildRecordLine("【耗时】"
-                + (r.elapsedSeconds > 0 ? formatChallengeDuration(r.elapsedSeconds) : "-"), 13, 0xFF333333, 0));
+                + (r.elapsedSeconds > 0 ? formatChallengeDuration(r.elapsedSeconds) : "-"),
+                13, ContextCompat.getColor(context, R.color.text_primary), 0));
         content.addView(buildRecordLine("【结果】" + (r.passed ? "√" : "×"), 13,
-                r.passed ? 0xFF2E7D32 : 0xFFD32F2F, 0));
-        content.addView(buildRecordLine("【完整题干】 " + r.question, 13, 0xFF333333, 0));
+                ContextCompat.getColor(context,
+                        r.passed ? R.color.provider_status_success : R.color.status_danger), 0));
+        content.addView(buildRecordLine("【完整题干】 " + r.question,
+                13, ContextCompat.getColor(context, R.color.text_primary), 0));
         if (!r.passed) {
-            content.addView(buildRecordLine("【我的答案】 " + r.userAnswer, 13, 0xFF333333, 0));
+            content.addView(buildRecordLine("【我的答案】 " + r.userAnswer,
+                    13, ContextCompat.getColor(context, R.color.text_primary), 0));
         }
-        content.addView(buildRecordLine("【正确答案】 " + r.correctAnswer, 13, 0xFF333333, 0));
+        content.addView(buildRecordLine("【正确答案】 " + r.correctAnswer,
+                13, ContextCompat.getColor(context, R.color.text_primary), 0));
 
         ScrollView scrollView = new ScrollView(context);
         scrollView.addView(content);

@@ -10,6 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="添加新 APP"
+        android:textColor="@color/text_title"
         android:textSize="20sp"
         android:textStyle="bold"
         android:gravity="center"
@@ -22,10 +23,10 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
         android:text="从已安装 APP 选择"
-        android:textColor="@android:color/white"
-        android:backgroundTint="#4CAF50"
+        android:textColor="@color/btn_on_colored"
+        android:backgroundTint="@color/btn_green"
         app:icon="@drawable/ic_menu_log"
-        app:iconTint="@android:color/white"
+        app:iconTint="@color/btn_on_colored"
         android:layout_marginBottom="16dp"
         style="@style/Widget.Material3.Button" />
 
@@ -63,7 +64,7 @@
                 android:textStyle="bold"
                 android:maxLines="1"
                 android:ellipsize="end"
-                android:textColor="@android:color/black" />
+                android:textColor="@color/text_primary" />
 
             <TextView
                 android:id="@+id/tv_selected_package"
@@ -73,7 +74,7 @@
                 android:textSize="12sp"
                 android:maxLines="1"
                 android:ellipsize="end"
-                android:textColor="#757575" />
+                android:textColor="@color/text_secondary" />
 
         </LinearLayout>
 
@@ -85,7 +86,7 @@
         android:layout_height="wrap_content"
         android:text="屏蔽关键词（若输入多个则空格分隔）"
         android:textSize="14sp"
-        android:textColor="@android:color/black"
+        android:textColor="@color/text_primary"
         android:layout_marginBottom="8dp" />
 
     <com.google.android.material.textfield.TextInputLayout
@@ -94,7 +95,7 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="16dp"
         android:hint="常见的有：推荐、发现、热榜"
-        app:hintTextColor="#757575"
+        app:hintTextColor="@color/text_secondary"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
 
         <com.google.android.material.textfield.TextInputEditText
@@ -104,6 +105,7 @@
             android:inputType="text"
             android:maxLines="1"
             android:textSize="14sp"
+            android:textColor="@color/text_primary"
             android:padding="12dp" />
 
     </com.google.android.material.textfield.TextInputLayout>
@@ -114,7 +116,7 @@
         android:layout_height="wrap_content"
         android:text="宽松模式次数"
         android:textSize="14sp"
-        android:textColor="@android:color/black"
+        android:textColor="@color/text_primary"
         android:layout_marginBottom="8dp" />
 
     <com.google.android.material.textfield.TextInputLayout
@@ -123,7 +125,7 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="24dp"
         android:hint="默认值为 1，可填 1-2"
-        app:hintTextColor="#757575"
+        app:hintTextColor="@color/text_secondary"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
 
         <com.google.android.material.textfield.TextInputEditText
@@ -135,6 +137,7 @@
             android:maxLines="1"
             android:text="1"
             android:textSize="14sp"
+            android:textColor="@color/text_primary"
             android:padding="12dp" />
 
     </com.google.android.material.textfield.TextInputLayout>
