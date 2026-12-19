@@ -297,7 +297,7 @@ public class HomeNav extends Fragment implements
 
         TextView messageView = new TextView(requireContext());
         int padding = (int) (20 * getResources().getDisplayMetrics().density);
-        messageView.setPadding(padding, padding, padding, 0);
+        messageView.setPadding(padding, padding, padding, padding);
         messageView.setTextSize(16);
         messageView.setLineSpacing(0, 1.3f);
         messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
@@ -309,8 +309,8 @@ public class HomeNav extends Fragment implements
         dialogHolder[0] = new android.app.AlertDialog.Builder(requireContext())
                 .setTitle("可选权限")
                 .setView(messageView)
-                .setPositiveButton("关闭", null)
                 .show();
+        dialogHolder[0].setCanceledOnTouchOutside(true);
     }
 
     private void appendPlainPermissionHint(
@@ -410,7 +410,7 @@ public class HomeNav extends Fragment implements
 
         TextView messageView = new TextView(requireContext());
         int padding = (int) (20 * getResources().getDisplayMetrics().density);
-        messageView.setPadding(padding, padding, padding, 0);
+        messageView.setPadding(padding, padding, padding, padding);
         messageView.setTextSize(16);
         messageView.setLineSpacing(0, 1.3f);
         messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
@@ -422,7 +422,6 @@ public class HomeNav extends Fragment implements
         new android.app.AlertDialog.Builder(requireContext())
                 .setTitle("允许后台活动")
                 .setView(messageView)
-                .setPositiveButton("关闭", null)
                 .show();
     }
 
@@ -1048,22 +1047,10 @@ public class HomeNav extends Fragment implements
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
                 .setCustomTitle(dialogTitleView)
                 .setView(dialogView)
-                .setPositiveButton("关闭", null)
                 .create();
 
 
         dialog.show();
-
-        // 缩小底部“关闭”按钮的上下边距
-        Button exitButton = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
-        if (exitButton != null) {
-            int vPad = (int) (4 * getResources().getDisplayMetrics().density);
-            exitButton.setMinHeight(0);
-            exitButton.setMinimumHeight(0);
-            exitButton.setPadding(
-                    exitButton.getPaddingLeft(), vPad,
-                    exitButton.getPaddingRight(), vPad);
-        }
     }
 
     private void updateIntervalSettingValues(
@@ -1418,7 +1405,6 @@ public class HomeNav extends Fragment implements
                     onSelected.accept(which);
                     dialog.dismiss();
                 })
-                .setNegativeButton("关闭", null)
                 .show();
     }
 
@@ -1436,7 +1422,7 @@ public class HomeNav extends Fragment implements
         LinearLayout root = new LinearLayout(requireContext());
         root.setOrientation(LinearLayout.HORIZONTAL);
         int pad = dp(24);
-        root.setPadding(pad, dp(16), pad, 0);
+        root.setPadding(pad, dp(16), pad, dp(20));
 
         RadioGroup durationGroup = buildRelaxedOptionColumn(
                 root,
@@ -1455,10 +1441,9 @@ public class HomeNav extends Fragment implements
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
                 .setTitle("宽松模式")
                 .setView(root)
-                .setNegativeButton("关闭", null)
                 .create();
 
-        // 即时保存：选中时长/次数即生效，弹窗仅保留「关闭」
+        // 即时保存：选中时长/次数即生效，点击弹窗外空白处即可关闭
         countGroup.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId >= 0 && checkedId < countOptions.length) {
                 app.setRelaxedLimitCount(checkedId + 1);
@@ -1634,7 +1619,7 @@ public class HomeNav extends Fragment implements
 
         LinearLayout content = new LinearLayout(requireContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(16), dp(24), 0);
+        content.setPadding(dp(24), dp(16), dp(24), dp(20));
         content.addView(message);
         LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1643,7 +1628,6 @@ public class HomeNav extends Fragment implements
 
         new android.app.AlertDialog.Builder(requireContext())
                 .setView(content)
-                .setPositiveButton("关闭", null)
                 .show();
     }
 
@@ -1675,7 +1659,6 @@ public class HomeNav extends Fragment implements
                 }
                 dialog.dismiss();
             })
-            .setNegativeButton("关闭", null)
             .show();
     }
 

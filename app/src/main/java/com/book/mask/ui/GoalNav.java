@@ -212,7 +212,6 @@ public class GoalNav extends Fragment {
                         UiFeedback.show(requireContext(), "已选择大模型作为悬浮窗警示语来源");
                     }
                 })
-                .setNegativeButton("关闭", null)
                 .show();
     }
 

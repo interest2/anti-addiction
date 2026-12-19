@@ -13,7 +13,7 @@
         android:paddingStart="24dp"
         android:paddingTop="8dp"
         android:paddingEnd="24dp"
-        android:paddingBottom="8dp">
+        android:paddingBottom="16dp">
 
         <TextView
             android:id="@+id/tv_wechat_special_note"

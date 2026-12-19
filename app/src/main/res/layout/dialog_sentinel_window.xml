@@ -6,7 +6,7 @@
     android:paddingStart="24dp"
     android:paddingTop="12dp"
     android:paddingEnd="24dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="16dp">
 
     <TextView
         android:layout_width="match_parent"

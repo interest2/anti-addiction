@@ -58,7 +58,6 @@ public class SpecialDetailsNav extends Fragment {
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
                 .setTitle(R.string.reset_floating_window)
                 .setView(dialogView)
-                .setNegativeButton("关闭", null)
                 .create();
 
         dialogView.findViewById(R.id.btn_reset_floating_state).setOnClickListener(v -> {
@@ -87,7 +86,6 @@ public class SpecialDetailsNav extends Fragment {
         new android.app.AlertDialog.Builder(requireContext())
                 .setTitle("包名日志")
                 .setView(dialogView)
-                .setNegativeButton("关闭", null)
                 .show();
     }
 
@@ -118,7 +116,6 @@ public class SpecialDetailsNav extends Fragment {
 
         new android.app.AlertDialog.Builder(requireContext())
             .setView(dialogView)
-            .setPositiveButton("关闭", null)
             .show();
     }
 

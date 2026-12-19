@@ -395,7 +395,6 @@ public class SettingsNav extends Fragment {
         android.app.AlertDialog versionDialog = new android.app.AlertDialog.Builder(requireContext())
                 .setTitle(R.string.version_update)
                 .setView(dialogView)
-                .setNegativeButton("关闭", null)
                 .create();
         Button downloadButton = dialogView.findViewById(R.id.btn_latest_apk);
         downloadButton.setOnClickListener(v -> downloadLatestApk(
@@ -424,7 +423,6 @@ public class SettingsNav extends Fragment {
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
                 .setTitle(R.string.install_troubleshooting)
                 .setMessage(message)
-                .setNegativeButton("关闭", null)
                 .create();
         dialog.setOnShowListener(ignored -> {
             TextView messageView = dialog.findViewById(android.R.id.message);

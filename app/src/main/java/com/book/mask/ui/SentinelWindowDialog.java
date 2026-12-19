@@ -44,7 +44,6 @@ public final class SentinelWindowDialog {
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(R.string.sentinel_window_settings)
                 .setView(dialogView)
-                .setNegativeButton("关闭", null)
                 .create();
 
         modeGroup.setOnCheckedChangeListener((group, checkedId) -> {

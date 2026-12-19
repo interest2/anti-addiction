@@ -163,10 +163,6 @@ public class SettingsDialogManager {
                 
                 dialog.dismiss();
                })
-               .setNegativeButton("关闭", (dialog, which) -> {
-                   // 用户取消时，不调用回调，因为没有设置被更改
-                   // 移除这里的 onSettingChanged.run() 调用
-               })
                .show();
     }
     
@@ -180,7 +176,6 @@ public class SettingsDialogManager {
         new android.app.AlertDialog.Builder(context)
                 .setTitle("解禁时长说明")
                .setMessage(explanation.toString())
-                .setPositiveButton("关闭", null)
                 .show();
     }
 
@@ -229,7 +224,6 @@ public class SettingsDialogManager {
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
                 .setTitle("休闲时刻（免答题）")
                 .setView(dialogView)
-                .setPositiveButton("关闭", null)
                 .create();
 
         Handler stateHandler = new Handler(Looper.getMainLooper());
@@ -275,14 +269,6 @@ public class SettingsDialogManager {
         };
 
         dialog.setOnShowListener(ignored -> {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (!saveLeisureTimeSettings(relaxedViews, strictViews)) {
-                    return;
-                }
-                FloatService.notifyLeisureTimeChanged();
-                dialog.dismiss();
-            });
-
             setLeisureStartListener(
                     relaxedViews, dialogView, refreshLeisureState);
             setLeisureStartListener(
@@ -630,12 +616,11 @@ public class SettingsDialogManager {
         TagFlowLayout targetFlow = new TagFlowLayout(context, dpToPx(8), dpToPx(10));
         targetFlow.setClipChildren(false);
         targetFlow.setClipToPadding(false);
-        targetFlow.setPadding(dpToPx(24), dpToPx(18), dpToPx(24), 0);
+        targetFlow.setPadding(dpToPx(24), dpToPx(18), dpToPx(24), dpToPx(22));
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
                 .setTitle("设定目标")
                 .setView(targetFlow)
-                .setNegativeButton("关闭", null)
                 .create();
         renderTargetCards(targetFlow, dialog, onSettingChanged);
         dialog.show();
@@ -912,11 +897,10 @@ public class SettingsDialogManager {
         TagFlowLayout styleFlow = new TagFlowLayout(context, dpToPx(8), dpToPx(10));
         styleFlow.setClipChildren(false);
         styleFlow.setClipToPadding(false);
-        styleFlow.setPadding(dpToPx(24), dpToPx(18), dpToPx(24), 0);
+        styleFlow.setPadding(dpToPx(24), dpToPx(18), dpToPx(24), dpToPx(22));
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
                 .setTitle("警示语风格")
                 .setView(styleFlow)
-                .setNegativeButton("关闭", null)
                 .create();
 
         renderStyleCards(dialog, styleFlow, styles, onSettingChanged);
@@ -1391,7 +1375,7 @@ public class SettingsDialogManager {
         // 自定义内容：单选列表 + 底部灰色备注（说明难度按心算评定）
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), 0, dp(16), 0);
+        content.setPadding(dp(16), 0, dp(16), dp(14));
 
         ListView optionList = new ListView(context);
         optionList.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
@@ -1411,7 +1395,6 @@ public class SettingsDialogManager {
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
                 .setTitle("推理题难度设置")
                 .setView(content)
-                .setNegativeButton("关闭", null)
                 .create();
         optionList.setOnItemClickListener((parent, view, position, id) -> {
             int level = position == 0
@@ -1476,7 +1459,6 @@ public class SettingsDialogManager {
                     showCustomMathDifficultyDialog(onDifficultyChanged);
                 }
             })
-            .setNegativeButton("关闭", null)
             .show();
     }
 
@@ -2268,7 +2250,7 @@ public class SettingsDialogManager {
         }
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(8));
+        content.setPadding(dp(20), dp(12), dp(20), dp(18));
 
         content.addView(buildRecordLine("【答题时间】" + DateUtils.formatTime(entry.timestamp),
                 14, ContextCompat.getColor(context, R.color.text_title), 0));
@@ -2295,7 +2277,6 @@ public class SettingsDialogManager {
         new android.app.AlertDialog.Builder(context)
                 .setTitle("答题详情")
                 .setView(scrollView)
-                .setNegativeButton("关闭", null)
                 .show();
     }
 
