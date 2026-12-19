@@ -195,7 +195,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="严格模式："
+                android:text="严格版："
                 android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 
@@ -232,7 +232,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="宽松模式："
+                android:text="宽松版："
                 android:textColor="@color/text_primary"
                 android:textSize="15sp" />
 

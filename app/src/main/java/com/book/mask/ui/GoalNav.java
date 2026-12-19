@@ -1,8 +1,6 @@
 package com.book.mask.ui;
 
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.InputFilter;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -17,7 +15,6 @@ import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
 import com.book.mask.constant.Const;
-import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.floating.FloatService;
@@ -27,21 +24,16 @@ import com.book.mask.util.DateUtils;
 
 public class GoalNav extends Fragment {
 
-    private static final long LEISURE_COUNTDOWN_REFRESH_INTERVAL_MS = 1_000L;
-
-    private final Handler leisureCountdownHandler = new Handler(Looper.getMainLooper());
-    private final Runnable leisureCountdownTick = this::updateLeisureCountdown;
     private RelaxManager relaxManager;
     private AppSettingsManager appSettingsManager;
     private SettingsDialogManager settingsDialogManager;
-    private LeisureTimeManager leisureTimeManager;
     private TextView tvGoalCountdown;
-    private TextView tvLeisureCountdown;
     private TextView tvReminderStyleValue;
     private TextView tvReminderProviderValue;
     private TextView tvGlobalHintSourceValue;
     private TextView tvFloatingStrictReminderValue;
     private TextView tvChallengeTypeValue;
+    private TextView tvChallengeShowDelayValue;
     private Button btnTagSetting, btnTargetDateSetting;
 
     @Nullable
@@ -51,16 +43,15 @@ public class GoalNav extends Fragment {
         relaxManager = new RelaxManager(requireContext());
         appSettingsManager = new AppSettingsManager(requireContext());
         settingsDialogManager = new SettingsDialogManager(requireContext(), relaxManager);
-        leisureTimeManager = new LeisureTimeManager(requireContext());
 
         // 初始化控件
         tvGoalCountdown = view.findViewById(R.id.tv_goal_countdown);
-        tvLeisureCountdown = view.findViewById(R.id.tv_leisure_time_countdown);
         tvReminderStyleValue = view.findViewById(R.id.tv_reminder_style_value);
         tvReminderProviderValue = view.findViewById(R.id.tv_reminder_provider_value);
         tvGlobalHintSourceValue = view.findViewById(R.id.tv_global_hint_source_value);
         tvFloatingStrictReminderValue = view.findViewById(R.id.tv_floating_strict_reminder_value);
         tvChallengeTypeValue = view.findViewById(R.id.tv_challenge_type_value);
+        tvChallengeShowDelayValue = view.findViewById(R.id.tv_challenge_show_delay_value);
         btnTagSetting = view.findViewById(R.id.btn_tag_setting);
         btnTargetDateSetting = view.findViewById(R.id.btn_target_date_setting);
 
@@ -86,6 +77,10 @@ public class GoalNav extends Fragment {
         View challengeTypeRow = view.findViewById(R.id.btn_challenge_type);
         challengeTypeRow.setOnClickListener(v -> openChallengeTypeSettings());
 
+        View challengeShowDelayRow = view.findViewById(R.id.btn_challenge_show_delay);
+        challengeShowDelayRow.setOnClickListener(v ->
+                settingsDialogManager.showChallengeShowDelayDialog(this::updateChallengeShowDelayValue));
+
         View reminderStyleRow = view.findViewById(R.id.btn_reminder_style);
         reminderStyleRow.setOnClickListener(v ->
                 settingsDialogManager.showReminderStyleDialog(this::onReminderStyleChanged));
@@ -98,10 +93,6 @@ public class GoalNav extends Fragment {
                 R.id.btn_floating_strict_reminder);
         floatingStrictReminderRow.setOnClickListener(v ->
                 settingsDialogManager.showFloatingStrictReminderDialog(this::updateReminderValues));
-
-        View leisureTimeRow = view.findViewById(R.id.btn_leisure_time);
-        leisureTimeRow.setOnClickListener(v ->
-                settingsDialogManager.showLeisureTimeDialog(getViewLifecycleOwner()));
 
         // 答题记录（可用 Const.ANSWER_RECORDS_ENABLED 控制入口显隐，便于后续恢复）
         View answerRecordsRow = view.findViewById(R.id.btn_answer_records);
@@ -152,38 +143,6 @@ public class GoalNav extends Fragment {
     public void onResume() {
         super.onResume();
         updateGoalInfo();
-        updateLeisureCountdown();
-    }
-
-    @Override
-    public void onPause() {
-        leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
-        super.onPause();
-    }
-
-    @Override
-    public void onDestroyView() {
-        leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
-        tvLeisureCountdown = null;
-        super.onDestroyView();
-    }
-
-    private void updateLeisureCountdown() {
-        leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
-        if (tvLeisureCountdown == null) {
-            return;
-        }
-        long remainingMillis = leisureTimeManager.getMaxLeisureTimeRemainingMillis();
-        long nextRefreshMillis = LEISURE_COUNTDOWN_REFRESH_INTERVAL_MS;
-        if (remainingMillis > 0) {
-            tvLeisureCountdown.setText(DateUtils.formatRemainingTime(remainingMillis));
-            tvLeisureCountdown.setVisibility(View.VISIBLE);
-            nextRefreshMillis = Math.min(nextRefreshMillis, remainingMillis);
-        } else {
-            tvLeisureCountdown.setText("");
-            tvLeisureCountdown.setVisibility(View.INVISIBLE);
-        }
-        leisureCountdownHandler.postDelayed(leisureCountdownTick, nextRefreshMillis);
     }
 
     private void onMotivationTagChanged() {
@@ -280,6 +239,11 @@ public class GoalNav extends Fragment {
         tvGoalCountdown.setText(DateUtils.countdownDate(date));
         // 答题类型
         tvChallengeTypeValue.setText(settingsDialogManager.getChallengeType().getDisplayName());
+        updateChallengeShowDelayValue();
         updateReminderValues();
+    }
+
+    private void updateChallengeShowDelayValue() {
+        tvChallengeShowDelayValue.setText(settingsDialogManager.getChallengeShowDelaySummaryText());
     }
 }

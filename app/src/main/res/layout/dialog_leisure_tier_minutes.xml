@@ -92,7 +92,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:text="新时长在下次开启休闲时刻时生效"
+        android:text="新时长在下次开启免答题时生效"
         android:textColor="@color/text_tertiary"
         android:textSize="12sp" />
 

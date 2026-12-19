@@ -186,6 +186,12 @@ public class FloatService extends AccessibilityService
             public void onSystemUiSuspensionChanged(boolean suspended) {
                 floatingWindowManager.setSuspendedForSystemUi(suspended);
             }
+
+            @Override
+            public void onScheduleInactive() {
+                // 非防沉迷时段无条件卸载窗口（含包名切换暖窗口与答题层）
+                floatingWindowManager.hideFloatingWindow();
+            }
             
             @Override
             public void onTimerTriggered(CustomApp app) {
@@ -248,7 +254,7 @@ public class FloatService extends AccessibilityService
     /**
      * 尝试使用一次休闲时刻免答题关闭悬浮窗。
      *
-     * @param tier 宽松模式选中的档位；严格模式或休闲已激活时传 null
+     * @param tier 宽松版选中的档位；严格版或免答题已激活时传 null
      */
     private boolean handleLeisureTimeClose(LeisureTimeManager.LeisureTier tier) {
         CustomApp currentActiveApp = Share.currentApp;
@@ -310,15 +316,15 @@ public class FloatService extends AccessibilityService
         boolean isRelaxedMode = relaxManager.isAppRelaxedMode(currentActiveApp);
         if (isRelaxedMode) {
             int currentCount = relaxManager.getAppRelaxedCloseCount(currentActiveApp);
-            if (currentCount < currentActiveApp.getRelaxedLimitCount()) {
+            if (currentCount < relaxManager.getEffectiveRelaxedLimitCount(currentActiveApp)) {
                 relaxManager.incrementAppRelaxedCloseCount(currentActiveApp);
-                Log.d(TAG, "APP " + appName + " 宽松模式关闭。之前次数: " + currentCount
+                Log.d(TAG, "APP " + appName + " 宽松版关闭。之前次数: " + currentCount
                         + ", 现在次数: " + (currentCount + 1));
             } else {
                 // 宽松次数已用完：强制切回严格档，本次关闭按严格档计时
                 relaxManager.setAppInterval(
                         currentActiveApp, RelaxManager.getMaxStrictInterval());
-                Log.d(TAG, "APP " + appName + " 宽松次数已用完，强制切回严格模式");
+                Log.d(TAG, "APP " + appName + " 宽松次数已用完，强制切回严格版");
             }
             notifyHomeFragmentUpdate(currentActiveApp);
         }
@@ -369,6 +375,10 @@ public class FloatService extends AccessibilityService
             @Override
             public void onScreenUnlocked() {
                 Log.d(TAG, "屏幕解锁，检查悬浮窗状态");
+                if (appStateManager != null && !appStateManager.isScheduleActiveNow()) {
+                    Log.d(TAG, "当前处于非防沉迷时段，屏幕解锁后不恢复悬浮窗");
+                    return;
+                }
                 // 屏幕解锁后，重新检查当前APP状态
                 CustomApp currentActiveApp = Share.currentApp;
                 if (currentActiveApp != null && "target".equals(Share.getAppState(currentActiveApp))) {
@@ -406,6 +416,17 @@ public class FloatService extends AccessibilityService
                 }
                 if (sentinelOverlayManager != null) {
                     sentinelOverlayManager.refresh("power_save_changed");
+                }
+            }
+
+            @Override
+            public void onSystemTimeChanged() {
+                if (appStateManager != null) {
+                    appStateManager.onSystemTimeChanged();
+                }
+                if (instance != null) {
+                    Intent updateIntent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT);
+                    instance.sendBroadcast(updateIntent);
                 }
             }
             
@@ -557,6 +578,24 @@ public class FloatService extends AccessibilityService
         }
     }
 
+    public static void notifyScheduleChanged() {
+        if (instance == null) {
+            return;
+        }
+        if (instance.appStateManager != null) {
+            instance.appStateManager.onScheduleConfigChanged();
+        }
+        if (instance.floatingWindowManager != null) {
+            instance.floatingWindowManager.updateFloatingWindowContent(Share.currentApp);
+        }
+        try {
+            Intent intent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT);
+            instance.sendBroadcast(intent);
+        } catch (Exception e) {
+            Log.w(TAG, "发送时段变更广播失败: " + e.getMessage());
+        }
+    }
+
     public static void notifyWechatBlockDelayChanged() {
         if (instance != null && instance.appStateManager != null) {
             instance.appStateManager.onWechatBlockDelayChanged();
@@ -589,7 +628,7 @@ public class FloatService extends AccessibilityService
             String appName = app.getAppName();
             intent.putExtra("app_name", appName);
             sendBroadcast(intent);
-            Log.d(TAG, "已发送更新APP " + appName + " 宽松模式次数的广播");
+            Log.d(TAG, "已发送更新APP " + appName + " 宽松版次数的广播");
         } catch (Exception e) {
             Log.w(TAG, "发送更新广播失败: " + e.getMessage());
         }

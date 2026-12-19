@@ -46,6 +46,7 @@ import com.book.mask.R;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.personalize.AppSettingsSnapshot;
+import com.book.mask.personalize.ScheduleManager;
 import com.book.mask.constant.Const;
 import com.book.mask.constant.QuestionConst;
 import com.book.mask.config.CustomAppManager;
@@ -72,6 +73,8 @@ public class HomeNav extends Fragment implements
     private AppSettingsManager appSettingsManager;
     private SettingsDialogManager settingsDialogManager;
     private CustomAppManager customAppManager;
+    private ScheduleManager scheduleManager;
+    private TextView scheduleInactiveBannerView;
     
     // APP卡片相关
     private RecyclerView rvAppCards;
@@ -101,6 +104,7 @@ public class HomeNav extends Fragment implements
         appSettingsManager = new AppSettingsManager(requireContext());
         settingsDialogManager = new SettingsDialogManager(requireContext(), relaxManager);
         customAppManager = CustomAppManager.getInstance();
+        scheduleManager = new ScheduleManager(requireContext());
 
         // 设置页的云端最新版本获取
         new Thread(() -> {
@@ -124,6 +128,15 @@ public class HomeNav extends Fragment implements
         permissionExpandedView = view.findViewById(R.id.ll_permission_expanded);
         permissionCollapsedView = view.findViewById(R.id.tv_show_permissions);
         permissionHideButton = view.findViewById(R.id.tv_hide_permissions);
+        scheduleInactiveBannerView = view.findViewById(R.id.tv_schedule_inactive_banner);
+        if (scheduleInactiveBannerView != null) {
+            scheduleInactiveBannerView.setOnClickListener(v -> {
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).navigateToScheduleTab();
+                }
+            });
+        }
+        refreshScheduleBanner();
         permissionHideButton.setOnClickListener(v -> setPermissionCardExpanded(false));
         permissionCollapsedView.setOnClickListener(v -> {
             setPermissionCardExpanded(true);
@@ -266,8 +279,7 @@ public class HomeNav extends Fragment implements
                 message,
                 "1.开机自启",
                 "建议加上，请自行设置");
-        appendPowerSaveHint(message, dialogHolder);
-        message.append('\n').append("3.忽略电池优化设置").append("：");
+        message.append('\n').append("2.忽略电池优化设置").append("：");
         int hintStart = message.length();
         message.append("点击开启");
         int hintColor = MaterialColors.getColor(
@@ -320,52 +332,6 @@ public class HomeNav extends Fragment implements
         text.append('\n').append(label).append("：").append(hint);
     }
 
-    /**
-     * 省电模式提示提供「像素保活」可点入口，省得用户去「更多」里翻。
-     */
-    private void appendPowerSaveHint(SpannableStringBuilder text,
-                                     android.app.AlertDialog[] dialogHolder) {
-        appendPlainPermissionHint(
-                text,
-                "2.省电模式优化",
-                "默认已由 ");
-        appendClickableLink(
-                text,
-                getString(R.string.sentinel_window_settings),
-                dialogHolder,
-                () -> SentinelWindowDialog.show(requireContext()));
-        text.append(" 应对");
-    }
-
-    private void appendClickableLink(SpannableStringBuilder text,
-                                     String label,
-                                     android.app.AlertDialog[] dialogHolder,
-                                     Runnable onClick) {
-        int clickStart = text.length();
-        text.append(label);
-        int clickColor = ContextCompat.getColor(requireContext(), R.color.text_link);
-        text.setSpan(new ClickableSpan() {
-            @Override
-            public void onClick(@NonNull View widget) {
-                if (dialogHolder[0] != null) {
-                    dialogHolder[0].dismiss();
-                }
-                onClick.run();
-            }
-
-            @Override
-            public void updateDrawState(@NonNull TextPaint drawState) {
-                drawState.setColor(clickColor);
-                drawState.setUnderlineText(true);
-            }
-        }, clickStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.setSpan(
-                new StyleSpan(Typeface.BOLD),
-                clickStart,
-                text.length(),
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-    }
-
     private void appendBackgroundRunHint(SpannableStringBuilder text) {
         text.append('\n').append("3.允许后台活动").append("：");
         int clickStart = text.length();
@@ -400,12 +366,18 @@ public class HomeNav extends Fragment implements
                 .append("2、不同手机设置它的方式不同，可自行了解，或参考");
         int linkStart = message.length();
         message.append(linkText)
-                .append("；\n")
-                .append("3、某些场景该权限可能被重置，或需手动重设它，如：手机系统升级引起的重启，卸载重装本 APP");
+                .append("；\n");
+        int noteStart = message.length();
+        message.append("3、某些场景该权限可能被重置，或需手动重设它，如：手机系统升级引起的重启，卸载重装本 APP");
         message.setSpan(
                 new URLSpan(getString(R.string.install_troubleshooting_url)),
                 linkStart,
                 linkStart + linkText.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        message.setSpan(
+                new ForegroundColorSpan(ContextCompat.getColor(requireContext(), R.color.text_secondary)),
+                noteStart,
+                message.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
         TextView messageView = new TextView(requireContext());
@@ -1005,7 +977,7 @@ public class HomeNav extends Fragment implements
         strictIntervalSetting.setOnClickListener(v -> {
             int[] intervals = RelaxManager.getStrictIntervals();
             showIntervalOptionsDialog(
-                    "严格模式",
+                    "严格版",
                     intervalOptions(intervals),
                     indexOfInterval(intervals, relaxManager.getEffectiveAppInterval(app)),
                     which -> {
@@ -1062,9 +1034,8 @@ public class HomeNav extends Fragment implements
         // 实际生效间隔：宽松次数用完时回退到严格档最长时长，严格行应显示该回退值
         int effectiveInterval = relaxManager.getEffectiveAppInterval(app);
         boolean relaxedMode = relaxManager.isAppRelaxedMode(app);
-        int usedCount = relaxManager.getAppRelaxedCloseCount(app);
-        int remainingCount = Math.max(0, app.getRelaxedLimitCount() - usedCount);
-        // 宽松模式但次数已用完：宽松不可用，实际回退到严格档，严格行显示回退时长
+        int remainingCount = relaxManager.getEffectiveRelaxedRemainingCount(app);
+        // 宽松版但次数已用完：宽松不可用，实际回退到严格档，严格行显示回退时长
         boolean relaxedUsable = relaxedMode && remainingCount > 0;
 
         strictIntervalValue.setText(relaxedUsable
@@ -1153,245 +1124,17 @@ public class HomeNav extends Fragment implements
             int checkedDelay,
             java.util.function.Consumer<Boolean> onToggleChanged,
             IntConsumer onDelaySelected) {
-        int padH = dp(24);
-
-        LinearLayout content = new LinearLayout(requireContext());
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(padH, dp(8), padH, 0);
-
-        LinearLayout switchRow = new LinearLayout(requireContext());
-        switchRow.setOrientation(LinearLayout.HORIZONTAL);
-        switchRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView switchLabel = new TextView(requireContext());
-        switchLabel.setText(enableLabelRes);
-        switchLabel.setTextSize(16);
-        switchLabel.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
-        switchRow.addView(switchLabel, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        ToggleButton enableToggle = new ToggleButton(requireContext());
-        enableToggle.setBackgroundResource(R.drawable.toggle_switch_background_large);
-        enableToggle.setMinWidth(0);
-        enableToggle.setMinimumWidth(0);
-        enableToggle.setMinHeight(0);
-        enableToggle.setMinimumHeight(0);
-        enableToggle.setPadding(0, 0, 0, 0);
-        enableToggle.setTextOn("");
-        enableToggle.setTextOff("");
-        enableToggle.setChecked(initialEnabled);
-        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(dp(46), dp(22));
-        toggleParams.setMarginStart(dp(12));
-        switchRow.addView(enableToggle, toggleParams);
-        content.addView(switchRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
-
-        // 第二行：3 个预设选项并排
-        LinearLayout presetRow = new LinearLayout(requireContext());
-        presetRow.setOrientation(LinearLayout.HORIZONTAL);
-        presetRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-
-        android.app.AlertDialog[] dialogHolder = new android.app.AlertDialog[1];
-        RadioButton[] buttons = new RadioButton[delays.length];
-        RadioButton customRadio = new RadioButton(requireContext());
-        EditText customInput = new EditText(requireContext());
-
-        boolean matchedPreset = false;
-        for (int i = 0; i < delays.length; i++) {
-            RadioButton button = new RadioButton(requireContext());
-            button.setId(View.generateViewId());
-            button.setText(getString(R.string.duration_seconds, delays[i]));
-            button.setTextSize(15);
-            button.setSingleLine(true);
-            boolean isCurrent = delays[i] == checkedDelay;
-            button.setChecked(isCurrent);
-            if (isCurrent) {
-                matchedPreset = true;
-            }
-            buttons[i] = button;
-            presetRow.addView(button, new LinearLayout.LayoutParams(
-                    0, dp(44), 1f));
-        }
-        content.addView(presetRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // 第三行：换行输入其他值
-        LinearLayout customRow = new LinearLayout(requireContext());
-        customRow.setOrientation(LinearLayout.HORIZONTAL);
-        customRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams customRowParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        customRowParams.topMargin = dp(6);
-
-        customRadio.setId(View.generateViewId());
-        customRadio.setText("其他");
-        customRadio.setTextSize(15);
-        customRadio.setChecked(!matchedPreset);
-        customRow.addView(customRadio, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        customInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        customInput.setFilters(new android.text.InputFilter[]{
-                new android.text.InputFilter.LengthFilter(3)});
-        customInput.setSingleLine(true);
-        customInput.setGravity(android.view.Gravity.CENTER);
-        customInput.setTextSize(15);
-        customInput.setHint(minCustomSeconds + "-" + maxCustomSeconds);
-        customInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        if (!matchedPreset) {
-            customInput.setText(String.valueOf(checkedDelay));
-            customInput.setSelection(customInput.length());
-        }
-        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
-                dp(64), ViewGroup.LayoutParams.WRAP_CONTENT);
-        inputParams.setMarginStart(dp(8));
-        customRow.addView(customInput, inputParams);
-
-        TextView unitLabel = new TextView(requireContext());
-        unitLabel.setText("秒");
-        unitLabel.setTextSize(13);
-        unitLabel.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
-        LinearLayout.LayoutParams unitParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        unitParams.setMarginStart(dp(4));
-        customRow.addView(unitLabel, unitParams);
-        content.addView(customRow, customRowParams);
-
-        Runnable selectCustom = () -> {
-            for (RadioButton b : buttons) {
-                b.setChecked(false);
-            }
-            customRadio.setChecked(true);
-        };
-
-        for (int i = 0; i < delays.length; i++) {
-            final int index = i;
-            final int delay = delays[i];
-            buttons[i].setOnClickListener(v -> {
-                for (int j = 0; j < buttons.length; j++) {
-                    buttons[j].setChecked(j == index);
-                }
-                customRadio.setChecked(false);
-                customInput.setError(null);
-                onDelaySelected.accept(delay);
-                if (dialogHolder[0] != null) {
-                    dialogHolder[0].dismiss();
-                }
-            });
-        }
-
-        customRadio.setOnClickListener(v -> {
-            selectCustom.run();
-            customInput.requestFocus();
-        });
-        customInput.setOnClickListener(v -> selectCustom.run());
-        customInput.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus) {
-                selectCustom.run();
-            }
-        });
-        customInput.addTextChangedListener(new android.text.TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(android.text.Editable s) {
-                if (s.length() > 0 && !customRadio.isChecked()) {
-                    selectCustom.run();
-                }
-            }
-        });
-
-        Runnable refreshOptions = () -> {
-            boolean enabled = enableToggle.isChecked();
-            for (RadioButton button : buttons) {
-                button.setEnabled(enabled);
-            }
-            customRadio.setEnabled(enabled);
-            customInput.setEnabled(enabled);
-            if (!enabled) {
-                customInput.clearFocus();
-                customInput.setError(null);
-            }
-            float alpha = enabled ? 1f : 0.4f;
-            presetRow.setAlpha(alpha);
-            customRow.setAlpha(alpha);
-        };
-        refreshOptions.run();
-        enableToggle.setOnCheckedChangeListener((button, isChecked) -> {
-            refreshOptions.run();
-            onToggleChanged.accept(isChecked);
-        });
-
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setCustomTitle(buildDialogTitleView(
-                        getString(titleRes),
-                        getString(noteRes)))
-                .setView(content)
-                .setPositiveButton("确定", null)
-                .setNegativeButton("关闭", null)
-                .create();
-        dialogHolder[0] = dialog;
-
-        dialog.setOnShowListener(ignored -> {
-            Button positiveButton = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
-            positiveButton.setOnClickListener(v -> {
-                if (!enableToggle.isChecked() || !customRadio.isChecked()) {
-                    dialog.dismiss();
-                    return;
-                }
-                customInput.setError(null);
-                String raw = customInput.getText().toString().trim();
-                Integer parsed = null;
-                if (!raw.isEmpty()) {
-                    try {
-                        parsed = Integer.parseInt(raw);
-                    } catch (NumberFormatException ignoredNumber) {
-                        parsed = null;
-                    }
-                }
-                if (parsed == null || parsed < minCustomSeconds || parsed > maxCustomSeconds) {
-                    showInputError(
-                            customInput,
-                            "请输入 " + minCustomSeconds + "-" + maxCustomSeconds + " 之间的数字");
-                    return;
-                }
-                onDelaySelected.accept(parsed);
-                dialog.dismiss();
-            });
-            customInput.setOnEditorActionListener((v, actionId, event) -> {
-                if (actionId == EditorInfo.IME_ACTION_DONE
-                        || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
-                    positiveButton.performClick();
-                    return true;
-                }
-                return false;
-            });
-        });
-
-        dialog.show();
-    }
-
-    private View buildDialogTitleView(String title, String note) {
-        LinearLayout header = new LinearLayout(requireContext());
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(24), dp(20), dp(24), dp(8));
-        TextView titleView = new TextView(requireContext());
-        titleView.setText(title);
-        titleView.setTextSize(20);
-        titleView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_title));
-        header.addView(titleView);
-        TextView noteView = new TextView(requireContext());
-        noteView.setText(note);
-        noteView.setTextSize(13);
-        noteView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
-        noteView.setPadding(0, dp(4), 0, 0);
-        header.addView(noteView);
-        return header;
+        settingsDialogManager.showDelaySecondsDialog(
+                titleRes,
+                noteRes,
+                enableLabelRes,
+                delays,
+                minCustomSeconds,
+                maxCustomSeconds,
+                initialEnabled,
+                checkedDelay,
+                onToggleChanged,
+                onDelaySelected);
     }
 
     private void showIntervalOptionsDialog(
@@ -1409,20 +1152,32 @@ public class HomeNav extends Fragment implements
     }
 
     /**
-     * 宽松模式设置弹窗：左列选时长、右列选宽松次数，一次保存。
+     * 宽松版设置弹窗：左列选时长、右列选宽松次数，一次保存。
      * 宽松次数已用完时禁用时长列（今日无法再进入宽松），但仍可调整次数。
      */
     private void showRelaxedModeDialog(CustomApp app, Runnable onSelectionChanged) {
         int limitCount = alignRelaxedLimitCount(app, onSelectionChanged);
         int[] intervals = RelaxManager.getRelaxedIntervals();
         int currentInterval = relaxManager.getAppInterval(app);
-        int usedCount = relaxManager.getAppRelaxedCloseCount(app);
-        int remainingCount = Math.max(0, limitCount - usedCount);
+        int remainingCount = relaxManager.getEffectiveRelaxedRemainingCount(app);
+
+        LinearLayout container = new LinearLayout(requireContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(24);
+        container.setPadding(pad, dp(12), pad, dp(20));
+
+        if (relaxManager.isShortScheduleClampedToday()) {
+            TextView clampHint = new TextView(requireContext());
+            clampHint.setText("今日防沉迷时长 ≤ 4 小时，宽松次数临时上限 1 次（单次时长沿用原配置）");
+            clampHint.setTextSize(12);
+            clampHint.setTextColor(0xFF757575);
+            clampHint.setPadding(0, 0, 0, dp(10));
+            container.addView(clampHint);
+        }
 
         LinearLayout root = new LinearLayout(requireContext());
         root.setOrientation(LinearLayout.HORIZONTAL);
-        int pad = dp(24);
-        root.setPadding(pad, dp(16), pad, dp(20));
+        container.addView(root);
 
         RadioGroup durationGroup = buildRelaxedOptionColumn(
                 root,
@@ -1439,8 +1194,8 @@ public class HomeNav extends Fragment implements
                 true);
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("宽松模式")
-                .setView(root)
+                .setTitle("宽松版")
+                .setView(container)
                 .create();
 
         // 即时保存：选中时长/次数即生效，点击弹窗外空白处即可关闭
@@ -2104,6 +1859,7 @@ public class HomeNav extends Fragment implements
     public void onResume() {
         super.onResume();
         refreshPermissionStatus();
+        refreshScheduleBanner();
         // 更新APP列表
         updateAppList();
         // 更新APP卡片数据
@@ -2143,14 +1899,31 @@ public class HomeNav extends Fragment implements
         appCardAdapter = null;
         permissionStatusView = null;
         permissionOptionalView = null;
+        scheduleInactiveBannerView = null;
         lastRenderedAccessibilityDisconnected = null;
         super.onDestroyView();
+    }
+
+    private void refreshScheduleBanner() {
+        if (!isAdded() || scheduleInactiveBannerView == null || scheduleManager == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (scheduleManager.isEffectiveScheduleModeEnabled()
+                && !scheduleManager.isAntiAddictionActiveAt(now)) {
+            scheduleInactiveBannerView.setText(
+                    scheduleManager.formatHomeInactiveBannerText(now) + "  ›");
+            scheduleInactiveBannerView.setVisibility(View.VISIBLE);
+        } else {
+            scheduleInactiveBannerView.setVisibility(View.GONE);
+        }
     }
     
     /**
      * 供外部调用的方法，用于更新APP卡片显示
      */
     public void updateAppCardsDisplay() {
+        refreshScheduleBanner();
         updateAppList();
         if (appCardAdapter != null) {
             appCardAdapter.updateData(allApps);
@@ -2174,6 +1947,7 @@ public class HomeNav extends Fragment implements
                         appCardAdapter.refreshCountdowns();
                     }
                     if (!isDraggingCard && isAdded() && permissionStatusView != null) {
+                        refreshScheduleBanner();
                         boolean accessibilityEnabled =
                                 PermissionStatus.isAccessibilityServiceEnabled(requireContext());
                         boolean disconnected =

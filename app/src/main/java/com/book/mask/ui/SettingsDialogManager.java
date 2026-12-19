@@ -6,15 +6,18 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputFilter;
+import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
 import android.widget.Button;
@@ -44,6 +47,7 @@ import com.book.mask.personalize.ChallengeSettingsManager;
 import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.ChallengeRecord;
 import com.book.mask.personalize.ChallengeRecordStore;
+import com.book.mask.personalize.ScheduleManager;
 import com.book.mask.config.CustomApp;
 import com.book.mask.floating.FloatService;
 import com.book.mask.util.ArithmeticUtils.MultiplicationTier;
@@ -57,6 +61,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * 设置对话框管理器
@@ -76,6 +82,7 @@ public class SettingsDialogManager {
     private final AppSettingsManager appSettingsManager;
     private final ChallengeSettingsManager challengeSettingsManager;
     private final LeisureTimeManager leisureTimeManager;
+    private final ScheduleManager scheduleManager;
 
     private static String[] appOptions;
     private static CustomApp[] apps; // 改为CustomApp类型
@@ -86,6 +93,7 @@ public class SettingsDialogManager {
         this.appSettingsManager = new AppSettingsManager(context);
         this.challengeSettingsManager = new ChallengeSettingsManager(context);
         this.leisureTimeManager = new LeisureTimeManager(context);
+        this.scheduleManager = new ScheduleManager(context);
         updateAppOptions(); // 动态更新APP选项
     }
 
@@ -127,7 +135,7 @@ public class SettingsDialogManager {
             }
         }
         
-        String dialogTitle = isStrict ? "严格模式" : "宽松模式";
+        String dialogTitle = isStrict ? "严格版" : "宽松版";
         String packageName = app.getPackageName();
         String fullTitle = dialogTitle + " - " + app.getAppName();
 
@@ -147,13 +155,13 @@ public class SettingsDialogManager {
                 int verifyInterval = relaxManager.getAppInterval(app);
                 android.util.Log.d("SettingsDialog", "验证APP " + packageName + " 实际保存的时间间隔: " + verifyInterval + "秒");
                 
-                // 检查是否是宽松模式
+                // 检查是否是宽松版
                 boolean isRelaxedMode = relaxManager.isAppRelaxedMode(app);
-                android.util.Log.d("SettingsDialog", "APP " + packageName + " 是否宽松模式: " + isRelaxedMode);
+                android.util.Log.d("SettingsDialog", "APP " + packageName + " 是否宽松版: " + isRelaxedMode);
                 
-                // 检查宽松模式的关闭次数
+                // 检查宽松版的关闭次数
                 int relaxedCount = relaxManager.getAppRelaxedCloseCount(app);
-                android.util.Log.d("SettingsDialog", "APP " + packageName + " 今日宽松模式关闭次数: " + relaxedCount);
+                android.util.Log.d("SettingsDialog", "APP " + packageName + " 今日宽松版关闭次数: " + relaxedCount);
                 
                 // 通知服务配置已更改
                 FloatService.notifyIntervalChanged();
@@ -180,18 +188,19 @@ public class SettingsDialogManager {
     }
 
     /**
-     * 显示休闲时刻设置对话框。
+     * 显示免答题设置对话框。
      */
     public void showLeisureTimeDialog() {
         showLeisureTimeDialog(context instanceof LifecycleOwner ? (LifecycleOwner) context : null);
     }
 
     /**
-     * 显示休闲时刻设置对话框，并绑定调用方生命周期以实现 60 秒自动关闭（含离开后返回本 APP）。
+     * 显示免答题设置对话框，并绑定调用方生命周期以实现 60 秒自动关闭（含离开后返回本 APP）。
      */
     public void showLeisureTimeDialog(@Nullable LifecycleOwner lifecycleOwner) {
         View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_leisure_time, null);
         TextView description = dialogView.findViewById(R.id.tv_leisure_description);
+        TextView scheduleNotice = dialogView.findViewById(R.id.tv_leisure_schedule_notice);
         LeisureModeViews relaxedViews = new LeisureModeViews(
                 LeisureTimeManager.LeisureMode.RELAXED,
                 dialogView.findViewById(R.id.rb_relaxed_tier_large),
@@ -213,8 +222,20 @@ public class SettingsDialogManager {
                 dialogView.findViewById(R.id.tv_strict_leisure_countdown),
                 dialogView.findViewById(R.id.tv_strict_leisure_remaining_count));
 
-        description.setText(
-                "休闲开启期间，各 APP 关悬浮窗均无需答题；其中宽松模式有3小时窗口期");
+        description.setText("开启期间，各 APP 关悬浮窗均无需答题");
+        LeisureTimeManager.DailyLeisureQuota quota = leisureTimeManager.getDailyQuota();
+        LinearLayout.LayoutParams descLp = (LinearLayout.LayoutParams) description.getLayoutParams();
+        if (quota.scheduleModeEnabled) {
+            descLp.bottomMargin = dpToPx(6);
+            String duration = ScheduleManager.formatDurationChinese(quota.todayScheduledMinutes);
+            scheduleNotice.setText(
+                    "指定时段生效中（今日防沉迷 " + duration + "），免答题额度已按时长适配");
+            scheduleNotice.setVisibility(View.VISIBLE);
+        } else {
+            descLp.bottomMargin = dpToPx(16);
+            scheduleNotice.setVisibility(View.GONE);
+        }
+        description.setLayoutParams(descLp);
         setupLeisureModeInputs(relaxedViews);
         android.app.AlertDialog[] tierMinutesDialog = new android.app.AlertDialog[1];
         dialogView.findViewById(R.id.btn_edit_relaxed_tier_minutes)
@@ -222,7 +243,7 @@ public class SettingsDialogManager {
                         tierMinutesDialog[0] = showRelaxedTierMinutesDialog(relaxedViews));
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("休闲时刻（免答题）")
+                .setTitle("免答题")
                 .setView(dialogView)
                 .create();
 
@@ -300,7 +321,7 @@ public class SettingsDialogManager {
         }
     }
 
-    /** 宽松模式：勾选即选定档位，变化即静默保存；右侧同步剩余次数。 */
+    /** 宽松版：勾选即选定档位，变化即静默保存；右侧同步剩余次数。 */
     private void setupRelaxedTierRadio(LeisureModeViews views) {
         updateRelaxedTierMinutesLabels(views);
         refreshRelaxedTiers(views);
@@ -325,7 +346,7 @@ public class SettingsDialogManager {
         });
     }
 
-    /** 刷新宽松模式两个档位的余额并同步单选框勾选状态，返回今日剩余总次数。 */
+    /** 刷新宽松版两个档位的余额并同步单选框勾选状态，返回今日剩余总次数。 */
     private int refreshRelaxedTiers(LeisureModeViews views) {
         int largeRemaining = leisureTimeManager.getLeisureLargeRemainingCountToday();
         int shortRemaining = leisureTimeManager.getLeisureShortRemainingCountToday();
@@ -357,7 +378,7 @@ public class SettingsDialogManager {
         return leisureTimeManager.getRelaxedTierMinutes(tier) + "分钟";
     }
 
-    /** 「修改时长」：在各档允许区间内调整宽松模式两个档位的时长。 */
+    /** 「修改时长」：在各档允许区间内调整宽松版两个档位的时长。 */
     private android.app.AlertDialog showRelaxedTierMinutesDialog(LeisureModeViews views) {
         View dialogView = LayoutInflater.from(context)
                 .inflate(R.layout.dialog_leisure_tier_minutes, null);
@@ -373,7 +394,7 @@ public class SettingsDialogManager {
                 dialogView.findViewById(R.id.tv_relaxed_tier_short_range));
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("修改休闲时长")
+                .setTitle("修改免答题时长")
                 .setView(dialogView)
                 .setPositiveButton("保存", null)
                 .setNegativeButton("取消", null)
@@ -386,7 +407,7 @@ public class SettingsDialogManager {
                     dialog.dismiss();
                     updateRelaxedTierMinutesLabels(views);
                     FloatService.notifyLeisureTimeChanged();
-                    UiFeedback.show(context, "已保存休闲时长");
+                    UiFeedback.show(context, "已保存免答题时长");
                 }));
         dialog.show();
         return dialog;
@@ -440,11 +461,28 @@ public class SettingsDialogManager {
                 refreshLeisureState.run();
                 return;
             }
+            if (!scheduleManager.isAntiAddictionActiveNow()) {
+                int todayMinutes = scheduleManager.getTodayScheduledMinutes();
+                String message = todayMinutes <= 0
+                        ? "今日无防沉迷时段，无需开启免答题"
+                        : "当前不在防沉迷时段内，无需开启免答题";
+                UiFeedback.show(dialogView, message);
+                refreshLeisureState.run();
+                return;
+            }
             if (targetViews.mode == LeisureTimeManager.LeisureMode.RELAXED) {
+                LeisureTimeManager.DailyLeisureQuota quota = leisureTimeManager.getDailyQuota();
+                if (quota.getRelaxedTotalLimit() <= 0) {
+                    UiFeedback.showError(
+                            dialogView,
+                            "今日管控时长 ≤ 4 小时，宽松版不可用，可使用严格版应急");
+                    refreshLeisureState.run();
+                    return;
+                }
                 // 跨天后的首次点击可能早于下一次定时刷新，先同步档位与今日最新次数再保存。
                 int remaining = refreshRelaxedTiers(targetViews);
                 if (remaining <= 0 && !leisureTimeManager.isAnyLeisureTimeActive()) {
-                    UiFeedback.showError(dialogView, "宽松模式今日次数已用完");
+                    UiFeedback.showError(dialogView, "宽松版今日次数已用完");
                     refreshLeisureState.run();
                     return;
                 }
@@ -458,12 +496,12 @@ public class SettingsDialogManager {
             } else if (leisureTimeManager.isLeisureTimeActive(targetViews.mode)) {
                 UiFeedback.show(dialogView, getLeisureModeName(targetViews.mode) + "正在进行中");
             } else if (leisureTimeManager.isAnyLeisureTimeActive()) {
-                UiFeedback.show(dialogView, "休闲时刻正在进行中");
+                UiFeedback.show(dialogView, "免答题正在进行中");
             } else if (targetViews.mode == LeisureTimeManager.LeisureMode.RELAXED
                     && leisureTimeManager.getLeisureRemainingCountToday(
                             LeisureTimeManager.LeisureMode.RELAXED) > 0
                     && leisureTimeManager.isRelaxedTriggerCoolingDown()) {
-                UiFeedback.showError(dialogView, "宽松模式仍在 3 小时触发冷却中");
+                UiFeedback.showError(dialogView, "宽松版仍在 3 小时触发冷却中");
             } else {
                 UiFeedback.showError(
                         dialogView,
@@ -478,7 +516,7 @@ public class SettingsDialogManager {
         return true;
     }
 
-    /** 静默保存：宽松模式勾选档位后即时落盘，严格模式为固定档位无需保存。 */
+    /** 静默保存：宽松版勾选档位后即时落盘，严格版为固定档位无需保存。 */
     private boolean saveLeisureTimeSettingsSilently(LeisureModeViews... modeViews) {
         persistLeisureTimeSettings(modeViews);
         return true;
@@ -500,16 +538,15 @@ public class SettingsDialogManager {
     }
 
     private void updateLeisureStartState(LeisureModeViews views) {
+        int dailyLimit = leisureTimeManager.getLeisureDailyCount(views.mode);
         if (views.mode == LeisureTimeManager.LeisureMode.RELAXED) {
             int remaining = refreshRelaxedTiers(views);
             views.remainingCountText.setText(
-                    "今日剩余 " + remaining + "/"
-                            + LeisureTimeManager.RELAXED_DAILY_TOTAL + " 次");
+                    "今日剩余 " + remaining + "/" + dailyLimit + " 次");
         } else {
             int remaining = leisureTimeManager.getLeisureRemainingCountToday(views.mode);
             views.remainingCountText.setText(
-                    "今日剩余 " + remaining + "/"
-                            + LeisureTimeManager.STRICT_LEISURE_DAILY_COUNT + " 次");
+                    "今日剩余 " + remaining + "/" + dailyLimit + " 次");
             views.strictRemainingText.setText("余" + remaining + "次");
         }
 
@@ -545,7 +582,7 @@ public class SettingsDialogManager {
     }
 
     /**
-     * 休闲时刻进行中时，在“进行中”开关右侧显示倒计时（时间格式、颜色、字号与首页卡片一致）；未进行时隐藏。
+     * 免答题进行中时，在“进行中”开关右侧显示倒计时（时间格式、颜色、字号与首页卡片一致）；未进行时隐藏。
      * 半宽栏内放不下“倒计时: ”前缀，带前缀时数字会被截掉，故只显示 MM:SS。
      */
     private void updateLeisureCountdown(LeisureModeViews views) {
@@ -559,17 +596,17 @@ public class SettingsDialogManager {
     }
 
     private String getLeisureModeName(LeisureTimeManager.LeisureMode mode) {
-        return mode == LeisureTimeManager.LeisureMode.STRICT ? "严格模式" : "宽松模式";
+        return mode == LeisureTimeManager.LeisureMode.STRICT ? "严格版" : "宽松版";
     }
 
     private static class LeisureModeViews {
         private final LeisureTimeManager.LeisureMode mode;
-        // 宽松模式：档位单选（大档 30 分钟 / 小档 15 分钟）+ 右侧剩余次数
+        // 宽松版：档位单选（大档 30 分钟 / 小档 15 分钟）+ 右侧剩余次数
         private final RadioButton tierLargeRadio;
         private final RadioButton tierShortRadio;
         private final TextView tierLargeRemainingText;
         private final TextView tierShortRemainingText;
-        // 严格模式：固定时长选项 + 右侧剩余次数
+        // 严格版：固定时长选项 + 右侧剩余次数
         private final TextView strictRemainingText;
         private final ToggleButton startButton;
         private final TextView countdownText;
@@ -2295,6 +2332,298 @@ public class SettingsDialogManager {
 
     private int dp(int value) {
         return (int) (context.getResources().getDisplayMetrics().density * value);
+    }
+
+    /**
+     * 返回「延迟答题」状态摘要：启用时为如「5 秒」，关闭时为「已关闭」。
+     */
+    public String getChallengeShowDelaySummaryText() {
+        return challengeSettingsManager.isChallengeShowDelayEnabled()
+                ? context.getString(R.string.duration_seconds,
+                        challengeSettingsManager.getChallengeShowDelaySeconds())
+                : context.getString(R.string.wechat_block_delay_disabled);
+    }
+
+    /**
+     * 「延迟答题」设置弹窗：开关 + 3 个并排预设（5/10/20 秒）+ 自定义秒数输入（3-60 秒）。
+     */
+    public void showChallengeShowDelayDialog(@Nullable Runnable onSettingChanged) {
+        showDelaySecondsDialog(
+                R.string.challenge_show_delay,
+                R.string.challenge_show_delay_note,
+                R.string.challenge_show_delay_enable,
+                ChallengeSettingsManager.getChallengeShowDelayOptions(),
+                ChallengeSettingsManager.CHALLENGE_SHOW_DELAY_MIN_SECONDS,
+                ChallengeSettingsManager.CHALLENGE_SHOW_DELAY_MAX_SECONDS,
+                challengeSettingsManager.isChallengeShowDelayEnabled(),
+                challengeSettingsManager.getChallengeShowDelaySeconds(),
+                enabled -> {
+                    challengeSettingsManager.setChallengeShowDelayEnabled(enabled);
+                    if (onSettingChanged != null) {
+                        onSettingChanged.run();
+                    }
+                },
+                delay -> {
+                    challengeSettingsManager.setChallengeShowDelaySeconds(delay);
+                    if (onSettingChanged != null) {
+                        onSettingChanged.run();
+                    }
+                });
+    }
+
+    /**
+     * 通用延迟秒数设置弹窗：顶部标题+说明、启用开关、并排预设单选（点选即存即关）、自定义秒数输入。
+     */
+    public void showDelaySecondsDialog(
+            int titleRes,
+            int noteRes,
+            int enableLabelRes,
+            int[] delays,
+            int minCustomSeconds,
+            int maxCustomSeconds,
+            boolean initialEnabled,
+            int checkedDelay,
+            Consumer<Boolean> onToggleChanged,
+            IntConsumer onDelaySelected) {
+        int padH = dp(24);
+
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(padH, dp(8), padH, 0);
+
+        LinearLayout switchRow = new LinearLayout(context);
+        switchRow.setOrientation(LinearLayout.HORIZONTAL);
+        switchRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView switchLabel = new TextView(context);
+        switchLabel.setText(enableLabelRes);
+        switchLabel.setTextSize(16);
+        switchLabel.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        switchRow.addView(switchLabel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ToggleButton enableToggle = new ToggleButton(context);
+        enableToggle.setBackgroundResource(R.drawable.toggle_switch_background_large);
+        enableToggle.setMinWidth(0);
+        enableToggle.setMinimumWidth(0);
+        enableToggle.setMinHeight(0);
+        enableToggle.setMinimumHeight(0);
+        enableToggle.setPadding(0, 0, 0, 0);
+        enableToggle.setTextOn("");
+        enableToggle.setTextOff("");
+        enableToggle.setChecked(initialEnabled);
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(dp(46), dp(22));
+        toggleParams.setMarginStart(dp(12));
+        switchRow.addView(enableToggle, toggleParams);
+        content.addView(switchRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+
+        // 第二行：预设选项并排
+        LinearLayout presetRow = new LinearLayout(context);
+        presetRow.setOrientation(LinearLayout.HORIZONTAL);
+        presetRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        android.app.AlertDialog[] dialogHolder = new android.app.AlertDialog[1];
+        RadioButton[] buttons = new RadioButton[delays.length];
+        RadioButton customRadio = new RadioButton(context);
+        EditText customInput = new EditText(context);
+
+        boolean matchedPreset = false;
+        for (int i = 0; i < delays.length; i++) {
+            RadioButton button = new RadioButton(context);
+            button.setId(View.generateViewId());
+            button.setText(context.getString(R.string.duration_seconds, delays[i]));
+            button.setTextSize(15);
+            button.setSingleLine(true);
+            boolean isCurrent = delays[i] == checkedDelay;
+            button.setChecked(isCurrent);
+            if (isCurrent) {
+                matchedPreset = true;
+            }
+            buttons[i] = button;
+            presetRow.addView(button, new LinearLayout.LayoutParams(
+                    0, dp(44), 1f));
+        }
+        content.addView(presetRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // 第三行：换行输入其他值
+        LinearLayout customRow = new LinearLayout(context);
+        customRow.setOrientation(LinearLayout.HORIZONTAL);
+        customRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams customRowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        customRowParams.topMargin = dp(6);
+
+        customRadio.setId(View.generateViewId());
+        customRadio.setText("其他");
+        customRadio.setTextSize(15);
+        customRadio.setChecked(!matchedPreset);
+        customRow.addView(customRadio, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        customInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        customInput.setFilters(new InputFilter[]{
+                new InputFilter.LengthFilter(3)});
+        customInput.setSingleLine(true);
+        customInput.setGravity(Gravity.CENTER);
+        customInput.setTextSize(15);
+        customInput.setHint(minCustomSeconds + "-" + maxCustomSeconds);
+        customInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        if (!matchedPreset) {
+            customInput.setText(String.valueOf(checkedDelay));
+            customInput.setSelection(customInput.length());
+        }
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
+                dp(64), ViewGroup.LayoutParams.WRAP_CONTENT);
+        inputParams.setMarginStart(dp(8));
+        customRow.addView(customInput, inputParams);
+
+        TextView unitLabel = new TextView(context);
+        unitLabel.setText("秒");
+        unitLabel.setTextSize(13);
+        unitLabel.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        LinearLayout.LayoutParams unitParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        unitParams.setMarginStart(dp(4));
+        customRow.addView(unitLabel, unitParams);
+        content.addView(customRow, customRowParams);
+
+        Runnable selectCustom = () -> {
+            for (RadioButton b : buttons) {
+                b.setChecked(false);
+            }
+            customRadio.setChecked(true);
+        };
+
+        for (int i = 0; i < delays.length; i++) {
+            final int index = i;
+            final int delay = delays[i];
+            buttons[i].setOnClickListener(v -> {
+                for (int j = 0; j < buttons.length; j++) {
+                    buttons[j].setChecked(j == index);
+                }
+                customRadio.setChecked(false);
+                customInput.setError(null);
+                onDelaySelected.accept(delay);
+                if (dialogHolder[0] != null) {
+                    dialogHolder[0].dismiss();
+                }
+            });
+        }
+
+        customRadio.setOnClickListener(v -> {
+            selectCustom.run();
+            customInput.requestFocus();
+        });
+        customInput.setOnClickListener(v -> selectCustom.run());
+        customInput.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                selectCustom.run();
+            }
+        });
+        customInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (s.length() > 0 && !customRadio.isChecked()) {
+                    selectCustom.run();
+                }
+            }
+        });
+
+        Runnable refreshOptions = () -> {
+            boolean enabled = enableToggle.isChecked();
+            for (RadioButton button : buttons) {
+                button.setEnabled(enabled);
+            }
+            customRadio.setEnabled(enabled);
+            customInput.setEnabled(enabled);
+            if (!enabled) {
+                customInput.clearFocus();
+                customInput.setError(null);
+            }
+            float alpha = enabled ? 1f : 0.4f;
+            presetRow.setAlpha(alpha);
+            customRow.setAlpha(alpha);
+        };
+        refreshOptions.run();
+        enableToggle.setOnCheckedChangeListener((button, isChecked) -> {
+            refreshOptions.run();
+            onToggleChanged.accept(isChecked);
+        });
+
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
+                .setCustomTitle(buildDelayDialogTitleView(
+                        context.getString(titleRes),
+                        context.getString(noteRes)))
+                .setView(content)
+                .setPositiveButton("确定", null)
+                .setNegativeButton("关闭", null)
+                .create();
+        dialogHolder[0] = dialog;
+
+        dialog.setOnShowListener(ignored -> {
+            Button positiveButton = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+            positiveButton.setOnClickListener(v -> {
+                if (!enableToggle.isChecked() || !customRadio.isChecked()) {
+                    dialog.dismiss();
+                    return;
+                }
+                customInput.setError(null);
+                String raw = customInput.getText().toString().trim();
+                Integer parsed = null;
+                if (!raw.isEmpty()) {
+                    try {
+                        parsed = Integer.parseInt(raw);
+                    } catch (NumberFormatException ignoredNumber) {
+                        parsed = null;
+                    }
+                }
+                if (parsed == null || parsed < minCustomSeconds || parsed > maxCustomSeconds) {
+                    showInputError(
+                            customInput,
+                            "请输入 " + minCustomSeconds + "-" + maxCustomSeconds + " 之间的数字");
+                    return;
+                }
+                onDelaySelected.accept(parsed);
+                dialog.dismiss();
+            });
+            customInput.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_DONE
+                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                    positiveButton.performClick();
+                    return true;
+                }
+                return false;
+            });
+        });
+
+        dialog.show();
+    }
+
+    private View buildDelayDialogTitleView(String title, String note) {
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(24), dp(20), dp(24), dp(8));
+        TextView titleView = new TextView(context);
+        titleView.setText(title);
+        titleView.setTextSize(20);
+        titleView.setTextColor(ContextCompat.getColor(context, R.color.text_title));
+        header.addView(titleView);
+        TextView noteView = new TextView(context);
+        noteView.setText(note);
+        noteView.setTextSize(13);
+        noteView.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        noteView.setPadding(0, dp(4), 0, 0);
+        header.addView(noteView);
+        return header;
     }
 
 }

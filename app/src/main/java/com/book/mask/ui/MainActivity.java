@@ -57,6 +57,7 @@ public class MainActivity extends AppCompatActivity {
     private LeisureTimeManager leisureTimeManager;
     private SettingsDialogManager settingsDialogManager;
     private HomeNav homeNav;
+    private ScheduleNav scheduleNav;
     private GoalNav goalNav;
     private BroadcastReceiver relaxedCountUpdateReceiver;
     private BottomNavigationView bottomNav;
@@ -207,6 +208,9 @@ public class MainActivity extends AppCompatActivity {
             if (item.getItemId() == R.id.navigation_home) {
                 if (homeNav == null) homeNav = new HomeNav();
                 selectedFragment = homeNav;
+            } else if (item.getItemId() == R.id.navigation_schedule) {
+                if (scheduleNav == null) scheduleNav = new ScheduleNav();
+                selectedFragment = scheduleNav;
             } else if (item.getItemId() == R.id.navigation_goal) {
                 if (goalNav == null) goalNav = new GoalNav();
                 selectedFragment = goalNav;
@@ -288,10 +292,18 @@ public class MainActivity extends AppCompatActivity {
         Fragment restored = getSupportFragmentManager().findFragmentById(R.id.fragment_container);
         if (restored instanceof HomeNav) {
             homeNav = (HomeNav) restored;
+        } else if (restored instanceof ScheduleNav) {
+            scheduleNav = (ScheduleNav) restored;
         } else if (restored instanceof GoalNav) {
             goalNav = (GoalNav) restored;
         }
         return restored != null;
+    }
+
+    public void navigateToScheduleTab() {
+        if (bottomNav != null) {
+            bottomNav.setSelectedItemId(R.id.navigation_schedule);
+        }
     }
 
     private Intent overlaySettingsIntent() {
@@ -553,41 +565,21 @@ public class MainActivity extends AppCompatActivity {
         if (relaxManager == null) {
             relaxManager = new RelaxManager(this);
         }
-        // 休闲-宽松：只要当天没用完，余额重置为小档 1 次（15 分钟）
+        // 休闲-宽松：20:00 后非破坏性实时结算为小档 1 次
         if (leisureTimeManager == null) {
             leisureTimeManager = new LeisureTimeManager(this);
         }
-        leisureTimeManager.resetRelaxedRemainingToShort();
+        boolean hasChanges = leisureTimeManager.resetRelaxedRemainingToShort();
 
         CustomAppManager customAppManager = CustomAppManager.getInstance();
         List<CustomApp> allApps = customAppManager.getAllApps();
-        
-        boolean hasChanges = false;
-        
-        for (CustomApp app : allApps) {
-            int relaxedLimitCount = app.getRelaxedLimitCount();
-            int relaxedCount = relaxManager.getAppRelaxedCloseCount(app);
-            int remainingCount = Math.max(0, relaxedLimitCount - relaxedCount);
-            
-            // 如果剩余次数>1，则重置为1
-            if (remainingCount > 1) {
-                // 设置已用次数 = 最大次数 - 1，这样剩余次数就是1
-                int newRelaxedCount = relaxedLimitCount - 1;
-                // 确保不会设置为负数
-                if (newRelaxedCount >= 0) {
-                    relaxManager.setAppRelaxedCloseCount(app, newRelaxedCount);
-                    hasChanges = true;
-                    android.util.Log.d("MainActivity", 
-                        app.getAppName() + " 宽松剩余次数从 " + remainingCount + " 重置为 1");
-                }
-            }
-        }
-        
+        hasChanges |= relaxManager.settleAfterEightPmForAllApps(allApps);
+
         // 如果有变更，发送广播通知UI更新
         if (hasChanges) {
             Intent updateIntent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT);
             sendBroadcast(updateIntent);
-            android.util.Log.d("MainActivity", "已重置宽松剩余次数，通知UI更新");
+            android.util.Log.d("MainActivity", "已完成 20:00 宽松额度非破坏性结算，通知UI更新");
         }
     }
 

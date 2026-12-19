@@ -127,6 +127,28 @@
 
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tv_schedule_inactive_banner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="4dp"
+            android:background="@drawable/bg_schedule_banner"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp"
+            android:text="当前为非防沉迷时段"
+            android:textColor="@color/status_warning"
+            android:textSize="13sp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/ll_apps_header" />
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_app_cards"
             android:layout_width="0dp"
@@ -136,7 +158,7 @@
             android:nestedScrollingEnabled="false"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/ll_apps_header" />
+            app:layout_constraintTop_toBottomOf="@+id/tv_schedule_inactive_banner" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

@@ -40,6 +40,7 @@ public class ServiceKeepAliveManager {
         void onScreenUnlocked();
         void onUserPresent();
         void onPowerSaveModeChanged();
+        void onSystemTimeChanged();
         void onServiceNeedRestart();
     }
 
@@ -65,6 +66,9 @@ public class ServiceKeepAliveManager {
                 filter.addAction(Intent.ACTION_USER_PRESENT);
                 filter.addAction(Intent.ACTION_BOOT_COMPLETED);
                 filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+                filter.addAction(Intent.ACTION_TIME_CHANGED);
+                filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+                filter.addAction(Intent.ACTION_DATE_CHANGED);
 
                 context.registerReceiver(screenReceiver, filter);
                 isRegistered = true;
@@ -151,6 +155,12 @@ public class ServiceKeepAliveManager {
                     }
                 } else if (PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(action)) {
                     notifyPowerSaveModeChanged();
+                } else if (Intent.ACTION_TIME_CHANGED.equals(action)
+                        || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
+                        || Intent.ACTION_DATE_CHANGED.equals(action)) {
+                    if (listener != null) {
+                        listener.onSystemTimeChanged();
+                    }
                 } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
                     resumePeriodicCheck();
                     handleUserPresent();

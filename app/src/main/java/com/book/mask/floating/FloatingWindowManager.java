@@ -24,8 +24,10 @@ import com.book.mask.config.CustomAppManager;
 import com.book.mask.config.InputMethodPackageManager;
 import com.book.mask.config.Share;
 import com.book.mask.personalize.AppSettingsManager;
+import com.book.mask.personalize.ChallengeSettingsManager;
 import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
+import com.book.mask.personalize.ScheduleManager;
 import com.book.mask.network.TextFetcher;
 import com.book.mask.ui.AppThemeManager;
 import com.book.mask.util.DateUtils;
@@ -57,8 +59,16 @@ public class FloatingWindowManager {
     private int goalReminderPrefetchGeneration = 0;
     private Runnable wechatUnblockCloseRunnable;
     private WechatUnblockCloseState wechatUnblockCloseState = WechatUnblockCloseState.IDLE;
+    private Runnable challengeShowDelayRunnable;
+    private ChallengeCloseDelayState challengeCloseDelayState = ChallengeCloseDelayState.IDLE;
 
     private enum WechatUnblockCloseState {
+        IDLE,
+        WAITING,
+        READY
+    }
+
+    private enum ChallengeCloseDelayState {
         IDLE,
         WAITING,
         READY
@@ -72,9 +82,11 @@ public class FloatingWindowManager {
     
     // 管理器依赖
     private ChallengeManager challengeManager;
+    private final ChallengeSettingsManager challengeSettingsManager;
     private AppSettingsManager appSettingsManager;
     private LeisureTimeManager leisureTimeManager;
     private RelaxManager relaxManager;
+    private ScheduleManager scheduleManager;
     private TextFetcher textFetcher;
     private Handler handler;
     
@@ -87,7 +99,7 @@ public class FloatingWindowManager {
         /**
          * 请求用休闲时刻免答题关闭悬浮窗。
          *
-         * @param tier 宽松模式选中的档位（大档/小档）；严格模式或休闲已激活时传 null
+         * @param tier 宽松版选中的档位（大档/小档）；严格版或免答题已激活时传 null
          */
         boolean onLeisureTimeCloseRequested(LeisureTimeManager.LeisureTier tier);
         void onFloatingWindowShownFromHidden();
@@ -103,8 +115,10 @@ public class FloatingWindowManager {
         this.accessibilityService = accessibilityService;
         this.windowManager = windowManager;
         this.appSettingsManager = appSettingsManager;
+        this.challengeSettingsManager = new ChallengeSettingsManager(context);
         this.leisureTimeManager = leisureTimeManager;
         this.relaxManager = relaxManager;
+        this.scheduleManager = new ScheduleManager(accessibilityService);
         this.textFetcher = textFetcher;
         this.handler = handler;
     }
@@ -117,6 +131,13 @@ public class FloatingWindowManager {
      * 显示悬浮窗
      */
     public void showFloatingWindow(CustomApp currentActiveApp) {
+        if (scheduleManager != null && !scheduleManager.isAntiAddictionActiveNow()) {
+            Log.d(TAG, "当前处于非防沉迷时段，跳过显示悬浮窗");
+            if (isFloatingWindowVisible) {
+                hideFloatingWindow();
+            }
+            return;
+        }
         if (currentActiveApp != null
                 && relaxManager != null
                 && relaxManager.getRecordedRemainingTime(currentActiveApp) > 0) {
@@ -220,17 +241,15 @@ public class FloatingWindowManager {
                         && listener.onLeisureTimeCloseRequested(null)) {
                     Log.d(TAG, "使用休闲时刻免答题关闭悬浮窗");
                 } else if (wechatChallengeRequired) {
-                    Log.d(TAG, "微信已开启答题解锁，显示答题验证界面");
-                    InputMethodPackageManager.getInstance().registerDefaultInputMethod(context);
-                    challengeManager.showChallenge();
+                    Log.d(TAG, "微信已开启答题解锁，触发答题验证流程");
+                    handleChallengeCloseRequest();
                 } else if (currentWindowApp != null
                         && CustomAppManager.WECHAT_PACKAGE.equals(
                                 currentWindowApp.getPackageName())) {
                     Log.d(TAG, "微信未开启答题解锁，触发免答题关闭流程");
                     handleWechatQuizFreeCloseRequest();
                 } else {
-                    InputMethodPackageManager.getInstance().registerDefaultInputMethod(context);
-                    challengeManager.showChallenge();
+                    handleChallengeCloseRequest();
                 }
             });
 
@@ -259,6 +278,7 @@ public class FloatingWindowManager {
      */
     public void hideFloatingWindow() {
         cancelWechatUnblockClose();
+        cancelPendingChallengeShow();
         systemUiRecoveryApp = null;
         if (isFloatingWindowVisible) {
             Log.d(TAG, "开始隐藏悬浮窗");
@@ -309,6 +329,7 @@ public class FloatingWindowManager {
             return;
         }
         cancelWechatUnblockClose();
+        cancelPendingChallengeShow();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
         String currentPackage = currentWindowApp == null ? null : currentWindowApp.getPackageName();
@@ -334,6 +355,7 @@ public class FloatingWindowManager {
             return false;
         }
         cancelWechatUnblockClose();
+        cancelPendingChallengeShow();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
         if (targetPackage == null) {
@@ -547,6 +569,7 @@ public class FloatingWindowManager {
                 return;
             }
             cancelWechatUnblockClose();
+            cancelPendingChallengeShow();
             systemUiRecoveryApp = null;
             if (!suspendAttachedWindow(WindowSuspensionState.Reason.SYSTEM_UI)) {
                 CustomApp recoveryApp = currentWindowApp;
@@ -594,8 +617,10 @@ public class FloatingWindowManager {
             String dynamicText = "";
 
             if (shouldShowLeisureReminder()) {
-                // 休闲时刻待触发或进行中时，所有受监测 APP 统一展示休闲提示，覆盖大模型与自定义警示语
-                dynamicText = Const.LEISURE_TIME_ARMED_REMINDER;
+                // 免答题待触发或进行中时，所有受监测 APP 统一展示对应提示，覆盖大模型与自定义警示语
+                dynamicText = leisureTimeManager.isAnyLeisureTimeActive()
+                        ? Const.LEISURE_TIME_ACTIVE_REMINDER
+                        : Const.LEISURE_TIME_ARMED_REMINDER;
             } else if (currentActiveApp != null) {
                 String packageName = currentActiveApp.getPackageName();
                 String source = appSettingsManager.getAppHintSource(packageName);
@@ -620,7 +645,7 @@ public class FloatingWindowManager {
                 // 使用当前APP的时间间隔显示
                 int intervalSeconds;
                 if (currentActiveApp != null) {
-                    /*如果上次关闭时是宽松模式，则本次显示应当切为严格模式*/
+                    /*如果上次关闭时是宽松版，则本次显示应当切为严格版*/
                     int appLastCloseInterval = relaxManager.getAppLastCloseInterval(currentActiveApp);
                     Log.d(TAG, "appLastCloseInterval: " + appLastCloseInterval);
     //                    if(relaxManager.isLastRelaxedMode(appLastCloseInterval)){
@@ -909,6 +934,98 @@ public class FloatingWindowManager {
                 closeButton.setEnabled(true);
                 closeButton.setAlpha(1.0f);
             }
+        }
+    }
+
+    /**
+     * 点击关闭悬浮窗进入答题验证：开启「延迟答题」时采用与微信免答题相同的二次关闭机制，
+     * 首次点击禁用关闭按钮并提示等待配置秒数，到期后恢复关闭按钮可点击（提示文字保持不变），
+     * 再次点击关闭后展示题目。
+     */
+    private void handleChallengeCloseRequest() {
+        if (challengeCloseDelayState == ChallengeCloseDelayState.WAITING
+                || challengeManager == null) {
+            return;
+        }
+        if (challengeCloseDelayState == ChallengeCloseDelayState.READY) {
+            cancelPendingChallengeShow();
+            showChallengeNow();
+            return;
+        }
+        if (challengeManager.isChallengeActive()) {
+            showChallengeNow();
+            return;
+        }
+        int delaySeconds = challengeSettingsManager.getEffectiveChallengeShowDelaySeconds();
+        if (delaySeconds <= 0 || floatingView == null) {
+            showChallengeNow();
+            return;
+        }
+
+        challengeCloseDelayState = ChallengeCloseDelayState.WAITING;
+        Button closeButton = floatingView.findViewById(R.id.btn_close);
+        if (closeButton != null) {
+            closeButton.setEnabled(false);
+            closeButton.setAlpha(0.7f);
+        }
+        TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
+        if (delayHint != null) {
+            delayHint.setText("请等待 " + delaySeconds + " 秒后再关闭");
+            delayHint.setTextColor(0xFFFFD54F);
+            delayHint.setVisibility(View.VISIBLE);
+        }
+
+        challengeShowDelayRunnable = () -> {
+            challengeShowDelayRunnable = null;
+            if (!isFloatingWindowVisible
+                    || floatingView == null
+                    || windowSuspensionState.isSuspended()
+                    || challengeManager == null) {
+                cancelPendingChallengeShow();
+                return;
+            }
+            challengeCloseDelayState = ChallengeCloseDelayState.READY;
+            Button readyCloseButton = floatingView.findViewById(R.id.btn_close);
+            if (readyCloseButton != null) {
+                readyCloseButton.setEnabled(true);
+                readyCloseButton.setAlpha(1.0f);
+            }
+        };
+        handler.postDelayed(challengeShowDelayRunnable, delaySeconds * 1000L);
+    }
+
+    private void showChallengeNow() {
+        InputMethodPackageManager.getInstance().registerDefaultInputMethod(context);
+        challengeManager.showChallenge();
+    }
+
+    private void cancelPendingChallengeShow() {
+        if (challengeShowDelayRunnable == null
+                && challengeCloseDelayState == ChallengeCloseDelayState.IDLE) {
+            return;
+        }
+        if (challengeShowDelayRunnable != null) {
+            handler.removeCallbacks(challengeShowDelayRunnable);
+            challengeShowDelayRunnable = null;
+        }
+        challengeCloseDelayState = ChallengeCloseDelayState.IDLE;
+        resetChallengeDelayUi();
+    }
+
+    private void resetChallengeDelayUi() {
+        if (floatingView == null) {
+            return;
+        }
+        TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
+        if (delayHint != null) {
+            delayHint.setText("");
+            delayHint.setTextColor(0xFFFFD54F);
+            delayHint.setVisibility(View.GONE);
+        }
+        Button closeButton = floatingView.findViewById(R.id.btn_close);
+        if (closeButton != null) {
+            closeButton.setEnabled(true);
+            closeButton.setAlpha(1.0f);
         }
     }
 

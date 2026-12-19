@@ -311,7 +311,7 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
             long remainingTime = relaxManager.getAppRemainingTime(app);
             int relaxedCount = relaxManager.getAppRelaxedCloseCount(app);
-            int remainingCount = Math.max(0, app.getRelaxedLimitCount() - relaxedCount);
+            int remainingCount = relaxManager.getEffectiveRelaxedRemainingCount(app);
 
             // 休闲时刻期间，个性化界面已有统一倒计时，首页应用卡片内不再单独显示倒计时
             if (leisureTimeManager == null) {

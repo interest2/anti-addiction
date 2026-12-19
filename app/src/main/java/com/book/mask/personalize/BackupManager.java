@@ -62,7 +62,7 @@ public class BackupManager {
             ChallengeSettingsManager.KEY_MATH_DIFFICULTY_MODE, // 算术题难度模式（default / custom）
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLIER_TIER,
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLICAND_TIER,
-            LeisureTimeManager.KEY_LEISURE_RELAXED_TIER,                     // 休闲时刻·宽松模式：当前档位
+            LeisureTimeManager.KEY_LEISURE_RELAXED_TIER,                     // 免答题·宽松版：当前档位
     };
 
     // 个性化：整型配置键
@@ -75,8 +75,14 @@ public class BackupManager {
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLIER_DIGITS,   // 算术题难度：乘数位数
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLICAND_DIGITS, // 算术题难度：被乘数位数
             ChallengeSettingsManager.KEY_REASONING_DIFFICULTY_LEVEL,              // 推理题难度：默认 / 0档 / 1档 / 2档
-            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES,                // 休闲时刻·宽松模式：大档时长
-            LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES,                 // 休闲时刻·宽松模式：小档时长
+            ChallengeSettingsManager.KEY_CHALLENGE_SHOW_DELAY_SECONDS,            // 延迟答题秒数
+            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES,                // 免答题·宽松版：大档时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES,                 // 免答题·宽松版：小档时长
+    };
+
+    // 个性化：布尔型配置键
+    private static final String[] PERSONALIZE_BOOLEAN_KEYS = {
+            ChallengeSettingsManager.KEY_CHALLENGE_SHOW_DELAY_ENABLED,            // 是否启用延迟答题
     };
 
     // 更多：悬浮窗默认大小（全局）及哨兵窗模式
@@ -101,6 +107,7 @@ public class BackupManager {
     private final MMKV customApps;
     private final ReminderProviderConfigStore providerStore;
     private final AppSettingsManager appSettingsManager;
+    private final ScheduleManager scheduleManager;
 
     public BackupManager(Context context) {
         this.context = context.getApplicationContext();
@@ -108,6 +115,7 @@ public class BackupManager {
         this.customApps = MMKV.mmkvWithID(CUSTOM_APPS_STORAGE_ID);
         this.providerStore = new ReminderProviderConfigStore();
         this.appSettingsManager = new AppSettingsManager(context);
+        this.scheduleManager = new ScheduleManager(context);
     }
 
     /**
@@ -129,6 +137,7 @@ public class BackupManager {
         root.put("exportTime", System.currentTimeMillis());
         root.put("home", buildHome());
         root.put("personalize", buildPersonalize());
+        root.put("schedule", buildSchedule());
         root.put("more", buildMore());
         Map<String, Object> reminderProvider = buildReminderProvider();
         if (reminderProvider != null) {
@@ -303,10 +312,74 @@ public class BackupManager {
         return map;
     }
 
+    private Map<String, Object> buildSchedule() {
+        ScheduleConfig config = scheduleManager.getCommittedConfig();
+        Map<String, Object> schedule = new LinkedHashMap<>();
+        schedule.put("modeEnabled", config.isScheduleModeEnabled());
+        schedule.put("rules", ScheduleManager.toRulesJson(config.getRules()));
+        return schedule;
+    }
+
+    /**
+     * 导入前预检：若本机已提交过时段模式，且备份中的时段配置相对于本机属于放宽，返回 true。
+     */
+    public boolean wouldLoosenCommittedSchedule(String json) {
+        if (!scheduleManager.hasEverSubmitted()) {
+            return false;
+        }
+        try {
+            JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+            JsonObject schedule = optObject(root, "schedule");
+            if (schedule == null) {
+                return false;
+            }
+            ScheduleConfig imported = parseScheduleConfig(schedule);
+            if (imported == null) {
+                return false;
+            }
+            ScheduleConfig current = scheduleManager.getCommittedConfig();
+            return ScheduleManager.isLooseningChange(current, imported);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private ScheduleConfig parseScheduleConfig(JsonObject schedule) {
+        if (schedule == null || !has(schedule, "modeEnabled")) {
+            return null;
+        }
+        boolean modeEnabled = schedule.get("modeEnabled").getAsBoolean();
+        List<ScheduleRule> rules = new ArrayList<>();
+        if (has(schedule, "rules")) {
+            JsonElement rulesEl = schedule.get("rules");
+            if (rulesEl.isJsonPrimitive()) {
+                rules = ScheduleManager.parseRulesJson(rulesEl.getAsString());
+            } else if (rulesEl.isJsonArray()) {
+                rules = ScheduleManager.parseRulesJson(rulesEl.toString());
+            }
+        }
+        return new ScheduleConfig(modeEnabled, rules);
+    }
+
+    private void importSchedule(JsonObject schedule, ImportResult result) {
+        try {
+            ScheduleConfig config = parseScheduleConfig(schedule);
+            if (config == null) {
+                result.skipped++;
+                return;
+            }
+            scheduleManager.applyImportedConfig(config);
+            result.imported++;
+        } catch (Exception e) {
+            result.skipped++;
+        }
+    }
+
     private Map<String, Object> buildPersonalize() {
         Map<String, Object> personalize = new LinkedHashMap<>();
         putStringsIfSet(personalize, PERSONALIZE_STRING_KEYS);
         putIntsIfSet(personalize, PERSONALIZE_INT_KEYS);
+        putBooleansIfSet(personalize, PERSONALIZE_BOOLEAN_KEYS);
         return personalize;
     }
 
@@ -328,6 +401,14 @@ public class BackupManager {
         for (String key : keys) {
             if (settings.contains(key)) {
                 target.put(key, settings.getInt(key, 0));
+            }
+        }
+    }
+
+    private void putBooleansIfSet(Map<String, Object> target, String[] keys) {
+        for (String key : keys) {
+            if (settings.contains(key)) {
+                target.put(key, settings.getBoolean(key, false));
             }
         }
     }
@@ -371,6 +452,13 @@ public class BackupManager {
             importStrings(personalize, PERSONALIZE_STRING_KEYS, result);
             importLegacyCustomMotivationTag(personalize, result);
             importInts(personalize, PERSONALIZE_INT_KEYS, result);
+            importBooleans(personalize, PERSONALIZE_BOOLEAN_KEYS, result);
+        }
+
+        // 旧版本备份不含 schedule 区块时保持本机现有时段配置不动
+        JsonObject schedule = optObject(root, "schedule");
+        if (schedule != null) {
+            importSchedule(schedule, result);
         }
 
         JsonObject more = optObject(root, "more");
@@ -399,6 +487,7 @@ public class BackupManager {
                     .commit();
         }
         com.book.mask.floating.FloatService.notifySentinelStateRefresh();
+        com.book.mask.floating.FloatService.notifyScheduleChanged();
         return result;
     }
 
@@ -638,6 +727,20 @@ public class BackupManager {
             }
             try {
                 settings.putInt(key, obj.get(key).getAsInt()).commit();
+                result.imported++;
+            } catch (Exception e) {
+                result.skipped++;
+            }
+        }
+    }
+
+    private void importBooleans(JsonObject obj, String[] keys, ImportResult result) {
+        for (String key : keys) {
+            if (!has(obj, key)) {
+                continue;
+            }
+            try {
+                settings.putBoolean(key, obj.get(key).getAsBoolean()).commit();
                 result.imported++;
             } catch (Exception e) {
                 result.skipped++;

@@ -17,6 +17,7 @@ import com.book.mask.config.Share;
 import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
+import com.book.mask.personalize.ScheduleManager;
 import com.book.mask.util.DateUtils;
 
 import java.util.HashMap;
@@ -37,7 +38,11 @@ public class AppStateManager {
     private RelaxManager relaxManager;
     private LeisureTimeManager leisureTimeManager;
     private AppSettingsManager appSettingsManager;
+    private ScheduleManager scheduleManager;
     private AccessibilityWindowInspector windowInspector;
+    private boolean lastScheduleActiveState = true;
+    private final Runnable scheduleBoundaryRunnable =
+            () -> syncScheduleStateAndBoundaryTimer("schedule_boundary_timer", false);
 
     // 应用状态相关
     private CustomApp currentActiveApp = null;
@@ -86,6 +91,7 @@ public class AppStateManager {
         void onAppLeft(CustomApp app);
         void onTargetPackageTransitionLeft(CustomApp app);
         void onSystemUiSuspensionChanged(boolean suspended);
+        void onScheduleInactive();
         void onTimerTriggered(CustomApp app);
         boolean isChallengeActive();
     }
@@ -97,9 +103,11 @@ public class AppStateManager {
         this.relaxManager = relaxManager;
         this.leisureTimeManager = leisureTimeManager;
         this.appSettingsManager = new AppSettingsManager(service);
+        this.scheduleManager = new ScheduleManager(service);
         this.windowInspector = new AccessibilityWindowInspector(service);
         this.handler = new Handler(Looper.getMainLooper());
         this.autoShowHandler = new Handler(Looper.getMainLooper());
+        this.lastScheduleActiveState = scheduleManager.isAntiAddictionActiveNow();
     }
     
     public void setOnAppStateListener(OnAppStateListener listener) {
@@ -110,6 +118,9 @@ public class AppStateManager {
      * 处理无障碍事件
      */
     public void handleAccessibilityEvent(AccessibilityEvent event) {
+        if (!isScheduleActiveNow()) {
+            return;
+        }
         // 情况 1：窗口状态变化（包名变化）
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             handleWindowStateChanged(event);
@@ -273,6 +284,9 @@ public class AppStateManager {
 
     private void checkTextContentOptimized(boolean forceCheck, String triggerSource) {
         try {
+            if (!isScheduleActiveNow()) {
+                return;
+            }
 //            检测防抖中 / 无活跃APP / 数学题正展示
             if (shouldSkipTextCheck()) {
                 return;
@@ -450,6 +464,13 @@ public class AppStateManager {
                 return;
             }
 
+            if (!isScheduleActiveNow()) {
+                Log.d(TAG, "当前处于非防沉迷时段，跳过解禁到期恢复弹窗");
+                Share.setAppManuallyHidden(appForTimer, false);
+                relaxManager.settlePendingStrictResetIfExpired(appForTimer);
+                return;
+            }
+
             long remainingMillis = relaxManager.getRecordedRemainingTime(appForTimer);
             if (remainingMillis > 0) {
                 // uptimeMillis 定时器可能因休眠/校时提前或偏差触发，以持久化时间为准补足剩余时间
@@ -474,7 +495,7 @@ public class AppStateManager {
 
             Share.setAppManuallyHidden(appForTimer, false);
             if (relaxManager.settlePendingStrictResetIfExpired(appForTimer)) {
-                Log.d(TAG, "APP " + timerAppName + " 宽松模式已切换到严格模式");
+                Log.d(TAG, "APP " + timerAppName + " 宽松版已切换到严格版");
             }
 
             boolean afterState = Share.isAppManuallyHidden(appForTimer);
@@ -506,7 +527,7 @@ public class AppStateManager {
     }
 
     /**
-     * 启动休闲解禁定时器；到期时不消耗或重置该 APP 的宽松模式。
+     * 启动免答题解禁定时器；到期时不消耗或重置该 APP 的宽松版。
      */
     public void startLeisureTimer(CustomApp app, long interval) {
         scheduleTimer(app, interval);
@@ -618,11 +639,79 @@ public class AppStateManager {
             }
         };
         
-        // 仅亮屏交互状态下启动 2 秒兜底轮询，息屏时零轮询
-        if (isDeviceInteractive()) {
-            resumeAppStatePolling();
-        }
+        // 仅亮屏交互且处于防沉迷生效时段时启动 2 秒兜底轮询，息屏或非生效时段零轮询
+        syncScheduleStateAndBoundaryTimer("init", false);
         Log.d(TAG, "应用状态检测增强机制已启动");
+    }
+
+    public boolean isScheduleActiveNow() {
+        return scheduleManager == null || scheduleManager.isAntiAddictionActiveNow();
+    }
+
+    /**
+     * 同步时段模式生效状态，并维护单一精准边界切换定时器。
+     *
+     * <p>非生效时段内暂停 2 秒轮询并彻底移除悬浮窗（含暖窗口与答题层）；
+     * 保留哨兵窗静态挂载以防国产 ROM 冻结进程。亮屏时仅挂一个指向下一边界时刻的延迟任务，
+     * 息屏时移除该任务实现零额外唤醒。
+     */
+    public void syncScheduleStateAndBoundaryTimer(String reason, boolean forceCheckWhenActive) {
+        if (handler == null || scheduleManager == null) {
+            return;
+        }
+        handler.removeCallbacks(scheduleBoundaryRunnable);
+
+        long now = System.currentTimeMillis();
+        boolean activeNow = scheduleManager.isAntiAddictionActiveAt(now);
+        boolean enteredActive = !lastScheduleActiveState && activeNow;
+        lastScheduleActiveState = activeNow;
+
+        if (!activeNow) {
+            pauseAppStatePolling();
+            cancelPendingContentCheck();
+            cancelPendingPackageConfirmation();
+            cancelPackageTransition();
+            cancelBackgroundWindowEventRecheck();
+            clearWechatBlockDelay();
+            if (leisureTimeManager != null) {
+                leisureTimeManager.clearArmedIfPresent();
+            }
+            if (currentActiveApp != null) {
+                confirmCurrentAppLeft(reason, true);
+            }
+            setSuspendedForSystemUi(false);
+            if (listener != null) {
+                listener.onScheduleInactive();
+            }
+            Log.d(TAG, "进入非防沉迷时段(" + reason + ")，已暂停轮询并移除悬浮窗");
+        } else {
+            boolean interactive = isDeviceInteractive();
+            if (interactive) {
+                resumeAppStatePolling();
+            }
+            if ((enteredActive || forceCheckWhenActive) && isDeviceInteractiveAndUnlocked()) {
+                Log.d(TAG, "进入/刷新防沉迷时段(" + reason + ")，立即检查前台应用");
+                checkCurrentAppState();
+            }
+        }
+
+        // 仅亮屏交互态且启用时段模式时挂载单一精准边界定时器
+        if (isDeviceInteractive() && scheduleManager.isScheduleModeEnabled()) {
+            long nextBoundary = scheduleManager.getNextBoundaryMillis(now);
+            if (nextBoundary > now) {
+                long delayMs = (nextBoundary - now) + 50L;
+                handler.postDelayed(scheduleBoundaryRunnable, delayMs);
+                Log.d(TAG, "已挂载下一时段边界定时器(" + reason + "): delayMs=" + delayMs);
+            }
+        }
+    }
+
+    public void onScheduleConfigChanged() {
+        syncScheduleStateAndBoundaryTimer("schedule_config_changed", true);
+    }
+
+    public void onSystemTimeChanged() {
+        syncScheduleStateAndBoundaryTimer("system_time_changed", true);
     }
 
     private void resumeAppStatePolling() {
@@ -671,6 +760,9 @@ public class AppStateManager {
      */
     private void handleObservedPackage(String packageName, String source) {
         if (packageName == null || packageName.isEmpty()) {
+            return;
+        }
+        if (!isScheduleActiveNow()) {
             return;
         }
         if (isPackageDetectPaused()) {
@@ -1096,6 +1188,9 @@ public class AppStateManager {
 
     public void onScreenOff() {
         pauseAppStatePolling();
+        if (handler != null) {
+            handler.removeCallbacks(scheduleBoundaryRunnable);
+        }
         if (currentActiveApp != null
                 && CustomAppManager.WECHAT_PACKAGE.equals(currentActiveApp.getPackageName())) {
             confirmCurrentAppLeft("熄屏", true);
@@ -1103,14 +1198,17 @@ public class AppStateManager {
     }
 
     public void onScreenOn() {
-        resumeAppStatePolling();
-        if (isDeviceInteractiveAndUnlocked()) {
+        syncScheduleStateAndBoundaryTimer("screen_on", false);
+        if (isScheduleActiveNow() && isDeviceInteractiveAndUnlocked()) {
             checkCurrentAppState();
         }
     }
 
     public void onUserPresent() {
-        resumeAppStatePolling();
+        syncScheduleStateAndBoundaryTimer("user_present", false);
+        if (!isScheduleActiveNow()) {
+            return;
+        }
         if (currentActiveApp != null) {
             if (isAppStillInHidePeriod(currentActiveApp)) {
                 syncUnlockTimer(currentActiveApp);
@@ -1213,6 +1311,9 @@ public class AppStateManager {
         cancelPendingPackageConfirmation();
         cancelPackageTransition();
         cancelBackgroundWindowEventRecheck();
+        if (handler != null) {
+            handler.removeCallbacks(scheduleBoundaryRunnable);
+        }
         packageDetectPauseUtil = 0;
         if (floatingShowPackageDetectionResumeRunnable != null) {
             handler.removeCallbacks(floatingShowPackageDetectionResumeRunnable);

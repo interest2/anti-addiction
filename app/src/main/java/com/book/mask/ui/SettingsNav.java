@@ -356,9 +356,22 @@ public class SettingsNav extends Fragment {
             return;
         }
 
+        BackupManager backupManager = new BackupManager(requireContext());
+        if (backupManager.wouldLoosenCommittedSchedule(json)) {
+            MathChallengeDialog.show(
+                    requireContext(),
+                    "导入备份验证",
+                    "🔢 该备份会减少防沉迷时间或放宽近期管控，答对后导入",
+                    () -> performBackupImport(backupManager, json),
+                    null);
+            return;
+        }
+        performBackupImport(backupManager, json);
+    }
+
+    private void performBackupImport(BackupManager backupManager, String json) {
         try {
-            BackupManager.ImportResult result =
-                    new BackupManager(requireContext()).importFromJson(json);
+            BackupManager.ImportResult result = backupManager.importFromJson(json);
             String message = "导入完成：成功 " + result.imported + " 项"
                     + (result.skipped > 0 ? "，跳过 " + result.skipped + " 项" : "");
             UiFeedback.show(requireContext(), message);
