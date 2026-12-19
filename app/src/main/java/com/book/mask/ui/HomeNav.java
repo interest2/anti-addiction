@@ -1391,30 +1391,17 @@ public class HomeNav extends Fragment implements
      */
     private void showFloatingTextSourceDialog(CustomApp app, Runnable onSourceChanged) {
         String packageName = getPackageName(app);
-        String currentSource = appSettingsManager.getAppHintSource(packageName);
-
-        String[] options = {Const.CUSTOM_HINT_SOURCE, Const.DEFAULT_HINT_SOURCE};
-        int checkedItem = 0;
-        for (int i = 0; i < options.length; i++) {
-            if (options[i].equals(currentSource)) {
-                checkedItem = i;
-                break;
-            }
-        }
-
-        new android.app.AlertDialog.Builder(requireContext())
-            .setTitle("选择悬浮窗警示语来源")
-            .setSingleChoiceItems(options, checkedItem, (dialog, which) -> {
-                if (which == 0) {
-                    showCustomTextInputDialog(app, onSourceChanged);
-                } else if (which == 1) {
+        HintSourceDialog.show(
+                requireContext(),
+                "选择悬浮窗警示语来源",
+                appSettingsManager.getAppHintSource(packageName),
+                appSettingsManager.getAppHintCustomText(packageName),
+                () -> showCustomTextInputDialog(app, onSourceChanged),
+                () -> {
                     recordFloatingTextSource(Const.DEFAULT_HINT_SOURCE, app);
                     onSourceChanged.run();
                     UiFeedback.show(requireContext(), "已选择大模型作为悬浮窗警示语来源");
-                }
-                dialog.dismiss();
-            })
-            .show();
+                });
     }
 
     /**

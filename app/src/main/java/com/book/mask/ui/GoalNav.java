@@ -7,10 +7,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
@@ -156,36 +158,52 @@ public class GoalNav extends Fragment {
     }
 
     private void showGlobalHintSourceDialog() {
-        String[] options = {Const.CUSTOM_HINT_SOURCE, Const.DEFAULT_HINT_SOURCE};
-        int checkedItem = Const.CUSTOM_HINT_SOURCE.equals(appSettingsManager.getGlobalHintSource())
-                ? 0 : 1;
-        new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("将作用于所有目标APP的默认警示语")
-                .setSingleChoiceItems(options, checkedItem, (dialog, which) -> {
-                    dialog.dismiss();
-                    if (which == 0) {
-                        showGlobalHintCustomTextDialog();
-                    } else {
-                        appSettingsManager.setGlobalHintSource(Const.DEFAULT_HINT_SOURCE, null);
-                        onGlobalHintSourceChanged();
-                        UiFeedback.show(requireContext(), "已选择大模型作为悬浮窗警示语来源");
-                    }
-                })
-                .show();
+        HintSourceDialog.show(
+                requireContext(),
+                "将作用于所有目标APP的默认警示语",
+                appSettingsManager.getGlobalHintSource(),
+                appSettingsManager.getGlobalHintCustomText(),
+                this::showGlobalHintCustomTextDialog,
+                () -> {
+                    appSettingsManager.setGlobalHintSource(Const.DEFAULT_HINT_SOURCE, null);
+                    onGlobalHintSourceChanged();
+                    UiFeedback.show(requireContext(), "已选择大模型作为悬浮窗警示语来源");
+                });
     }
 
     private void showGlobalHintCustomTextDialog() {
+        float density = getResources().getDisplayMetrics().density;
+        int dp24 = Math.round(24 * density);
+        int dp8 = Math.round(8 * density);
+        int dp4 = Math.round(4 * density);
+
+        LinearLayout content = new LinearLayout(requireContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp24, dp8, dp24, dp4);
+
+        TextView messageView = new TextView(requireContext());
+        messageView.setText("此警示语将用于所有 APP");
+        messageView.setTextSize(14);
+        messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
+        content.addView(messageView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
         EditText input = new EditText(requireContext());
         input.setHint("请输入自定义警示语（不超过100字）");
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});
         String currentText = appSettingsManager.getGlobalHintCustomText();
         input.setText(currentText);
         input.setSelection(input.length());
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        inputParams.topMargin = dp8;
+        content.addView(input, inputParams);
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
                 .setTitle("输入自定义警示语")
-                .setMessage("此警示语将用于所有 APP")
-                .setView(input)
+                .setView(content)
                 .setPositiveButton("确定", null)
                 .setNegativeButton("取消", null)
                 .create();
