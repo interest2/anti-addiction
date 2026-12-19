@@ -13,7 +13,7 @@ import com.book.mask.lifecycle.PowerSaveModeDetector;
 import com.book.mask.personalize.AppSettingsManager;
 
 /**
- * 像素保活设置与状态弹窗，供「更多」页与「首页可选权限」共用。
+ * 像素保活设置与状态弹窗，供「更多」页使用。
  */
 public final class SentinelWindowDialog {
 
