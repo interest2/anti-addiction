@@ -30,6 +30,14 @@ public class ChallengeSettingsManager {
     public static final int REASONING_LEVEL_MIN = 0;
     public static final int REASONING_LEVEL_MAX = 2;
 
+    // 延迟答题配置（默认启用，默认 5 秒，预设 5 / 10 / 20 秒，自定义 3-60 秒）
+    static final String KEY_CHALLENGE_SHOW_DELAY_SECONDS = "challenge_show_delay_seconds";
+    static final String KEY_CHALLENGE_SHOW_DELAY_ENABLED = "challenge_show_delay_enabled";
+    public static final int DEFAULT_CHALLENGE_SHOW_DELAY_SECONDS = 5;
+    public static final int CHALLENGE_SHOW_DELAY_MIN_SECONDS = 3;
+    public static final int CHALLENGE_SHOW_DELAY_MAX_SECONDS = 60;
+    private static final int[] CHALLENGE_SHOW_DELAYS_SECONDS = {5, 10, 20};
+
     private final MMKV mmkv;
 
     public ChallengeSettingsManager(Context context) {
@@ -132,5 +140,43 @@ public class ChallengeSettingsManager {
                 ? level
                 : REASONING_LEVEL_DEFAULT;
         mmkv.putInt(KEY_REASONING_DIFFICULTY_LEVEL, validLevel).commit();
+    }
+
+    public static int[] getChallengeShowDelayOptions() {
+        return CHALLENGE_SHOW_DELAYS_SECONDS.clone();
+    }
+
+    /** 是否启用延迟答题，默认启用；关闭后点击悬浮窗关闭按钮立即展示题目。 */
+    public boolean isChallengeShowDelayEnabled() {
+        return mmkv.getBoolean(KEY_CHALLENGE_SHOW_DELAY_ENABLED, true);
+    }
+
+    public void setChallengeShowDelayEnabled(boolean enabled) {
+        mmkv.putBoolean(KEY_CHALLENGE_SHOW_DELAY_ENABLED, enabled).commit();
+    }
+
+    public int getChallengeShowDelaySeconds() {
+        int seconds = mmkv.getInt(
+                KEY_CHALLENGE_SHOW_DELAY_SECONDS, DEFAULT_CHALLENGE_SHOW_DELAY_SECONDS);
+        if (seconds >= CHALLENGE_SHOW_DELAY_MIN_SECONDS
+                && seconds <= CHALLENGE_SHOW_DELAY_MAX_SECONDS) {
+            return seconds;
+        }
+        return DEFAULT_CHALLENGE_SHOW_DELAY_SECONDS;
+    }
+
+    public void setChallengeShowDelaySeconds(int seconds) {
+        int value = (seconds >= CHALLENGE_SHOW_DELAY_MIN_SECONDS
+                && seconds <= CHALLENGE_SHOW_DELAY_MAX_SECONDS)
+                ? seconds
+                : DEFAULT_CHALLENGE_SHOW_DELAY_SECONDS;
+        mmkv.putInt(KEY_CHALLENGE_SHOW_DELAY_SECONDS, value).commit();
+    }
+
+    /**
+     * 返回当前点击悬浮窗关闭后延迟展示题目的秒数；未启用时返回 0。
+     */
+    public int getEffectiveChallengeShowDelaySeconds() {
+        return isChallengeShowDelayEnabled() ? getChallengeShowDelaySeconds() : 0;
     }
 }

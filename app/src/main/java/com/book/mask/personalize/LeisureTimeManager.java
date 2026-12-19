@@ -5,32 +5,42 @@ import android.content.Context;
 import com.book.mask.util.DateUtils;
 import com.tencent.mmkv.MMKV;
 
+import java.util.Calendar;
+
 /**
  * 管理休闲时刻的配置、每日额度和运行状态。
  */
 public class LeisureTimeManager {
 
-    // 宽松模式档位：一天总共 3 次 = 大档 2 次 + 小档 1 次
+    // 宽松版档位：全天时总共 3 次 = 大档 2 次 + 小档 1 次
     public static final int RELAXED_LARGE_DAILY_LIMIT = 2;       // 大档每日次数
     public static final int RELAXED_SHORT_DAILY_LIMIT = 1;       // 小档每日次数
     public static final int RELAXED_DAILY_TOTAL = 3;             // 每天总次数
     private static final long RELAXED_TRIGGER_COOLDOWN_MILLIS = 3 * 60 * 60_000L;
+    private static final int EIGHT_PM_HOUR = 20;
 
-    // 严格模式固定档位：仅 2 分钟一档，每天最多 3 次
+    // 严格版固定档位：仅 2 分钟一档，每天最多 3 次
     public static final int STRICT_LEISURE_DURATION_MINUTES = 2;
     public static final int STRICT_LEISURE_DAILY_COUNT = 3;
 
-    // 宽松模式旧配置键（改档位方案后废弃，仅保留常量避免误用）
+    // 宽松版旧配置键（改档位方案后废弃，仅保留常量避免误用）
     static final String KEY_LEISURE_DURATION_MINUTES = "leisure_duration_minutes";
     static final String KEY_LEISURE_DAILY_COUNT = "leisure_daily_count";
     static final String KEY_LEISURE_USED_COUNT = "leisure_used_count";
     static final String KEY_LEISURE_LAST_USED_DATE = "leisure_last_used_date";
     static final String KEY_LEISURE_RELAXED_TIER = "leisure_relaxed_tier";
-    // 宽松模式两档时长：用户可在各档允许区间内修改
+    // 宽松版两档时长：用户可在各档允许区间内修改
     static final String KEY_LEISURE_RELAXED_LARGE_MINUTES = "leisure_relaxed_large_minutes";
     static final String KEY_LEISURE_RELAXED_SHORT_MINUTES = "leisure_relaxed_short_minutes";
     static final String KEY_LEISURE_RELAXED_LARGE_USED = "leisure_relaxed_large_used";
     static final String KEY_LEISURE_RELAXED_SHORT_USED = "leisure_relaxed_short_used";
+    // 20:00 后非破坏性实时结算键：记录当天 20:00 首次结算时是否保留小档 1 次及后续已用次数
+    static final String KEY_LEISURE_EIGHT_PM_SETTLED_DATE =
+            "leisure_eight_pm_settled_date";
+    static final String KEY_LEISURE_POST_EIGHT_PM_SHORT_GRANTED =
+            "leisure_post_eight_pm_short_granted";
+    static final String KEY_LEISURE_POST_EIGHT_PM_SHORT_USED =
+            "leisure_post_eight_pm_short_used";
     static final String KEY_LEISURE_RELAXED_COOLDOWN_UNTIL =
             "leisure_relaxed_cooldown_until";
     static final String KEY_STRICT_LEISURE_USED_COUNT = "strict_leisure_used_count";
@@ -41,6 +51,31 @@ public class LeisureTimeManager {
             "strict_leisure_active_until";
     static final String KEY_LEISURE_ARMED = "leisure_armed";
     static final String KEY_LEISURE_ARMED_MODE = "leisure_armed_mode";
+
+    /** 当日根据时段管控总时长计算的免答题休闲配额上限。 */
+    public static final class DailyLeisureQuota {
+        public final int todayScheduledMinutes;
+        public final boolean scheduleModeEnabled;
+        public final int relaxedLargeLimit;
+        public final int relaxedShortLimit;
+        public final int strictLimit;
+
+        DailyLeisureQuota(int todayScheduledMinutes,
+                          boolean scheduleModeEnabled,
+                          int relaxedLargeLimit,
+                          int relaxedShortLimit,
+                          int strictLimit) {
+            this.todayScheduledMinutes = todayScheduledMinutes;
+            this.scheduleModeEnabled = scheduleModeEnabled;
+            this.relaxedLargeLimit = relaxedLargeLimit;
+            this.relaxedShortLimit = relaxedShortLimit;
+            this.strictLimit = strictLimit;
+        }
+
+        public int getRelaxedTotalLimit() {
+            return relaxedLargeLimit + relaxedShortLimit;
+        }
+    }
 
     public enum LeisureMode {
         RELAXED("relaxed"),
@@ -57,7 +92,7 @@ public class LeisureTimeManager {
         }
     }
 
-    /** 宽松模式的休闲档位：大档（默认 30 分钟，可改 15-30）与小档（默认 15 分钟，可改 10-15）。 */
+    /** 宽松版的免答题档位：大档（默认 30 分钟，可改 15-30）与小档（默认 15 分钟，可改 10-15）。 */
     public enum LeisureTier {
         LARGE(KEY_LEISURE_RELAXED_LARGE_MINUTES, 25, 15, 30),
         SHORT(KEY_LEISURE_RELAXED_SHORT_MINUTES, 15, 10, 15);
@@ -88,23 +123,63 @@ public class LeisureTimeManager {
     }
 
     private final MMKV mmkv;
+    private final ScheduleManager scheduleManager;
 
     public LeisureTimeManager(Context context) {
         mmkv = SettingsStorage.open();
+        scheduleManager = new ScheduleManager(context);
     }
 
-    /** 休闲时刻时长：宽松模式取当前所选档位的时长、严格模式固定 2 分钟。 */
+    /** 计算当日基于时段模式的免答题休闲额度上限（策略 A）。 */
+    public DailyLeisureQuota getDailyQuota() {
+        return getDailyQuota(System.currentTimeMillis());
+    }
+
+    public DailyLeisureQuota getDailyQuota(long nowMillis) {
+        boolean scheduleEnabled = scheduleManager.isEffectiveScheduleModeEnabled();
+        if (!scheduleEnabled) {
+            return new DailyLeisureQuota(
+                    ScheduleRule.MINUTES_PER_DAY,
+                    false,
+                    RELAXED_LARGE_DAILY_LIMIT,
+                    RELAXED_SHORT_DAILY_LIMIT,
+                    STRICT_LEISURE_DAILY_COUNT);
+        }
+        int minutes = scheduleManager.getTodayScheduledMinutes(nowMillis);
+        if (minutes <= 0) {
+            return new DailyLeisureQuota(0, true, 0, 0, 0);
+        }
+        if (minutes <= ScheduleManager.SHORT_SCHEDULE_MAX_MINUTES) {
+            return new DailyLeisureQuota(minutes, true, 0, 0, STRICT_LEISURE_DAILY_COUNT);
+        }
+        if (minutes <= ScheduleManager.MEDIUM_SCHEDULE_MAX_MINUTES) {
+            return new DailyLeisureQuota(minutes, true, 0, 1, STRICT_LEISURE_DAILY_COUNT);
+        }
+        if (minutes <= ScheduleManager.LONG_SCHEDULE_MAX_MINUTES) {
+            return new DailyLeisureQuota(minutes, true, 1, 1, STRICT_LEISURE_DAILY_COUNT);
+        }
+        return new DailyLeisureQuota(
+                minutes, true,
+                RELAXED_LARGE_DAILY_LIMIT,
+                RELAXED_SHORT_DAILY_LIMIT,
+                STRICT_LEISURE_DAILY_COUNT);
+    }
+
+    /** 免答题时长：宽松版取当前所选档位的时长、严格版固定 2 分钟。 */
     public int getLeisureDurationMinutes(LeisureMode mode) {
-        return mode == LeisureMode.RELAXED
-                ? getRelaxedTierMinutes(getSelectedRelaxedTier())
-                : STRICT_LEISURE_DURATION_MINUTES;
+        if (mode == LeisureMode.RELAXED) {
+            LeisureTier effectiveTier = resolveEffectiveRelaxedTierForNow();
+            return getRelaxedTierMinutes(effectiveTier);
+        }
+        return STRICT_LEISURE_DURATION_MINUTES;
     }
 
-    /** 休闲时刻每日次数：宽松 / 严格均为一天最多 3 次。 */
+    /** 休闲时刻每日次数上限（随当日时段时长动态折算）。 */
     public int getLeisureDailyCount(LeisureMode mode) {
+        DailyLeisureQuota quota = getDailyQuota();
         return mode == LeisureMode.RELAXED
-                ? RELAXED_DAILY_TOTAL
-                : STRICT_LEISURE_DAILY_COUNT;
+                ? quota.getRelaxedTotalLimit()
+                : quota.strictLimit;
     }
 
     public int getLeisureUsedCountToday(LeisureMode mode) {
@@ -128,16 +203,16 @@ public class LeisureTimeManager {
     }
 
     /**
-     * 保存宽松模式当前选中的档位（大档 30 分钟 / 小档 15 分钟）。
+     * 保存宽松版当前选中的档位（大档 30 分钟 / 小档 15 分钟）。
      */
     public void setSelectedRelaxedTier(LeisureTier tier) {
         if (tier == null) {
-            throw new IllegalArgumentException("宽松模式档位不能为 null");
+            throw new IllegalArgumentException("宽松版档位不能为 null");
         }
         mmkv.putString(KEY_LEISURE_RELAXED_TIER, tier.name()).commit();
     }
 
-    /** 宽松模式当前选中的档位，默认大档。 */
+    /** 宽松版当前选中的档位，默认大档。 */
     public LeisureTier getSelectedRelaxedTier() {
         String value = mmkv.getString(KEY_LEISURE_RELAXED_TIER, LeisureTier.LARGE.name());
         try {
@@ -147,43 +222,111 @@ public class LeisureTimeManager {
         }
     }
 
-    /** 宽松模式指定档位的解禁时长，取值收敛在该档位允许区间内。 */
+    /** 宽松版指定档位的解禁时长，取值收敛在该档位允许区间内。 */
     public int getRelaxedTierMinutes(LeisureTier tier) {
         return tier.clampMinutes(mmkv.getInt(tier.minutesKey, tier.defaultMinutes));
     }
 
-    /** 保存宽松模式指定档位的解禁时长；超出允许区间时按边界收敛。 */
+    /** 保存宽松版指定档位的解禁时长；超出允许区间时按边界收敛。 */
     public void setRelaxedTierMinutes(LeisureTier tier, int minutes) {
         mmkv.putInt(tier.minutesKey, tier.clampMinutes(minutes)).commit();
     }
 
-    /** 宽松模式大档今日剩余次数（每天最多 2 次）。 */
+    /** 宽松版大档今日剩余次数（受当日时段配额与 20:00 后实时收敛约束）。 */
     public int getLeisureLargeRemainingCountToday() {
-        return Math.max(0, RELAXED_LARGE_DAILY_LIMIT - getLargeUsedCountToday());
+        long now = System.currentTimeMillis();
+        if (isAfterEightPm(now)) {
+            return 0;
+        }
+        DailyLeisureQuota quota = getDailyQuota(now);
+        return Math.max(0, quota.relaxedLargeLimit - getLargeUsedCountToday());
     }
 
-    /** 宽松模式小档今日剩余次数（每天最多 1 次）。 */
+    /** 宽松版小档今日剩余次数（受当日时段配额与 20:00 后实时收敛约束）。 */
     public int getLeisureShortRemainingCountToday() {
-        return Math.max(0, RELAXED_SHORT_DAILY_LIMIT - getShortUsedCountToday());
+        long now = System.currentTimeMillis();
+        DailyLeisureQuota quota = getDailyQuota(now);
+        if (quota.getRelaxedTotalLimit() <= 0) {
+            return 0;
+        }
+        if (isAfterEightPm(now)) {
+            int postUsed = isEightPmSettledToday()
+                    ? mmkv.getInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, 0) : 0;
+            if (postUsed >= 1) {
+                return 0;
+            }
+            // 按当前实时 quota 与 20:00 前已用次数动态判断，避免切换全天/时段后被旧结算状态锁死
+            int usedBeforePostEightPm = Math.max(0, getLargeUsedCountToday() + getShortUsedCountToday() - postUsed);
+            if (usedBeforePostEightPm < quota.getRelaxedTotalLimit()) {
+                return 1;
+            }
+            return 0;
+        }
+        return Math.max(0, quota.relaxedShortLimit - getShortUsedCountToday());
     }
 
     /**
-     * 20 点后的宽松休闲额度回收：只要当天还没用完，就把余额重置为「小档 1 次」。
+     * 20 点后的宽松休闲额度实时结算（非破坏性，不覆写日间已用次数）。
+     * 只要当日配额允许宽松休闲且结算时尚有余额，就保留「小档 1 次」；大档 20 点后不可用。
      *
-     * @return 是否发生了重置
+     * @return 本次调用是否新执行了当日 20:00 结算
      */
     public boolean resetRelaxedRemainingToShort() {
         synchronized (LeisureTimeManager.class) {
-            if (getLeisureRemainingCountToday(LeisureMode.RELAXED) <= 0) {
+            long now = System.currentTimeMillis();
+            if (!isAfterEightPm(now) || isEightPmSettledToday()) {
                 return false;
             }
-            String currentDate = DateUtils.getCurrentDate();
-            mmkv.putInt(KEY_LEISURE_RELAXED_LARGE_USED, RELAXED_LARGE_DAILY_LIMIT)
-                    .putInt(KEY_LEISURE_RELAXED_SHORT_USED, 0)
-                    .putString(KEY_LEISURE_LAST_USED_DATE, currentDate)
-                    .commit();
+            ensureEightPmRelaxedSettled(now, getDailyQuota(now));
             return true;
         }
+    }
+
+    private boolean ensureEightPmRelaxedSettled(long nowMillis, DailyLeisureQuota quota) {
+        synchronized (LeisureTimeManager.class) {
+            String today = DateUtils.getCurrentDate();
+            if (today.equals(mmkv.getString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, ""))) {
+                return mmkv.getBoolean(KEY_LEISURE_POST_EIGHT_PM_SHORT_GRANTED, false);
+            }
+            int remainingBeforeEightPm =
+                    Math.max(0, quota.relaxedLargeLimit - getLargeUsedCountToday())
+                            + Math.max(0, quota.relaxedShortLimit - getShortUsedCountToday());
+            boolean grantShort = quota.getRelaxedTotalLimit() > 0 && remainingBeforeEightPm > 0;
+            mmkv.putString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, today)
+                    .putBoolean(KEY_LEISURE_POST_EIGHT_PM_SHORT_GRANTED, grantShort)
+                    .putInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, 0)
+                    .commit();
+            return grantShort;
+        }
+    }
+
+    private boolean isEightPmSettledToday() {
+        return DateUtils.getCurrentDate()
+                .equals(mmkv.getString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, ""));
+    }
+
+    private static boolean isAfterEightPm(long nowMillis) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(nowMillis);
+        return calendar.get(Calendar.HOUR_OF_DAY) >= EIGHT_PM_HOUR;
+    }
+
+    private LeisureTier resolveEffectiveRelaxedTierForNow() {
+        LeisureTier selected = getSelectedRelaxedTier();
+        if (isAfterEightPm(System.currentTimeMillis()) && getLeisureShortRemainingCountToday() > 0) {
+            return LeisureTier.SHORT;
+        }
+        if (selected == LeisureTier.LARGE
+                && getLeisureLargeRemainingCountToday() <= 0
+                && getLeisureShortRemainingCountToday() > 0) {
+            return LeisureTier.SHORT;
+        }
+        if (selected == LeisureTier.SHORT
+                && getLeisureShortRemainingCountToday() <= 0
+                && getLeisureLargeRemainingCountToday() > 0) {
+            return LeisureTier.LARGE;
+        }
+        return selected;
     }
 
     private int getLargeUsedCountToday() {
@@ -274,10 +417,13 @@ public class LeisureTimeManager {
     /**
      * 尝试开启一次休闲时刻。此时只进入待触发状态，关闭悬浮窗后才开始计时并消耗次数。
      *
-     * @return 当前未开启、今日仍有次数并成功开启时返回 true
+     * @return 当前处于防沉迷生效时段、未开启、今日仍有次数并成功开启时返回 true
      */
     public boolean tryStartLeisureTime(LeisureMode mode) {
         synchronized (LeisureTimeManager.class) {
+            if (!scheduleManager.isAntiAddictionActiveNow()) {
+                return false;
+            }
             if (isAnyLeisureTimeActive()) {
                 return false;
             }
@@ -309,13 +455,30 @@ public class LeisureTimeManager {
     }
 
     /**
+     * 若当前存在未触发的待激活休闲状态，立即清除（用于离开防沉迷生效时段）。
+     */
+    public boolean clearArmedIfPresent() {
+        synchronized (LeisureTimeManager.class) {
+            if (!isLeisureTimeArmed()) {
+                return false;
+            }
+            mmkv.putBoolean(KEY_LEISURE_ARMED, false).commit();
+            return true;
+        }
+    }
+
+    /**
      * 首次关闭悬浮窗时正式开始全局休闲解禁，并只消耗一次所选档位额度。
      *
-     * @return 成功触发的模式；没有待触发模式或所选档位不可用时返回 null
+     * @return 成功触发的模式；非生效时段、没有待触发模式或所选档位不可用时返回 null
      */
     public LeisureMode activateLeisureTimeForClose(LeisureTier tier) {
         synchronized (LeisureTimeManager.class) {
             if (!isLeisureTimeArmed()) {
+                return null;
+            }
+            if (!scheduleManager.isAntiAddictionActiveNow()) {
+                mmkv.putBoolean(KEY_LEISURE_ARMED, false).commit();
                 return null;
             }
             LeisureMode mode = getArmedLeisureMode();
@@ -336,7 +499,19 @@ public class LeisureTimeManager {
             mmkv.putBoolean(KEY_LEISURE_ARMED, false).commit();
             return null;
         }
+        long now = System.currentTimeMillis();
+        DailyLeisureQuota quota = getDailyQuota(now);
+        if (quota.getRelaxedTotalLimit() <= 0) {
+            mmkv.putBoolean(KEY_LEISURE_ARMED, false).commit();
+            return null;
+        }
+
+        boolean afterEightPm = isAfterEightPm(now);
         LeisureTier effectiveTier = tier != null ? tier : getSelectedRelaxedTier();
+        // 20 点后若此前已预备大档，自动降级为小档（若仍有小档余额）
+        if (afterEightPm && effectiveTier == LeisureTier.LARGE) {
+            effectiveTier = LeisureTier.SHORT;
+        }
         if (getRemainingCount(effectiveTier) <= 0) {
             mmkv.putBoolean(KEY_LEISURE_ARMED, false).commit();
             return null;
@@ -348,14 +523,18 @@ public class LeisureTimeManager {
                 ? KEY_LEISURE_RELAXED_LARGE_USED
                 : KEY_LEISURE_RELAXED_SHORT_USED;
         int tierUsedCount = mmkv.getInt(tierUsedKey, 0);
-        long now = System.currentTimeMillis();
-        mmkv.putInt(tierUsedKey, tierUsedCount + 1)
+        android.content.SharedPreferences.Editor editor = mmkv.putInt(tierUsedKey, tierUsedCount + 1)
                 .putLong(KEY_LEISURE_ACTIVE_UNTIL, now + durationMinutes * 60_000L)
                 .putLong(
                         KEY_LEISURE_RELAXED_COOLDOWN_UNTIL,
                         now + RELAXED_TRIGGER_COOLDOWN_MILLIS)
-                .putBoolean(KEY_LEISURE_ARMED, false)
-                .commit();
+                .putBoolean(KEY_LEISURE_ARMED, false);
+        if (afterEightPm) {
+            int postUsed = isEightPmSettledToday()
+                    ? mmkv.getInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, 0) : 0;
+            editor.putInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, postUsed + 1);
+        }
+        editor.commit();
         return LeisureMode.RELAXED;
     }
 

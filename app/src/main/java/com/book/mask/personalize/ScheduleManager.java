@@ -1,0 +1,412 @@
+package com.book.mask.personalize;
+
+import android.content.Context;
+import android.util.Log;
+
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+import com.tencent.mmkv.MMKV;
+
+import java.lang.reflect.Type;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Calendar;
+import java.util.List;
+
+/**
+ * 防沉迷「时段」配置与生效状态真值管理器。
+ *
+ * <p>基于 {@link SettingsStorage} MMKV 持久化，使用整周 {@code 7 × 1440 = 10080} 分钟位图精确判断
+ * 当前是否处于生效时段、下一边界时刻、当日管控分钟数以及配置修改方向（收紧/放宽）。
+ */
+public class ScheduleManager {
+
+    private static final String TAG = "ScheduleManager";
+
+    public static final int MAX_RULES = 5;
+    public static final int SHORT_SCHEDULE_MAX_MINUTES = 4 * 60;
+    public static final int MEDIUM_SCHEDULE_MAX_MINUTES = 8 * 60;
+    public static final int LONG_SCHEDULE_MAX_MINUTES = 12 * 60;
+    /** 放宽判定中的近期保护窗口（24 小时 = 1440 分钟）：窗口内任一受控分钟被移除仍视为放宽。 */
+    public static final int LOOSENING_LOOKAHEAD_MINUTES = ScheduleRule.MINUTES_PER_DAY;
+
+    static final int MINUTES_PER_WEEK = 7 * ScheduleRule.MINUTES_PER_DAY;
+    static final String KEY_SCHEDULE_MODE_ENABLED = "schedule_mode_enabled";
+    static final String KEY_SCHEDULE_RULES_JSON = "schedule_rules_json";
+    static final String KEY_SCHEDULE_EVER_SUBMITTED = "schedule_ever_submitted";
+
+    private static final Gson GSON = new Gson();
+    private static final Type RULE_LIST_TYPE = new TypeToken<List<ScheduleRule>>() {}.getType();
+
+    private final MMKV mmkv;
+
+    public ScheduleManager(Context context) {
+        this.mmkv = SettingsStorage.open();
+    }
+
+    public boolean isScheduleModeEnabled() {
+        return mmkv.getBoolean(KEY_SCHEDULE_MODE_ENABLED, false);
+    }
+
+    /**
+     * 当前是否实际处于「指定时段」管控（选择指定时段且至少有 1 条有效已开启规则）。
+     * 若所有时段开关均已关闭，则按默认的全天管控生效。
+     */
+    public boolean isEffectiveScheduleModeEnabled() {
+        return getCommittedConfig().hasEffectiveSchedule();
+    }
+
+    public boolean hasEverSubmitted() {
+        return mmkv.getBoolean(KEY_SCHEDULE_EVER_SUBMITTED, false);
+    }
+
+    public List<ScheduleRule> getRules() {
+        String raw = mmkv.getString(KEY_SCHEDULE_RULES_JSON, "[]");
+        return parseRulesJson(raw);
+    }
+
+    public ScheduleConfig getCommittedConfig() {
+        return new ScheduleConfig(isScheduleModeEnabled(), getRules());
+    }
+
+    /**
+     * 提交并持久化时段配置。
+     *
+     * <p>只有当实际启用了有效指定时段（{@link ScheduleConfig#hasEffectiveSchedule()} 为 true）时，
+     * 才消耗首次免门槛机会（将 {@link #KEY_SCHEDULE_EVER_SUBMITTED} 置为 true）。
+     */
+    public void commitConfig(ScheduleConfig config) {
+        if (config == null) {
+            return;
+        }
+        List<ScheduleRule> sanitized = sanitizeRules(config.getRules());
+        boolean enableSchedule = config.isScheduleModeEnabled();
+        boolean hasEffectiveSchedule = new ScheduleConfig(enableSchedule, sanitized).hasEffectiveSchedule();
+        String json = GSON.toJson(sanitized);
+        mmkv.putBoolean(KEY_SCHEDULE_MODE_ENABLED, enableSchedule)
+                .putString(KEY_SCHEDULE_RULES_JSON, json);
+        if (hasEffectiveSchedule) {
+            mmkv.putBoolean(KEY_SCHEDULE_EVER_SUBMITTED, true);
+        }
+        mmkv.commit();
+        Log.d(TAG, "已提交时段配置: modeEnabled=" + enableSchedule
+                + ", rules=" + sanitized.size()
+                + ", hasEffective=" + hasEffectiveSchedule
+                + ", everSubmitted=" + hasEverSubmitted());
+    }
+
+    /**
+     * 从备份导入时段配置。
+     */
+    public void applyImportedConfig(ScheduleConfig config) {
+        commitConfig(config);
+    }
+
+    public boolean isAntiAddictionActiveNow() {
+        return isAntiAddictionActiveAt(System.currentTimeMillis());
+    }
+
+    public boolean isAntiAddictionActiveAt(long timeMillis) {
+        ScheduleConfig config = getCommittedConfig();
+        if (!config.hasEffectiveSchedule()) {
+            return true;
+        }
+        BitSet weekBits = buildWeekBitSet(config);
+        return weekBits.get(weekMinuteOf(timeMillis));
+    }
+
+    public int getTodayScheduledMinutes() {
+        return getTodayScheduledMinutes(System.currentTimeMillis());
+    }
+
+    public int getTodayScheduledMinutes(long timeMillis) {
+        return getTodayScheduledMinutes(getCommittedConfig(), timeMillis);
+    }
+
+    public int getTodayScheduledMinutes(ScheduleConfig config, long timeMillis) {
+        if (config == null || !config.hasEffectiveSchedule()) {
+            return ScheduleRule.MINUTES_PER_DAY;
+        }
+        BitSet weekBits = buildWeekBitSet(config);
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(timeMillis);
+        int dayIdx = ScheduleRule.dayIndexFromCalendar(cal.get(Calendar.DAY_OF_WEEK));
+        int start = dayIdx * ScheduleRule.MINUTES_PER_DAY;
+        int end = start + ScheduleRule.MINUTES_PER_DAY;
+        int activeMinutes = 0;
+        for (int i = start; i < end; i++) {
+            if (weekBits.get(i)) {
+                activeMinutes++;
+            }
+        }
+        return activeMinutes;
+    }
+
+    /**
+     * 当前是否处于时段模式且当日有效管控总时长落在 {@code [1, 240]} 分钟短时段区间内。
+     */
+    public boolean isShortScheduleActiveToday() {
+        return isShortScheduleActiveToday(System.currentTimeMillis());
+    }
+
+    public boolean isShortScheduleActiveToday(long timeMillis) {
+        if (!isEffectiveScheduleModeEnabled()) {
+            return false;
+        }
+        int minutes = getTodayScheduledMinutes(timeMillis);
+        return minutes > 0 && minutes <= SHORT_SCHEDULE_MAX_MINUTES;
+    }
+
+    /**
+     * 计算下一次进入或离开防沉迷生效状态的时间戳（毫秒，对齐至整分 00 秒）。
+     * 全天模式、无启用时段或整周无状态翻转时返回 {@code -1L}。
+     */
+    public long getNextBoundaryMillis(long nowMillis) {
+        ScheduleConfig config = getCommittedConfig();
+        if (!config.hasEffectiveSchedule()) {
+            return -1L;
+        }
+        BitSet weekBits = buildWeekBitSet(config);
+        int currentWeekMinute = weekMinuteOf(nowMillis);
+        boolean currentActive = weekBits.get(currentWeekMinute);
+
+        for (int offset = 1; offset <= MINUTES_PER_WEEK; offset++) {
+            int candidateMinute = (currentWeekMinute + offset) % MINUTES_PER_WEEK;
+            if (weekBits.get(candidateMinute) != currentActive) {
+                Calendar boundary = Calendar.getInstance();
+                boundary.setTimeInMillis(nowMillis);
+                boundary.set(Calendar.SECOND, 0);
+                boundary.set(Calendar.MILLISECOND, 0);
+                boundary.add(Calendar.MINUTE, offset);
+                return boundary.getTimeInMillis();
+            }
+        }
+        return -1L;
+    }
+
+    /**
+     * 判断新配置相对于旧配置是否构成「放宽」（需触发算术题验证）：
+     * <ol>
+     *   <li>整周有效受控总分钟数减少；或</li>
+     *   <li>自当前时刻起未来 24 小时（{@link #LOOSENING_LOOKAHEAD_MINUTES} 分钟）内，
+     *       存在至少 1 分钟由受保护变为不受保护。</li>
+     * </ol>
+     */
+    public static boolean isLooseningChange(ScheduleConfig oldConfig, ScheduleConfig newConfig) {
+        return isLooseningChange(oldConfig, newConfig, System.currentTimeMillis());
+    }
+
+    public static boolean isLooseningChange(ScheduleConfig oldConfig,
+                                            ScheduleConfig newConfig,
+                                            long nowMillis) {
+        BitSet oldBits = buildWeekBitSet(oldConfig);
+        BitSet newBits = buildWeekBitSet(newConfig);
+        if (newBits.cardinality() < oldBits.cardinality()) {
+            return true;
+        }
+        return hasRemovedProtectionInWindow(
+                oldBits, newBits, weekMinuteOf(nowMillis), LOOSENING_LOOKAHEAD_MINUTES);
+    }
+
+    /**
+     * 新配置的整周有效受控总分钟数是否少于旧配置。
+     */
+    public static boolean isWeeklyDurationReduced(ScheduleConfig oldConfig, ScheduleConfig newConfig) {
+        return buildWeekBitSet(newConfig).cardinality() < buildWeekBitSet(oldConfig).cardinality();
+    }
+
+    /**
+     * 自 {@code nowMillis} 起未来 24 小时内是否存在受控分钟被移除。
+     */
+    public static boolean isNearTermProtectionReduced(ScheduleConfig oldConfig,
+                                                      ScheduleConfig newConfig,
+                                                      long nowMillis) {
+        BitSet oldBits = buildWeekBitSet(oldConfig);
+        BitSet newBits = buildWeekBitSet(newConfig);
+        return hasRemovedProtectionInWindow(
+                oldBits, newBits, weekMinuteOf(nowMillis), LOOSENING_LOOKAHEAD_MINUTES);
+    }
+
+    private static boolean hasRemovedProtectionInWindow(BitSet oldBits,
+                                                        BitSet newBits,
+                                                        int startWeekMinute,
+                                                        int durationMinutes) {
+        int safeStart = ((startWeekMinute % MINUTES_PER_WEEK) + MINUTES_PER_WEEK) % MINUTES_PER_WEEK;
+        int clampedDuration = Math.max(0, Math.min(MINUTES_PER_WEEK, durationMinutes));
+        for (int offset = 0; offset < clampedDuration; offset++) {
+            int minute = (safeStart + offset) % MINUTES_PER_WEEK;
+            if (oldBits.get(minute) && !newBits.get(minute)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 判断新配置相对于旧配置是否构成「收紧」（存在至少一分钟由不受保护变为受保护）。
+     */
+    public static boolean isTighteningChange(ScheduleConfig oldConfig, ScheduleConfig newConfig) {
+        BitSet oldBits = buildWeekBitSet(oldConfig);
+        BitSet newBits = buildWeekBitSet(newConfig);
+        newBits.andNot(oldBits);
+        return !newBits.isEmpty();
+    }
+
+    /**
+     * 将配置展开为整周 10080 分钟位图（周一 00:00 = 0，周日 23:59 = 10079）。
+     */
+    public static BitSet buildWeekBitSet(ScheduleConfig config) {
+        BitSet bits = new BitSet(MINUTES_PER_WEEK);
+        if (config == null || !config.hasEffectiveSchedule()) {
+            bits.set(0, MINUTES_PER_WEEK);
+            return bits;
+        }
+        for (ScheduleRule rule : config.getRules()) {
+            if (rule == null || !rule.isEnabled() || !rule.isValid()) {
+                continue;
+            }
+            int startMin = rule.getStartMinuteOfDay();
+            int endMin = rule.getEndMinuteOfDay();
+            for (int day = 0; day < 7; day++) {
+                if (!rule.isDaySelected(day)) {
+                    continue;
+                }
+                if (endMin > startMin) {
+                    int from = day * ScheduleRule.MINUTES_PER_DAY + startMin;
+                    int to = day * ScheduleRule.MINUTES_PER_DAY + endMin;
+                    bits.set(from, to);
+                } else {
+                    // 跨零点：归属开始当天，覆盖 [start, 24:00) 和次日 [00:00, end)
+                    int dayStart = day * ScheduleRule.MINUTES_PER_DAY;
+                    bits.set(dayStart + startMin, dayStart + ScheduleRule.MINUTES_PER_DAY);
+                    int nextDay = (day + 1) % 7;
+                    int nextDayStart = nextDay * ScheduleRule.MINUTES_PER_DAY;
+                    if (endMin > 0) {
+                        bits.set(nextDayStart, nextDayStart + endMin);
+                    }
+                }
+            }
+        }
+        return bits;
+    }
+
+    public static int weekMinuteOf(long timeMillis) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(timeMillis);
+        int dayIdx = ScheduleRule.dayIndexFromCalendar(cal.get(Calendar.DAY_OF_WEEK));
+        int minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+        return dayIdx * ScheduleRule.MINUTES_PER_DAY + minuteOfDay;
+    }
+
+    public String formatActiveStatusSummary(long nowMillis) {
+        if (!isScheduleModeEnabled()) {
+            return "全天生效中";
+        }
+        if (!isEffectiveScheduleModeEnabled()) {
+            return "未开启时段 · 当前按全天管控生效";
+        }
+        boolean active = isAntiAddictionActiveAt(nowMillis);
+        long nextBoundary = getNextBoundaryMillis(nowMillis);
+        if (active) {
+            if (nextBoundary <= 0) {
+                return "生效中 · 全周覆盖";
+            }
+            return "生效中 · 至 " + formatBoundaryTime(nowMillis, nextBoundary);
+        }
+        if (nextBoundary <= 0) {
+            return "未在时段内 · 暂无有效规则";
+        }
+        return "未在时段内 · 下次 " + formatBoundaryTime(nowMillis, nextBoundary);
+    }
+
+    public String formatHomeInactiveBannerText(long nowMillis) {
+        long nextBoundary = getNextBoundaryMillis(nowMillis);
+        if (nextBoundary <= 0) {
+            return "当前为非防沉迷时段";
+        }
+        return "当前为非防沉迷时段（下次生效：" + formatBoundaryTime(nowMillis, nextBoundary) + "）";
+    }
+
+    public static String formatDurationChinese(int totalMinutes) {
+        int safe = Math.max(0, totalMinutes);
+        int hours = safe / 60;
+        int minutes = safe % 60;
+        if (hours == 0) {
+            return minutes + " 分钟";
+        }
+        if (minutes == 0) {
+            return hours + " 小时";
+        }
+        return hours + " 小时 " + minutes + " 分钟";
+    }
+
+    public static List<ScheduleRule> sanitizeRules(List<ScheduleRule> rawRules) {
+        List<ScheduleRule> result = new ArrayList<>();
+        if (rawRules == null) {
+            return result;
+        }
+        for (ScheduleRule rule : rawRules) {
+            if (rule == null) {
+                continue;
+            }
+            result.add(new ScheduleRule(rule));
+            if (result.size() >= MAX_RULES) {
+                break;
+            }
+        }
+        return result;
+    }
+
+    public static String toRulesJson(List<ScheduleRule> rules) {
+        return GSON.toJson(sanitizeRules(rules));
+    }
+
+    public static List<ScheduleRule> parseRulesJson(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+        try {
+            List<ScheduleRule> parsed = GSON.fromJson(json, RULE_LIST_TYPE);
+            return sanitizeRules(parsed);
+        } catch (Exception e) {
+            Log.w(TAG, "解析时段规则失败，回退空列表", e);
+            return new ArrayList<>();
+        }
+    }
+
+    private static String formatBoundaryTime(long nowMillis, long boundaryMillis) {
+        Calendar nowCal = Calendar.getInstance();
+        nowCal.setTimeInMillis(nowMillis);
+        Calendar targetCal = Calendar.getInstance();
+        targetCal.setTimeInMillis(boundaryMillis);
+
+        int dayDiff = calculateDayDiff(nowCal, targetCal);
+        String timeText = ScheduleRule.formatTime(
+                targetCal.get(Calendar.HOUR_OF_DAY) * 60 + targetCal.get(Calendar.MINUTE));
+        if (dayDiff == 0) {
+            return "今日 " + timeText;
+        }
+        if (dayDiff == 1) {
+            return "明日 " + timeText;
+        }
+        int dayIdx = ScheduleRule.dayIndexFromCalendar(targetCal.get(Calendar.DAY_OF_WEEK));
+        return ScheduleRule.getDayLabel(dayIdx) + " " + timeText;
+    }
+
+    private static int calculateDayDiff(Calendar from, Calendar to) {
+        Calendar a = (Calendar) from.clone();
+        a.set(Calendar.HOUR_OF_DAY, 0);
+        a.set(Calendar.MINUTE, 0);
+        a.set(Calendar.SECOND, 0);
+        a.set(Calendar.MILLISECOND, 0);
+
+        Calendar b = (Calendar) to.clone();
+        b.set(Calendar.HOUR_OF_DAY, 0);
+        b.set(Calendar.MINUTE, 0);
+        b.set(Calendar.SECOND, 0);
+        b.set(Calendar.MILLISECOND, 0);
+
+        long diffMs = b.getTimeInMillis() - a.getTimeInMillis();
+        return (int) Math.round(diffMs / (24.0 * 60 * 60 * 1000));
+    }
+}

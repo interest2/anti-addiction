@@ -47,10 +47,10 @@ public class AppSettingsManager {
     public static final int WECHAT_BLOCK_DELAY_MAX_SECONDS = 120;
     private static final int[] WECHAT_BLOCK_DELAYS_SECONDS = {20, 30, 60};
 
-    // 微信延迟解除屏蔽配置（默认启用，默认 5 秒，预设 5 / 10 / 20 秒，自定义 3-60 秒）
+    // 微信延迟解除屏蔽配置（默认启用，默认 8 秒，预设 5 / 10 / 20 秒，自定义 3-60 秒）
     static final String KEY_WECHAT_UNBLOCK_DELAY_SECONDS = "wechat_unblock_delay_seconds";
     static final String KEY_WECHAT_UNBLOCK_DELAY_ENABLED = "wechat_unblock_delay_enabled";
-    public static final int DEFAULT_WECHAT_UNBLOCK_DELAY_SECONDS = 5;
+    public static final int DEFAULT_WECHAT_UNBLOCK_DELAY_SECONDS = 8;
     public static final int WECHAT_UNBLOCK_DELAY_MIN_SECONDS = 3;
     public static final int WECHAT_UNBLOCK_DELAY_MAX_SECONDS = 60;
     private static final int[] WECHAT_UNBLOCK_DELAYS_SECONDS = {5, 10, 20};
@@ -77,7 +77,7 @@ public class AppSettingsManager {
     // 首页权限卡片是否折叠隐藏
     static final String KEY_PERMISSION_CARD_COLLAPSED = "permission_card_collapsed";
 
-    // 防冻结哨兵窗模式（0=仅省电模式自动开启，1=常驻开启[默认]，2=关闭）
+    // 防冻结哨兵窗模式（0=仅省电模式开启，1=常驻开启[默认]，2=关闭）
     static final String KEY_SENTINEL_WINDOW_MODE = "sentinel_window_mode";
     static final String KEY_SENTINEL_DEFAULT_ALWAYS_MIGRATED = "sentinel_default_always_migrated";
     public static final int SENTINEL_MODE_AUTO_POWER_SAVE = 0;
