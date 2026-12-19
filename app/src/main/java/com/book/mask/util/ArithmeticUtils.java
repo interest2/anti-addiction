@@ -115,18 +115,24 @@ public class ArithmeticUtils {
             MultiplicationTier multiplierTier,
             int multiplicandLen,
             MultiplicationTier multiplicandTier) {
+        int safeMultiplierLen = Math.max(1, Math.min(4, multiplierLen));
+        int safeMultiplicandLen = Math.max(1, Math.min(4, multiplicandLen));
+        MultiplicationTier safeMultiplierTier =
+                multiplierTier != null ? multiplierTier : MultiplicationTier.FULL_RANGE;
+        MultiplicationTier safeMultiplicandTier =
+                multiplicandTier != null ? multiplicandTier : MultiplicationTier.FULL_RANGE;
         Random random = new Random();
         StringBuilder first = new StringBuilder();
         StringBuilder second = new StringBuilder();
 
-        int firstInit = multiplierTier.randomLeadingDigit(random);
-        int secondInit = multiplicandTier.randomLeadingDigit(random);
+        int firstInit = safeMultiplierTier.randomLeadingDigit(random);
+        int secondInit = safeMultiplicandTier.randomLeadingDigit(random);
 
         first.append(firstInit);
         second.append(secondInit);
 
-        createMulNum(multiplierLen, first, firstInit);
-        createMulNum(multiplicandLen, second, secondInit);
+        createMulNum(safeMultiplierLen, first, firstInit);
+        createMulNum(safeMultiplicandLen, second, secondInit);
         return first + "," + second;
     }
 
@@ -140,6 +146,7 @@ public class ArithmeticUtils {
     }
 
     public static String hardAdd(int addLen){
+        int safeAddLen = Math.max(2, Math.min(9, addLen));
         Random random = new Random();
         StringBuilder first = new StringBuilder();
         StringBuilder second = new StringBuilder();
@@ -152,7 +159,7 @@ public class ArithmeticUtils {
 
         int easyIndex = random.nextInt(4);
 
-        for (int i = 0; i < addLen - 1; i++) {
+        for (int i = 0; i < safeAddLen - 1; i++) {
             /* 每位的两两之和尽量大于 10 */
             int a = random.nextInt(10);
             int b = random.nextInt(a + 1) + 9 - a;
@@ -168,6 +175,7 @@ public class ArithmeticUtils {
     }
 
     public static String hardSub(int subLen){
+        int safeSubLen = Math.max(2, Math.min(9, subLen));
         Random random = new Random();
         StringBuilder first = new StringBuilder();
         StringBuilder second = new StringBuilder();
@@ -182,10 +190,10 @@ public class ArithmeticUtils {
         int easyIndex = -1;
         if(easy){
             /* 允许某一位的被减数 比 减数 大 */
-            easyIndex = random.nextInt(subLen - 1);
+            easyIndex = random.nextInt(safeSubLen - 1);
         }
 
-        for (int i = 0; i < subLen - 1; i++) {
+        for (int i = 0; i < safeSubLen - 1; i++) {
             int a = random.nextInt(9);
 
             int b;
@@ -196,7 +204,7 @@ public class ArithmeticUtils {
                 b = random.nextInt(10 - a) + a;
             }
             /* 避免 两数的尾数相同 */
-            if(i == subLen - 2 && a == b){
+            if(i == safeSubLen - 2 && a == b){
                 b = a + 1 + random.nextInt(9 - b);
             }
 

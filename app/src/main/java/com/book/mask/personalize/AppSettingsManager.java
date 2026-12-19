@@ -35,9 +35,15 @@ public class AppSettingsManager {
             "高考", "考研", "保研", "出国", "校招", "社招", "跳槽", "找工作", "考公务员"
     };
 
-    // 悬浮窗位置默认值（像素）
+    // 悬浮窗位置默认值（像素）与有效范围
     private static final int DEFAULT_TOP_OFFSET = 130;
     private static final int DEFAULT_BOTTOM_OFFSET = 230;
+    public static final int MIN_TOP_OFFSET = 0;
+    public static final int MAX_TOP_OFFSET = 300;
+    public static final int MIN_BOTTOM_OFFSET = 0;
+    public static final int MAX_BOTTOM_OFFSET = 400;
+    public static final int MIN_STRICT_REMINDER_FONT_SIZE = 12;
+    public static final int MAX_STRICT_REMINDER_FONT_SIZE = 32;
 
     // 微信延迟屏蔽配置（默认启用，默认 30 秒，预设 20 / 30 / 60 秒，自定义 5-120 秒）
     static final String KEY_WECHAT_BLOCK_DELAY_SECONDS = "wechat_block_delay_seconds";
@@ -367,19 +373,27 @@ public class AppSettingsManager {
         return mmkv.getBoolean(KEY_FLOATING_STRICT_REMINDER_SETTINGS_CLICKED, false);
     }
 
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
     /**
      * 设置悬浮窗良好习惯提醒字体大小
      */
     public void setFloatingStrictReminderFontSize(int fontSize) {
-        mmkv.putInt(KEY_FLOATING_STRICT_REMINDER_FONT_SIZE, fontSize).commit();
-        android.util.Log.d("SettingsManager", "设置悬浮窗良好习惯提醒字体大小: " + fontSize);
+        int clamped = clamp(fontSize, MIN_STRICT_REMINDER_FONT_SIZE, MAX_STRICT_REMINDER_FONT_SIZE);
+        mmkv.putInt(KEY_FLOATING_STRICT_REMINDER_FONT_SIZE, clamped).commit();
+        android.util.Log.d("SettingsManager", "设置悬浮窗良好习惯提醒字体大小: " + clamped);
     }
 
     /**
      * 获取悬浮窗良好习惯提醒字体大小
      */
     public int getFloatingStrictReminderFontSize() {
-        return mmkv.getInt(KEY_FLOATING_STRICT_REMINDER_FONT_SIZE, 28); // 默认28sp
+        return clamp(
+                mmkv.getInt(KEY_FLOATING_STRICT_REMINDER_FONT_SIZE, 28), // 默认28sp
+                MIN_STRICT_REMINDER_FONT_SIZE,
+                MAX_STRICT_REMINDER_FONT_SIZE);
     }
 
     /**
@@ -585,35 +599,43 @@ public class AppSettingsManager {
      * 设置悬浮窗上边缘距离顶部的距离
      */
     public void setFloatingTopOffset(int offset) {
-        mmkv.putInt(KEY_FLOATING_TOP_OFFSET, offset).commit();
+        mmkv.putInt(KEY_FLOATING_TOP_OFFSET, clamp(offset, MIN_TOP_OFFSET, MAX_TOP_OFFSET)).commit();
     }
 
     /**
      * 获取悬浮窗上边缘距离顶部的距离
      */
     public int getFloatingTopOffset() {
-        return mmkv.getInt(KEY_FLOATING_TOP_OFFSET, DEFAULT_TOP_OFFSET);
+        return clamp(
+                mmkv.getInt(KEY_FLOATING_TOP_OFFSET, DEFAULT_TOP_OFFSET),
+                MIN_TOP_OFFSET,
+                MAX_TOP_OFFSET);
     }
 
     /**
      * 设置悬浮窗下边缘距离底部的距离
      */
     public void setFloatingBottomOffset(int offset) {
-        mmkv.putInt(KEY_FLOATING_BOTTOM_OFFSET, offset).commit();
+        mmkv.putInt(KEY_FLOATING_BOTTOM_OFFSET, clamp(offset, MIN_BOTTOM_OFFSET, MAX_BOTTOM_OFFSET)).commit();
     }
 
     /**
      * 获取悬浮窗下边缘距离底部的距离
      */
     public int getFloatingBottomOffset() {
-        return mmkv.getInt(KEY_FLOATING_BOTTOM_OFFSET, DEFAULT_BOTTOM_OFFSET);
+        return clamp(
+                mmkv.getInt(KEY_FLOATING_BOTTOM_OFFSET, DEFAULT_BOTTOM_OFFSET),
+                MIN_BOTTOM_OFFSET,
+                MAX_BOTTOM_OFFSET);
     }
 
     /**
      * 设置指定APP的悬浮窗上边缘距离。
      */
     public void setAppFloatingTopOffset(String packageName, int offset) {
-        mmkv.putInt(KEY_APP_FLOATING_TOP_OFFSET + packageName, offset).commit();
+        mmkv.putInt(
+                KEY_APP_FLOATING_TOP_OFFSET + packageName,
+                clamp(offset, MIN_TOP_OFFSET, MAX_TOP_OFFSET)).commit();
     }
 
     /**
@@ -623,14 +645,19 @@ public class AppSettingsManager {
         if (packageName == null || packageName.isEmpty()) {
             return getFloatingTopOffset();
         }
-        return mmkv.getInt(KEY_APP_FLOATING_TOP_OFFSET + packageName, getFloatingTopOffset());
+        return clamp(
+                mmkv.getInt(KEY_APP_FLOATING_TOP_OFFSET + packageName, getFloatingTopOffset()),
+                MIN_TOP_OFFSET,
+                MAX_TOP_OFFSET);
     }
 
     /**
      * 设置指定APP的悬浮窗下边缘距离。
      */
     public void setAppFloatingBottomOffset(String packageName, int offset) {
-        mmkv.putInt(KEY_APP_FLOATING_BOTTOM_OFFSET + packageName, offset).commit();
+        mmkv.putInt(
+                KEY_APP_FLOATING_BOTTOM_OFFSET + packageName,
+                clamp(offset, MIN_BOTTOM_OFFSET, MAX_BOTTOM_OFFSET)).commit();
     }
 
     /**
@@ -640,7 +667,10 @@ public class AppSettingsManager {
         if (packageName == null || packageName.isEmpty()) {
             return getFloatingBottomOffset();
         }
-        return mmkv.getInt(KEY_APP_FLOATING_BOTTOM_OFFSET + packageName, getFloatingBottomOffset());
+        return clamp(
+                mmkv.getInt(KEY_APP_FLOATING_BOTTOM_OFFSET + packageName, getFloatingBottomOffset()),
+                MIN_BOTTOM_OFFSET,
+                MAX_BOTTOM_OFFSET);
     }
 
 }

@@ -328,64 +328,6 @@
 
         </LinearLayout>
 
-        <!-- 草稿提交栏：仅在有未保存修改时显示 -->
-        <LinearLayout
-            android:id="@+id/ll_schedule_draft_bar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:gravity="center"
-                android:text="有未保存的修改"
-                android:textColor="@color/status_warning"
-                android:textSize="13sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_schedule_reset"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="44dp"
-                    android:layout_marginEnd="14dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingStart="28dp"
-                    android:paddingEnd="28dp"
-                    android:text="取消"
-                    android:textAllCaps="false"
-                    android:textSize="15sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_schedule_submit"
-                    android:layout_width="wrap_content"
-                    android:layout_height="44dp"
-                    android:backgroundTint="@color/brand_primary"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingStart="28dp"
-                    android:paddingEnd="28dp"
-                    android:text="保存"
-                    android:textAllCaps="false"
-                    android:textColor="@color/brand_on_primary"
-                    android:textSize="15sp" />
-
-            </LinearLayout>
-
-        </LinearLayout>
-
     </LinearLayout>
 
 </ScrollView>

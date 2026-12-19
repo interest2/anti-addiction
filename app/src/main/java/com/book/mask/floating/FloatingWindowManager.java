@@ -38,6 +38,12 @@ import com.book.mask.util.DateUtils;
  */
 public class FloatingWindowManager {
     private static final String TAG = "FloatingWindowManager";
+    private static final int NON_CHALLENGE_WINDOW_FLAGS =
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+    private static final int CHALLENGE_WINDOW_FLAGS =
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
     
     private Context context;
     private final FloatService accessibilityService;
@@ -179,7 +185,8 @@ public class FloatingWindowManager {
         // 初始化数学题验证管理器
         if (floatingView != null) {
             challengeManager = new ChallengeManager(
-                context, floatingView, windowManager, layoutParams, handler, accessibilityService
+                context, floatingView, windowManager, layoutParams, handler, accessibilityService,
+                this::setChallengeFocusable
             );
 
             // 设置当前APP，用于微信APP的特殊处理
@@ -409,7 +416,7 @@ public class FloatingWindowManager {
         int topOffset = appSettingsManager.getAppFloatingTopOffset(packageName);
         int bottomOffset = appSettingsManager.getAppFloatingBottomOffset(packageName);
         layoutParams.y = topOffset;
-        layoutParams.height = displayMetrics.heightPixels - topOffset - bottomOffset;
+        layoutParams.height = Math.max(1, displayMetrics.heightPixels - topOffset - bottomOffset);
         try {
             windowManager.updateViewLayout(floatingView, layoutParams);
         } catch (RuntimeException e) {
@@ -459,10 +466,15 @@ public class FloatingWindowManager {
         }
 
         if (layoutParams != null && windowManager != null && floatingView.getVisibility() == View.VISIBLE) {
+            if (challengeManager != null && challengeManager.isChallengeActive()) {
+                challengeManager.onWindowSuspended();
+            }
             float originalAlpha = layoutParams.alpha;
             int originalFlags = layoutParams.flags;
             layoutParams.alpha = 0.0f;
-            layoutParams.flags = originalFlags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            layoutParams.flags = originalFlags
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
             try {
                 windowManager.updateViewLayout(floatingView, layoutParams);
                 suspensionOriginalWindowAlpha = originalAlpha;
@@ -477,6 +489,9 @@ public class FloatingWindowManager {
         }
 
         try {
+            if (challengeManager != null && challengeManager.isChallengeActive()) {
+                challengeManager.onWindowSuspended();
+            }
             floatingView.setVisibility(View.INVISIBLE);
             suspensionMode = SuspensionMode.INVISIBLE_VIEW;
             return true;
@@ -504,11 +519,36 @@ public class FloatingWindowManager {
                 floatingView.setVisibility(View.VISIBLE);
             }
             resetSuspensionRenderingState();
+            if (challengeManager != null && challengeManager.isChallengeActive()) {
+                challengeManager.onWindowResumed();
+            }
             return true;
         } catch (RuntimeException e) {
             resetSuspensionRenderingState();
             Log.e(TAG, "恢复临时隐藏的悬浮窗失败", e);
             return false;
+        }
+    }
+
+    private void setChallengeFocusable(boolean focusable) {
+        if (layoutParams == null || floatingView == null || windowManager == null) {
+            return;
+        }
+        int desiredFlags = focusable ? CHALLENGE_WINDOW_FLAGS : NON_CHALLENGE_WINDOW_FLAGS;
+        layoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
+        if (windowSuspensionState.isSuspended()
+                && suspensionMode == SuspensionMode.TRANSPARENT_WINDOW) {
+            // 暂停期间窗口处于 alpha=0 态，物理窗口必须保持不可触摸且不可获焦；仅更新恢复后的目标 flags
+            suspensionOriginalWindowFlags = desiredFlags;
+            return;
+        }
+        layoutParams.flags = desiredFlags;
+        if (isFloatingWindowVisible && floatingView.isAttachedToWindow()) {
+            try {
+                windowManager.updateViewLayout(floatingView, layoutParams);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "更新悬浮窗焦点标志失败", e);
+            }
         }
     }
 
@@ -1031,6 +1071,10 @@ public class FloatingWindowManager {
 
     public boolean isFloatingWindowVisible() {
         return isFloatingWindowVisible;
+    }
+
+    public CustomApp getCurrentWindowApp() {
+        return currentWindowApp;
     }
     
     public ChallengeManager getChallengeManager() {

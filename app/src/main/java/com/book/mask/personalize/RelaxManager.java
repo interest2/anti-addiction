@@ -21,6 +21,9 @@ import java.util.Locale;
 public class RelaxManager {
     private static final String TAG = "RelaxManager";
     private static final int EIGHT_PM_HOUR = 20;
+    private static final long CLOCK_ROLLBACK_TOLERANCE_MS = 5_000L;
+    public static final int MIN_VALID_INTERVAL_SECONDS = 30;
+    public static final int MAX_VALID_INTERVAL_SECONDS = 1800;
 
     // 每个APP独立的设置键名前缀
     private static final String KEY_DEFAULT_SHOW_INTERVAL = "default_show_interval";
@@ -91,11 +94,18 @@ public class RelaxManager {
     }
     
     // ===== 多APP独立设置相关方法 =====
+    private static int sanitizeIntervalSeconds(int seconds) {
+        return (seconds >= MIN_VALID_INTERVAL_SECONDS && seconds <= MAX_VALID_INTERVAL_SECONDS)
+                ? seconds
+                : getMaxStrictInterval();
+    }
+
     /**
      * 兜底的间隔（秒），当 currentActiveApp 为空时触发
      */
     public int getDefaultInterval() {
-        return mmkv.getInt(KEY_DEFAULT_SHOW_INTERVAL, getMaxStrictInterval());
+        return sanitizeIntervalSeconds(
+                mmkv.getInt(KEY_DEFAULT_SHOW_INTERVAL, getMaxStrictInterval()));
     }
 
     /**
@@ -107,7 +117,7 @@ public class RelaxManager {
         }
         settlePendingStrictResetIfExpired(app);
         String key = KEY_SHOW_INTERVAL + app.getPackageName();
-        return mmkv.getInt(key, getMaxStrictInterval());
+        return sanitizeIntervalSeconds(mmkv.getInt(key, getMaxStrictInterval()));
     }
 
     /**
@@ -116,13 +126,14 @@ public class RelaxManager {
     public void setAppInterval(CustomApp app, int seconds) {
         String packageName = app == null ? null : app.getPackageName();
         if (packageName == null) return;
-        
+
+        int sanitizedSeconds = sanitizeIntervalSeconds(seconds);
         String key = KEY_SHOW_INTERVAL + packageName;
-        mmkv.putInt(key, seconds)
+        mmkv.putInt(key, sanitizedSeconds)
             .putBoolean(KEY_LAST_CLOSE_RESET_RELAXED + packageName, false)
             .commit();
 
-        android.util.Log.d("SettingsManager", "APP " + packageName + " 设置时间间隔为: " + seconds + "秒");
+        android.util.Log.d("SettingsManager", "APP " + packageName + " 设置时间间隔为: " + sanitizedSeconds + "秒");
         android.util.Log.d("SettingsManager", "  新设置将在下次关闭悬浮窗后生效");
     }
     
@@ -387,7 +398,7 @@ public class RelaxManager {
      */
     public int getAppLastCloseInterval(CustomApp app) {
         String key = KEY_LAST_CLOSE_INTERVAL + app.getPackageName();
-        return mmkv.getInt(key, getMaxStrictInterval());
+        return sanitizeIntervalSeconds(mmkv.getInt(key, getMaxStrictInterval()));
     }
 
     /**
@@ -422,25 +433,36 @@ public class RelaxManager {
      * @return 剩余时间（毫秒），如果可以自由使用则返回 -1
      */
     public long getRecordedRemainingTime(CustomApp app) {
+        if (app == null || app.getPackageName() == null) {
+            return -1;
+        }
         long lastCloseTime = getAppLastCloseTime(app);
-        if (lastCloseTime == 0) {
+        if (lastCloseTime <= 0) {
             // 从未关闭过，可以自由使用
             return -1;
         }
 
-        long currentTime = System.currentTimeMillis();
         // 使用上次关闭时记录的时间间隔，而不是当前设置的时间间隔
         int intervalSeconds = getAppLastCloseInterval(app);
+        if (intervalSeconds <= 0) {
+            return -1;
+        }
+        long intervalMs = Math.min(intervalSeconds, MAX_VALID_INTERVAL_SECONDS) * 1000L;
+        long currentTime = System.currentTimeMillis();
+        if (currentTime < lastCloseTime - CLOCK_ROLLBACK_TOLERANCE_MS) {
+            // 系统时间明显回拨（或先调快解禁再回调），立即作废本次解禁记录
+            mmkv.putLong(KEY_LAST_CLOSE_TIME + app.getPackageName(), 0L).commit();
+            return -1;
+        }
 
-        long nextAvailableTime = lastCloseTime + intervalSeconds * 1000L;
+        long nextAvailableTime = lastCloseTime + intervalMs;
 
         if (currentTime >= nextAvailableTime) {
             // 已经超过等待时间，可以自由使用
-//            android.util.Log.d("SettingsManager", "  结果: 可以自由使用");
             return -1;
         } else {
-            // 还在等待期间，返回剩余时间
-            long remainingTime = nextAvailableTime - currentTime;
+            // 还在等待期间，返回剩余时间并钳制到本次解禁时长上限
+            long remainingTime = Math.min(intervalMs, nextAvailableTime - currentTime);
             android.util.Log.d("SettingsManager", "  结果: 剩余时间 " + remainingTime + "毫秒 (" + (remainingTime/1000) + "秒)");
             return remainingTime;
         }

@@ -2,6 +2,7 @@ package com.book.mask.floating;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.util.Log;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
@@ -10,6 +11,7 @@ import android.widget.Toast;
 
 import com.book.mask.config.ChallengeType;
 import com.book.mask.personalize.ChallengeSettingsManager;
+import com.book.mask.ui.PermissionStatus;
 
 /**
  * 悬浮窗警示语区左上角双击手势：弹出题型快捷切换弹窗。
@@ -57,14 +59,22 @@ final class ChallengeTypeQuickSwitchDialog {
 
     /** 悬浮窗隐藏或暂停时收起弹窗，避免离开目标 APP 后弹窗孤悬在别的界面上。 */
     static void dismissIfShowing() {
-        if (activeDialog != null && activeDialog.isShowing()) {
-            activeDialog.dismiss();
+        if (activeDialog != null) {
+            try {
+                if (activeDialog.isShowing()) {
+                    activeDialog.dismiss();
+                }
+            } catch (RuntimeException ignored) {
+            }
         }
         activeDialog = null;
     }
 
     private static void showDialog(Context context) {
         dismissIfShowing();
+        if (!PermissionStatus.canDrawOverlays(context)) {
+            return;
+        }
 
         ChallengeSettingsManager settings = new ChallengeSettingsManager(context);
         ChallengeType[] options = ChallengeType.values();
@@ -92,9 +102,16 @@ final class ChallengeTypeQuickSwitchDialog {
                 activeDialog = null;
             }
         });
-        dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-        activeDialog = dialog;
-        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+        }
+        try {
+            activeDialog = dialog;
+            dialog.show();
+        } catch (RuntimeException e) {
+            activeDialog = null;
+            Log.w("QuickSwitchDialog", "显示题型切换弹窗失败", e);
+        }
     }
 
     /** 仅持久化题型，不弹难度设置。 */

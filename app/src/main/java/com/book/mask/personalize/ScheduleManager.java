@@ -253,6 +253,116 @@ public class ScheduleManager {
     }
 
     /**
+     * 将单条有效规则展开为整周 10080 分钟位图（周一 00:00 = 0，周日 23:59 = 10079）。
+     * 忽略 {@link ScheduleRule#isEnabled()}，仅按起止时间与重复星期计算。
+     */
+    public static BitSet buildRuleWeekBitSet(ScheduleRule rule) {
+        BitSet bits = new BitSet(MINUTES_PER_WEEK);
+        if (rule == null || !rule.isValid()) {
+            return bits;
+        }
+        int startMin = rule.getStartMinuteOfDay();
+        int endMin = rule.getEndMinuteOfDay();
+        for (int day = 0; day < 7; day++) {
+            if (!rule.isDaySelected(day)) {
+                continue;
+            }
+            if (endMin > startMin) {
+                int from = day * ScheduleRule.MINUTES_PER_DAY + startMin;
+                int to = day * ScheduleRule.MINUTES_PER_DAY + endMin;
+                bits.set(from, to);
+            } else {
+                // 跨零点：归属开始当天，覆盖 [start, 24:00) 和次日 [00:00, end)
+                int dayStart = day * ScheduleRule.MINUTES_PER_DAY;
+                bits.set(dayStart + startMin, dayStart + ScheduleRule.MINUTES_PER_DAY);
+                int nextDay = (day + 1) % 7;
+                int nextDayStart = nextDay * ScheduleRule.MINUTES_PER_DAY;
+                if (endMin > 0) {
+                    bits.set(nextDayStart, nextDayStart + endMin);
+                }
+            }
+        }
+        return bits;
+    }
+
+    /**
+     * 判断两条规则在整周半开分钟区间上是否存在交集（首尾相接或不同星期不视为重叠）。
+     */
+    public static boolean doRulesOverlap(ScheduleRule first, ScheduleRule second) {
+        if (first == null || second == null || !first.isValid() || !second.isValid()) {
+            return false;
+        }
+        return buildRuleWeekBitSet(first).intersects(buildRuleWeekBitSet(second));
+    }
+
+    /**
+     * 查找列表中除 {@code ignoreIndex} 外第一条与 {@code candidate} 重叠的已开启规则。
+     */
+    public static ScheduleRule findFirstOverlappingEnabledRule(List<ScheduleRule> rules,
+                                                               ScheduleRule candidate,
+                                                               int ignoreIndex) {
+        if (rules == null || candidate == null) {
+            return null;
+        }
+        for (int i = 0; i < rules.size(); i++) {
+            if (i == ignoreIndex) {
+                continue;
+            }
+            ScheduleRule existing = rules.get(i);
+            if (existing != null && existing.isEnabled() && doRulesOverlap(candidate, existing)) {
+                return existing;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 保留 {@code keepEnabledIndex} 指向的规则开启，自动关闭列表中与之重叠的其他已开启规则。
+     *
+     * @return 自动关闭的规则数量
+     */
+    public static int disableOverlappingEnabledRules(List<ScheduleRule> rules, int keepEnabledIndex) {
+        if (rules == null || keepEnabledIndex < 0 || keepEnabledIndex >= rules.size()) {
+            return 0;
+        }
+        ScheduleRule target = rules.get(keepEnabledIndex);
+        if (target == null || !target.isValid()) {
+            return 0;
+        }
+        int disabledCount = 0;
+        for (int i = 0; i < rules.size(); i++) {
+            if (i == keepEnabledIndex) {
+                continue;
+            }
+            ScheduleRule existing = rules.get(i);
+            if (existing != null && existing.isEnabled() && doRulesOverlap(target, existing)) {
+                existing.setEnabled(false);
+                disabledCount++;
+            }
+        }
+        return disabledCount;
+    }
+
+    /**
+     * 根据现有已开启规则推导新建时段的默认星期掩码：优先勾选尚未被覆盖的星期。
+     */
+    public static int suggestDefaultDaysMask(List<ScheduleRule> existingRules) {
+        int coveredMask = 0;
+        if (existingRules != null) {
+            for (ScheduleRule rule : existingRules) {
+                if (rule != null && rule.isEnabled()) {
+                    coveredMask |= (rule.getDaysOfWeekMask() & ScheduleRule.DAYS_ALL);
+                }
+            }
+        }
+        if (coveredMask == 0) {
+            return ScheduleRule.DAYS_MON_TO_SAT;
+        }
+        int remaining = ScheduleRule.DAYS_ALL & ~coveredMask;
+        return remaining != 0 ? remaining : ScheduleRule.DAYS_MON_TO_SAT;
+    }
+
+    /**
      * 将配置展开为整周 10080 分钟位图（周一 00:00 = 0，周日 23:59 = 10079）。
      */
     public static BitSet buildWeekBitSet(ScheduleConfig config) {
@@ -265,27 +375,7 @@ public class ScheduleManager {
             if (rule == null || !rule.isEnabled() || !rule.isValid()) {
                 continue;
             }
-            int startMin = rule.getStartMinuteOfDay();
-            int endMin = rule.getEndMinuteOfDay();
-            for (int day = 0; day < 7; day++) {
-                if (!rule.isDaySelected(day)) {
-                    continue;
-                }
-                if (endMin > startMin) {
-                    int from = day * ScheduleRule.MINUTES_PER_DAY + startMin;
-                    int to = day * ScheduleRule.MINUTES_PER_DAY + endMin;
-                    bits.set(from, to);
-                } else {
-                    // 跨零点：归属开始当天，覆盖 [start, 24:00) 和次日 [00:00, end)
-                    int dayStart = day * ScheduleRule.MINUTES_PER_DAY;
-                    bits.set(dayStart + startMin, dayStart + ScheduleRule.MINUTES_PER_DAY);
-                    int nextDay = (day + 1) % 7;
-                    int nextDayStart = nextDay * ScheduleRule.MINUTES_PER_DAY;
-                    if (endMin > 0) {
-                        bits.set(nextDayStart, nextDayStart + endMin);
-                    }
-                }
-            }
+            bits.or(buildRuleWeekBitSet(rule));
         }
         return bits;
     }

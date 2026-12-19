@@ -36,6 +36,20 @@ public final class ReminderProviderConfigValidator {
     }
 
     public static Error validate(ReminderProviderConfig config, String apiKey) {
+        Error profileError = validateProfile(config);
+        if (profileError != null) {
+            return profileError;
+        }
+        if (config.isOfficial()) {
+            return null;
+        }
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            return Error.EMPTY_API_KEY;
+        }
+        return null;
+    }
+
+    public static Error validateProfile(ReminderProviderConfig config) {
         if (config == null) {
             return Error.EMPTY_CONFIG;
         }
@@ -83,9 +97,6 @@ public final class ReminderProviderConfigValidator {
         }
         if (model.length() > MAX_MODEL_LENGTH) {
             return Error.MODEL_TOO_LONG;
-        }
-        if (apiKey == null || apiKey.trim().isEmpty()) {
-            return Error.EMPTY_API_KEY;
         }
         return null;
     }

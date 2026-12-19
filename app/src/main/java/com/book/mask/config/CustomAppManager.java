@@ -139,6 +139,52 @@ public class CustomAppManager {
     }
 
     /**
+     * 新增或原地更新自定义 APP（预定义 APP 返回 false，不在此修改）。
+     * 用于备份导入时同步已有自定义 APP 的名称、关键词、宽松次数上限、全局屏蔽与宽松匹配设置。
+     */
+    public boolean upsertCustomApp(String appName, String packageName, String targetWord,
+                                   int relaxedLimitCount, boolean globalBlock, Boolean looseMatch) {
+        String cleanedPkg = sanitizePackageName(packageName);
+        if (!isValidPackageName(cleanedPkg)) {
+            Log.w(TAG, "Reject invalid package name on upsert: original=[" + packageName
+                    + "] cleaned=[" + cleanedPkg + "]");
+            return false;
+        }
+        for (CustomApp predefinedApp : defaultApps) {
+            if (cleanedPkg.equals(predefinedApp.getPackageName())) {
+                return false;
+            }
+        }
+        for (int i = 0; i < customApps.size(); i++) {
+            CustomApp existing = customApps.get(i);
+            if (existing != null && cleanedPkg.equals(existing.getPackageName())) {
+                int clampedLimit = CustomApp.clampRelaxedLimitCount(relaxedLimitCount);
+                String effectiveName = (appName != null && !appName.trim().isEmpty())
+                        ? appName
+                        : existing.getAppName();
+                if (effectiveName.equals(existing.getAppName())) {
+                    existing.setTargetWord(targetWord);
+                    existing.setRelaxedLimitCount(clampedLimit);
+                    existing.setGlobalBlock(globalBlock);
+                    if (looseMatch != null) {
+                        existing.setLooseMatch(looseMatch);
+                    }
+                } else {
+                    Boolean effectiveLooseMatch =
+                            looseMatch != null ? looseMatch : existing.getLooseMatchSetting();
+                    customApps.set(i, new CustomApp(
+                            effectiveName, cleanedPkg, targetWord,
+                            clampedLimit, globalBlock, effectiveLooseMatch));
+                }
+                saveCustomApps();
+                Log.d(TAG, "Updated existing custom app on upsert: " + effectiveName + " (" + cleanedPkg + ")");
+                return true;
+            }
+        }
+        return addCustomApp(appName, cleanedPkg, targetWord, relaxedLimitCount, globalBlock, looseMatch);
+    }
+
+    /**
      * 清洗包名：白名单方案，仅保留 [a-zA-Z0-9._]，杜绝零宽 / 控制 / 同形字符
      */
     private static String sanitizePackageName(String pkg) {

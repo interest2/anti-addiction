@@ -624,8 +624,8 @@ public class AppStateManager {
                 if (!isAppStatePollingActive) {
                     return;
                 }
-                long currentTime = System.currentTimeMillis();
-                if (currentTime - lastAppStateCheckTime > Const.APP_STATE_CHECK_INTERVAL) {
+                long currentTime = SystemClock.elapsedRealtime();
+                if (currentTime - lastAppStateCheckTime >= Const.APP_STATE_CHECK_INTERVAL) {
                     lastAppStateCheckTime = currentTime;
                     
                     // 检查当前前台应用状态
@@ -711,6 +711,7 @@ public class AppStateManager {
     }
 
     public void onSystemTimeChanged() {
+        restoreActiveUnlockStates();
         syncScheduleStateAndBoundaryTimer("system_time_changed", true);
     }
 

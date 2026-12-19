@@ -9,6 +9,7 @@ import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
 import android.view.Display;
@@ -62,6 +63,7 @@ public class FloatService extends AccessibilityService
     private Context overlayWindowContext;
     private WindowManager windowManager;
     private Handler handler;
+    private long challengeStartElapsedMs = 0L;
 
     @Override
     public void onServiceConnected() {
@@ -132,6 +134,7 @@ public class FloatService extends AccessibilityService
      */
     public void onChallengeStart() {
         Share.challengeStartTime = System.currentTimeMillis();
+        challengeStartElapsedMs = SystemClock.elapsedRealtime();
         Log.d(TAG, "答题验证开始，暂停应用状态检测 [时间: " + DateUtils.formatTime(Share.challengeStartTime) + "]");
     }
 
@@ -140,10 +143,14 @@ public class FloatService extends AccessibilityService
      */
     public void onChallengeEnd() {
         long endTime = System.currentTimeMillis();
-        long duration = Share.challengeStartTime > 0 ? (endTime - Share.challengeStartTime) : 0;
+        long endElapsedMs = SystemClock.elapsedRealtime();
+        long duration = challengeStartElapsedMs > 0L
+                ? Math.max(0L, endElapsedMs - challengeStartElapsedMs)
+                : 0L;
         Log.d(TAG, "答题验证结束，恢复应用状态检测 [开始: " + DateUtils.formatTime(Share.challengeStartTime)
                 + ", 结束: " + DateUtils.formatTime(endTime) + ", 用时: " + duration + "ms]");
         Share.challengeStartTime = 0;
+        challengeStartElapsedMs = 0L;
     }
 
     /**
@@ -246,6 +253,9 @@ public class FloatService extends AccessibilityService
         Log.d(TAG, "答题验证成功，关闭悬浮窗");
 
         CustomApp currentActiveApp = Share.currentApp;
+        if (currentActiveApp == null && floatingWindowManager != null) {
+            currentActiveApp = floatingWindowManager.getCurrentWindowApp();
+        }
         if (currentActiveApp != null) {
             closeFloatingWindow(currentActiveApp);
         }
@@ -258,6 +268,9 @@ public class FloatService extends AccessibilityService
      */
     private boolean handleLeisureTimeClose(LeisureTimeManager.LeisureTier tier) {
         CustomApp currentActiveApp = Share.currentApp;
+        if (currentActiveApp == null && floatingWindowManager != null) {
+            currentActiveApp = floatingWindowManager.getCurrentWindowApp();
+        }
         if (currentActiveApp == null) {
             return false;
         }
@@ -425,7 +438,8 @@ public class FloatService extends AccessibilityService
                     appStateManager.onSystemTimeChanged();
                 }
                 if (instance != null) {
-                    Intent updateIntent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT);
+                    Intent updateIntent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT)
+                            .setPackage(instance.getPackageName());
                     instance.sendBroadcast(updateIntent);
                 }
             }
@@ -589,7 +603,8 @@ public class FloatService extends AccessibilityService
             instance.floatingWindowManager.updateFloatingWindowContent(Share.currentApp);
         }
         try {
-            Intent intent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT);
+            Intent intent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT)
+                    .setPackage(instance.getPackageName());
             instance.sendBroadcast(intent);
         } catch (Exception e) {
             Log.w(TAG, "发送时段变更广播失败: " + e.getMessage());
@@ -624,7 +639,8 @@ public class FloatService extends AccessibilityService
     private void notifyHomeFragmentUpdate(CustomApp app) {
         try {
             // 通过广播通知MainActivity更新HomeFragment
-            Intent intent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT);
+            Intent intent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT)
+                    .setPackage(getPackageName());
             String appName = app.getAppName();
             intent.putExtra("app_name", appName);
             sendBroadcast(intent);

@@ -69,16 +69,10 @@
 
   进入受支持应用后，服务递归遍历活动窗口节点：
 
-  - 优先读取 `text`，为空时读取 `contentDescription`。
+  - 分别读取 `text` 和 `contentDescription`（去除首尾 ASCII/全角空白后匹配，避免 `text` 为空白或角标时遮蔽 `contentDescription`）。
   - 默认不可见节点（`isVisibleToUser()` 为 false）的文字也参与匹配。
   - 「宽松匹配」（`CustomApp.isLooseMatch()`，入口：页面屏蔽关键词弹窗 →「效果不准确点这」）开启后只有可见节点的文字才算命中，用于规避 APP 把其他页面残留文字挂在无障碍树上造成的误屏蔽。未显式设置时按包名取默认值，豆瓣（`com.douban.frodo`）默认开启。
-  - 实际匹配方向为：
-
-  ```java
-  targetWord.contains(nodeText)
-  ```
-
-  例如配置为 `推荐 精选 热点`，独立节点“推荐”可命中；若节点文字比配置字符串更长，则可能不命中。
+  - 实际匹配规则：先将 `targetWord` 按空白符（含全角空格 `\u3000`）切分为独立关键词列表，再逐词与去除首尾空白后的节点文本做精确相等比较（`keyword.equals(trimmedNodeText)`），既避免单空格/单字/跨词子串误屏蔽，也避免搜索结果长标题误命中。
 
   微信是特例：只要当前包名为微信，即使根节点为空，也直接判为目标页面，因此实际效果是屏蔽整个微信。
 

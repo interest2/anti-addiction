@@ -57,6 +57,7 @@ final class ChallengeViewController {
     private final WindowManager windowManager;
     private final WindowManager.LayoutParams windowLayoutParams;
     private final Handler handler;
+    private final ChallengeManager.WindowFocusUpdater windowFocusUpdater;
     private final Callbacks callbacks;
 
     private View challengeLayout;
@@ -88,12 +89,14 @@ final class ChallengeViewController {
             WindowManager windowManager,
             WindowManager.LayoutParams windowLayoutParams,
             Handler handler,
+            ChallengeManager.WindowFocusUpdater windowFocusUpdater,
             Callbacks callbacks) {
         this.context = context;
         this.floatingView = floatingView;
         this.windowManager = windowManager;
         this.windowLayoutParams = windowLayoutParams;
         this.handler = handler;
+        this.windowFocusUpdater = windowFocusUpdater;
         this.callbacks = callbacks;
     }
 
@@ -113,9 +116,19 @@ final class ChallengeViewController {
         challengeLayout.bringToFront();
         closeButton.bringToFront();
 
-        windowLayoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
-        windowLayoutParams.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
-        windowManager.updateViewLayout(floatingView, windowLayoutParams);
+        if (windowFocusUpdater != null) {
+            windowFocusUpdater.setChallengeFocusable(true);
+        } else {
+            windowLayoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
+            windowLayoutParams.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            if (floatingView.isAttachedToWindow()) {
+                try {
+                    windowManager.updateViewLayout(floatingView, windowLayoutParams);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "展示答题层时更新悬浮窗参数失败", e);
+                }
+            }
+        }
         startKeyboardAwarePositioning();
 
         answerEdit.setFocusable(true);
@@ -171,6 +184,10 @@ final class ChallengeViewController {
     }
 
     void hide() {
+        hide(true);
+    }
+
+    void hide(boolean updateWindowFlags) {
         if (!initialized) {
             return;
         }
@@ -186,11 +203,41 @@ final class ChallengeViewController {
         challengeLayout.setVisibility(View.GONE);
         restoreTopInfo();
 
-        windowLayoutParams.flags =
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
-        windowManager.updateViewLayout(floatingView, windowLayoutParams);
+        if (!updateWindowFlags) {
+            return;
+        }
+        if (windowFocusUpdater != null) {
+            windowFocusUpdater.setChallengeFocusable(false);
+        } else {
+            windowLayoutParams.flags =
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+            if (floatingView.isAttachedToWindow()) {
+                try {
+                    windowManager.updateViewLayout(floatingView, windowLayoutParams);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "隐藏答题层时更新悬浮窗参数失败", e);
+                }
+            }
+        }
+    }
+
+    void onWindowSuspended() {
+        if (!initialized || !shown) {
+            return;
+        }
+        stopFocusTasks();
+        hideKeyboard();
+    }
+
+    void onWindowResumed() {
+        if (!initialized || !shown) {
+            return;
+        }
+        stopFocusTasks();
+        answerEdit.requestFocus();
+        handler.postDelayed(showKeyboardRunnable, KEYBOARD_DELAY_MILLIS);
     }
 
     private boolean ensureInitialized() {

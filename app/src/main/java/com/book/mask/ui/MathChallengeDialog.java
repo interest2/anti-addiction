@@ -78,6 +78,9 @@ public final class MathChallengeDialog {
                 if (answer == correctAnswer[0]) {
                     verified[0] = true;
                     submitButton.setEnabled(false);
+                    cancelButton.setEnabled(false);
+                    dialog.setCancelable(false);
+                    dialog.setCanceledOnTouchOutside(false);
                     UiFeedback.showTemporaryText(
                             resultText,
                             "✅ 验证通过！",

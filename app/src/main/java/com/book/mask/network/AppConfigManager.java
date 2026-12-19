@@ -73,6 +73,9 @@ public final class AppConfigManager {
                     Collections.singletonMap("Accept", "application/json"));
             JSONObject config = new JSONObject(response);
             String latestVersion = getRequiredString(config, "latestVersion");
+            if (!LatestVersionManager.isValidVersion(latestVersion)) {
+                throw new IllegalArgumentException("配置字段 latestVersion 格式无效: " + latestVersion);
+            }
             String serverModel = getRequiredString(config, "serverModel");
             double quizRatio = getQuizRatio(config);
             int appreciateImageCode = getAppreciateImageCode(config);

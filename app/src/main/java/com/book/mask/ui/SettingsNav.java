@@ -491,6 +491,13 @@ public class SettingsNav extends Fragment {
     private void requestApkDownload(String latestVersion,
                                     android.app.AlertDialog versionDialog,
                                     View feedbackAnchor) {
+        if (!LatestVersionManager.isValidVersion(latestVersion)) {
+            UiFeedback.showError(
+                    feedbackAnchor,
+                    getString(R.string.latest_version_fetch_failed)
+            );
+            return;
+        }
         String downloadUrl = LatestVersionManager.buildLatestApkDownloadUrl(latestVersion);
         Intent downloadIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl));
         try {
@@ -578,9 +585,7 @@ public class SettingsNav extends Fragment {
     private void updateVersionBadge(View view) {
         boolean hasUpdate = false;
         String remoteVersion = Share.latestVersion;
-        if (remoteVersion != null
-                && !remoteVersion.trim().isEmpty()
-                && !"获取失败".equals(remoteVersion)) {
+        if (LatestVersionManager.isValidVersion(remoteVersion)) {
             hasUpdate = compareVersion(remoteVersion, getLocalVersion()) > 0;
         }
 
@@ -601,7 +606,7 @@ public class SettingsNav extends Fragment {
             Integer leftPart = parseVersionPart(leftParts, i);
             Integer rightPart = parseVersionPart(rightParts, i);
             if (leftPart == null || rightPart == null) {
-                return left.trim().equals(right.trim()) ? 0 : 1;
+                return 0;
             }
             if (!leftPart.equals(rightPart)) {
                 return leftPart > rightPart ? 1 : -1;

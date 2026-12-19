@@ -37,7 +37,7 @@ public class WallpaperKeepAliveService extends WallpaperService {
     /**
      * 系统当前的壁纸是否正是本服务。
      * <p>
-     * 以桌面壁纸为准，另在 Android 13+ 补查锁屏：个别 ROM 的壁纸确认界面措辞混乱，
+     * 以桌面壁纸为准，另在 Android 14+ 补查锁屏：个别 ROM 的壁纸确认界面措辞混乱，
      * 可能把动态壁纸挂到锁屏而非桌面，而保活只看服务有没有被系统绑定，挂在哪边都算数。
      */
     public static boolean isActive(Context context) {
@@ -46,9 +46,9 @@ public class WallpaperKeepAliveService extends WallpaperService {
             if (isSelf(context, manager.getWallpaperInfo())) {
                 return true;
             }
-            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                     && isSelf(context, manager.getWallpaperInfo(WallpaperManager.FLAG_LOCK));
-        } catch (Exception e) {
+        } catch (Throwable e) {
             Log.w(TAG, "读取当前壁纸信息失败", e);
             return false;
         }

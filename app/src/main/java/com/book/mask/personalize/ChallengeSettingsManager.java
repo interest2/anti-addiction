@@ -59,40 +59,64 @@ public class ChallengeSettingsManager {
         return mode;
     }
 
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
     public void setMathAdditionDigits(int digits) {
-        mmkv.putInt(KEY_MATH_ADDITION_DIGITS, digits).commit();
+        mmkv.putInt(
+                KEY_MATH_ADDITION_DIGITS,
+                clamp(digits, QuestionConst.ADD_LEN_MIN, QuestionConst.ADD_LEN_MAX)).commit();
     }
 
     public int getMathAdditionDigits() {
-        return mmkv.getInt(KEY_MATH_ADDITION_DIGITS, QuestionConst.ADD_LEN_DEFAULT);
+        return clamp(
+                mmkv.getInt(KEY_MATH_ADDITION_DIGITS, QuestionConst.ADD_LEN_DEFAULT),
+                QuestionConst.ADD_LEN_MIN,
+                QuestionConst.ADD_LEN_MAX);
     }
 
     public void setMathSubtractionDigits(int digits) {
-        mmkv.putInt(KEY_MATH_SUBTRACTION_DIGITS, digits).commit();
+        mmkv.putInt(
+                KEY_MATH_SUBTRACTION_DIGITS,
+                clamp(digits, QuestionConst.ADD_LEN_MIN, QuestionConst.ADD_LEN_MAX)).commit();
     }
 
     public int getMathSubtractionDigits() {
-        return mmkv.getInt(KEY_MATH_SUBTRACTION_DIGITS, QuestionConst.SUB_LEN_DEFAULT);
+        return clamp(
+                mmkv.getInt(KEY_MATH_SUBTRACTION_DIGITS, QuestionConst.SUB_LEN_DEFAULT),
+                QuestionConst.ADD_LEN_MIN,
+                QuestionConst.ADD_LEN_MAX);
     }
 
     public void setMathMultiplicationMultiplierDigits(int digits) {
-        mmkv.putInt(KEY_MATH_MULTIPLICATION_MULTIPLIER_DIGITS, digits).commit();
+        mmkv.putInt(
+                KEY_MATH_MULTIPLICATION_MULTIPLIER_DIGITS,
+                clamp(digits, QuestionConst.MUL_LEN_MIN, QuestionConst.MUL_LEN_MAX)).commit();
     }
 
     public int getMathMultiplicationMultiplierDigits() {
-        return mmkv.getInt(
-                KEY_MATH_MULTIPLICATION_MULTIPLIER_DIGITS,
-                QuestionConst.MUL_FIRST_LEN_DEFAULT);
+        return clamp(
+                mmkv.getInt(
+                        KEY_MATH_MULTIPLICATION_MULTIPLIER_DIGITS,
+                        QuestionConst.MUL_FIRST_LEN_DEFAULT),
+                QuestionConst.MUL_LEN_MIN,
+                QuestionConst.MUL_LEN_MAX);
     }
 
     public void setMathMultiplicationMultiplicandDigits(int digits) {
-        mmkv.putInt(KEY_MATH_MULTIPLICATION_MULTIPLICAND_DIGITS, digits).commit();
+        mmkv.putInt(
+                KEY_MATH_MULTIPLICATION_MULTIPLICAND_DIGITS,
+                clamp(digits, QuestionConst.MUL_LEN_MIN, QuestionConst.MUL_LEN_MAX)).commit();
     }
 
     public int getMathMultiplicationMultiplicandDigits() {
-        return mmkv.getInt(
-                KEY_MATH_MULTIPLICATION_MULTIPLICAND_DIGITS,
-                QuestionConst.MUL_SECOND_LEN_DEFAULT);
+        return clamp(
+                mmkv.getInt(
+                        KEY_MATH_MULTIPLICATION_MULTIPLICAND_DIGITS,
+                        QuestionConst.MUL_SECOND_LEN_DEFAULT),
+                QuestionConst.MUL_LEN_MIN,
+                QuestionConst.MUL_LEN_MAX);
     }
 
     public void setMathMultiplicationMultiplierTier(MultiplicationTier tier) {

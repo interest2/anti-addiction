@@ -65,6 +65,79 @@ public class FloatHelper {
         }
     }
 
+    static String[] parseTargetKeywords(String targetText) {
+        if (targetText == null) {
+            return new String[0];
+        }
+        int len = targetText.length();
+        int start = 0;
+        while (start < len && isKeywordWhitespace(targetText.charAt(start))) {
+            start++;
+        }
+        int end = len;
+        while (end > start && isKeywordWhitespace(targetText.charAt(end - 1))) {
+            end--;
+        }
+        if (start >= end) {
+            return new String[0];
+        }
+        String[] rawTokens = targetText.substring(start, end).split("[\\s\\u3000]+");
+        int count = 0;
+        for (String token : rawTokens) {
+            if (!token.isEmpty()) {
+                count++;
+            }
+        }
+        if (count == rawTokens.length) {
+            return rawTokens;
+        }
+        String[] result = new String[count];
+        int index = 0;
+        for (String token : rawTokens) {
+            if (!token.isEmpty()) {
+                result[index++] = token;
+            }
+        }
+        return result;
+    }
+
+    private static boolean isKeywordWhitespace(char ch) {
+        return ch <= ' ' || ch == '\u3000';
+    }
+
+    private static boolean matchesAnyKeyword(CharSequence rawText, String[] keywords) {
+        if (rawText == null || rawText.length() == 0) {
+            return false;
+        }
+        int start = 0;
+        int end = rawText.length();
+        while (start < end && isKeywordWhitespace(rawText.charAt(start))) {
+            start++;
+        }
+        while (end > start && isKeywordWhitespace(rawText.charAt(end - 1))) {
+            end--;
+        }
+        int trimmedLen = end - start;
+        if (trimmedLen <= 0) {
+            return false;
+        }
+        for (String keyword : keywords) {
+            if (keyword.length() == trimmedLen && regionMatches(rawText, start, keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean regionMatches(CharSequence text, int start, String keyword) {
+        for (int i = 0; i < keyword.length(); i++) {
+            if (text.charAt(start + i) != keyword.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * @param visibleOnly true=宽松匹配，仅可见节点的文字算命中；false=不可见节点的文字也算命中
      */
@@ -73,7 +146,11 @@ public class FloatHelper {
         if (node == null) {
             return false;
         }
-        if (matchesTargetNode(node, targetText, visibleOnly, 0, diagnostics)) {
+        String[] keywords = parseTargetKeywords(targetText);
+        if (keywords.length == 0) {
+            return false;
+        }
+        if (matchesTargetNode(node, keywords, visibleOnly, 0, diagnostics)) {
             return true;
         }
 
@@ -112,7 +189,7 @@ public class FloatHelper {
                 boolean matched;
                 try {
                     matched = matchesTargetNode(
-                            child, targetText, visibleOnly, childDepth, diagnostics);
+                            child, keywords, visibleOnly, childDepth, diagnostics);
                 } catch (RuntimeException e) {
                     child.recycle();
                     throw e;
@@ -152,7 +229,7 @@ public class FloatHelper {
         }
     }
 
-    private static boolean matchesTargetNode(AccessibilityNodeInfo node, String targetText,
+    private static boolean matchesTargetNode(AccessibilityNodeInfo node, String[] keywords,
                                              boolean visibleOnly, int depth,
                                              TextScanDiagnostics diagnostics) {
         // 排查模式下逐节点判定可见性以统计诊断信息；正常模式跳过这次开销，仅匹配可见时才在命中节点再判可见性
@@ -161,10 +238,10 @@ public class FloatHelper {
             diagnostics.onNodeVisited(depth, visible);
         }
 
-        CharSequence text = node.getText();
-        text = !isEmpty(text) ? text : node.getContentDescription();
+        boolean textMatched = matchesAnyKeyword(node.getText(), keywords)
+                || matchesAnyKeyword(node.getContentDescription(), keywords);
 
-        if (!isEmpty(text) && targetText.contains(text.toString())) {
+        if (textMatched) {
             if (visibleOnly && diagnostics == null) {
                 visible = node.isVisibleToUser();
             }
@@ -210,7 +287,7 @@ public class FloatHelper {
         layoutParams.x = 0;
         layoutParams.y = topOffset;
         layoutParams.width = screenWidth;
-        layoutParams.height = screenHeight - topOffset - bottomOffset;
+        layoutParams.height = Math.max(1, screenHeight - topOffset - bottomOffset);
         return layoutParams;
     }
 

@@ -16,6 +16,7 @@ import android.content.IntentFilter;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -126,7 +127,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        resetRelaxedCount();
         alignRelaxedCountToLimit();
     }
 
@@ -177,27 +177,6 @@ public class MainActivity extends AppCompatActivity {
             customAppManager.persistAppChange(app);
         }
         return aligned;
-    }
-
-    private void resetRelaxedCount() {
-        // 1. 获取当前日期
-        String currentDate = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(new java.util.Date());
-        MMKV mmkv = MMKV.mmkvWithID("relaxed_count_reset");
-        String lastResetDate = mmkv.getString("last_reset_date", "");
-
-// 2. 如果不是同一天，重置所有APP的宽松关闭次数为各自的最大值
-        if (!currentDate.equals(lastResetDate)) {
-            RelaxManager relaxManager = new RelaxManager(this);
-
-            // 所有APP（包括预定义和自定义）
-            CustomAppManager customAppManager = CustomAppManager.getInstance();
-            for (CustomApp app : customAppManager.getAllApps()) {
-                relaxManager.setAppRelaxedCloseCount(app, 0); // 这里应设置为0
-            }
-
-            // 记录本次重置日期
-            mmkv.putString("last_reset_date", currentDate).commit();
-        }
     }
 
     private void setupBottomNavigation(boolean restored) {
@@ -530,11 +509,11 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         };
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            registerReceiver(relaxedCountUpdateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(relaxedCountUpdateReceiver, filter);
-        }
+        ContextCompat.registerReceiver(
+                this,
+                relaxedCountUpdateReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     /**
@@ -577,7 +556,8 @@ public class MainActivity extends AppCompatActivity {
 
         // 如果有变更，发送广播通知UI更新
         if (hasChanges) {
-            Intent updateIntent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT);
+            Intent updateIntent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT)
+                    .setPackage(getPackageName());
             sendBroadcast(updateIntent);
             android.util.Log.d("MainActivity", "已完成 20:00 宽松额度非破坏性结算，通知UI更新");
         }

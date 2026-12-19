@@ -93,6 +93,7 @@ public class HomeNav extends Fragment implements
     // 倒计时相关
     private Handler countdownHandler;
     private Runnable countdownRunnable;
+    private android.app.AlertDialog appPickerLoadingDialog;
 
     @Nullable
     @Override
@@ -375,7 +376,7 @@ public class HomeNav extends Fragment implements
                 linkStart + linkText.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         message.setSpan(
-                new ForegroundColorSpan(ContextCompat.getColor(requireContext(), R.color.text_secondary)),
+                new ForegroundColorSpan(ContextCompat.getColor(requireContext(), R.color.text_tertiary)),
                 noteStart,
                 message.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -570,24 +571,44 @@ public class HomeNav extends Fragment implements
      * 弹出已安装 APP 选择器：先显示加载动画，在后台线程读取应用列表，加载完成后展示列表。
      * 已添加过的应用与本应用自身不出现在列表中。
      */
+    private void dismissAppPickerLoadingDialog() {
+        if (appPickerLoadingDialog != null) {
+            try {
+                if (appPickerLoadingDialog.isShowing()) {
+                    appPickerLoadingDialog.dismiss();
+                }
+            } catch (RuntimeException ignored) {
+            }
+            appPickerLoadingDialog = null;
+        }
+    }
+
     private void showInstalledAppPicker(java.util.function.Consumer<InstalledAppInfo> onPicked) {
+        dismissAppPickerLoadingDialog();
+        final Context appContext = requireContext().getApplicationContext();
+        final java.util.Set<String> existingPackages =
+                new java.util.HashSet<>(customAppManager.getCurrentAppOrderPackages());
         View loadingView = LayoutInflater.from(requireContext())
                 .inflate(R.layout.dialog_loading, null);
         android.app.AlertDialog loadingDialog = new android.app.AlertDialog.Builder(requireContext())
                 .setView(loadingView)
                 .setCancelable(false)
                 .create();
+        appPickerLoadingDialog = loadingDialog;
         loadingDialog.show();
 
         Handler mainHandler = new Handler(Looper.getMainLooper());
         new Thread(() -> {
-            List<InstalledAppInfo> allInstalled = loadInstalledApps();
+            List<InstalledAppInfo> allInstalled = loadInstalledApps(appContext, existingPackages);
             mainHandler.post(() -> {
-                // Fragment 已脱离时不再操作 UI
-                if (!isAdded()) {
+                dismissAppPickerLoadingDialog();
+                // Fragment 已脱离或 Activity 正在销毁时不再操作 UI
+                if (!isAdded()
+                        || getActivity() == null
+                        || getActivity().isFinishing()
+                        || getActivity().isDestroyed()) {
                     return;
                 }
-                loadingDialog.dismiss();
                 if (allInstalled.isEmpty()) {
                     UiFeedback.show(requireContext(), "未获取到可选择的应用");
                     return;
@@ -688,22 +709,24 @@ public class HomeNav extends Fragment implements
     /**
      * 读取系统中可启动的应用列表，排除本应用及已添加过的应用，按名称排序。
      */
-    private List<InstalledAppInfo> loadInstalledApps() {
+    private List<InstalledAppInfo> loadInstalledApps(
+            Context appContext,
+            java.util.Set<String> existingPackages) {
         List<InstalledAppInfo> result = new java.util.ArrayList<>();
-        android.content.pm.PackageManager pm = requireContext().getPackageManager();
+        android.content.pm.PackageManager pm = appContext.getPackageManager();
         android.content.Intent launcherIntent =
                 new android.content.Intent(android.content.Intent.ACTION_MAIN)
                         .addCategory(android.content.Intent.CATEGORY_LAUNCHER);
         List<android.content.pm.ResolveInfo> resolved =
                 pm.queryIntentActivities(launcherIntent, 0);
-        String ownPackage = requireContext().getPackageName();
+        String ownPackage = appContext.getPackageName();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (android.content.pm.ResolveInfo info : resolved) {
             if (info.activityInfo == null) continue;
             String pkg = info.activityInfo.packageName;
             if (pkg == null || pkg.equals(ownPackage)) continue;
             if (!seen.add(pkg)) continue;
-            if (customAppManager.isPackageNameExists(pkg)) continue;
+            if (existingPackages.contains(pkg)) continue;
             String label = info.loadLabel(pm).toString();
             android.graphics.drawable.Drawable icon = info.loadIcon(pm);
             result.add(new InstalledAppInfo(label, pkg, icon));
@@ -1877,6 +1900,7 @@ public class HomeNav extends Fragment implements
     @Override
     public void onDestroyView() {
         stopCountdown();
+        dismissAppPickerLoadingDialog();
         if (itemTouchHelper != null) {
             itemTouchHelper.attachToRecyclerView(null);
             itemTouchHelper = null;

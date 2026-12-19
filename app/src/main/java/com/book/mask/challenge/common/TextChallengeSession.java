@@ -2,6 +2,7 @@ package com.book.mask.challenge.common;
 
 import android.content.Context;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
@@ -37,8 +38,8 @@ final class TextChallengeSession implements ChallengeSession {
     private String currentQuestion = "";
     private boolean shown;
 
-    /** 当前题目开始作答的时刻；0 表示未开始。用于最短作答等待与答题记录的耗时统计。 */
-    private long questionStartTime = 0;
+    /** 当前题目开始作答的时刻（单调时钟）；0 表示未开始。用于最短作答等待与答题记录的耗时统计。 */
+    private long questionStartElapsedMs = 0;
 
     TextChallengeSession(
             Context context,
@@ -46,7 +47,8 @@ final class TextChallengeSession implements ChallengeSession {
             WindowManager windowManager,
             WindowManager.LayoutParams layoutParams,
             Handler handler,
-            ChallengeQuestionProvider questionProvider) {
+            ChallengeQuestionProvider questionProvider,
+            ChallengeManager.WindowFocusUpdater windowFocusUpdater) {
         this.handler = handler;
         this.questionProvider = questionProvider;
         this.viewController = new ChallengeViewController(
@@ -55,6 +57,7 @@ final class TextChallengeSession implements ChallengeSession {
                 windowManager,
                 layoutParams,
                 handler,
+                windowFocusUpdater,
                 new ChallengeViewController.Callbacks() {
                     @Override
                     public void onSubmit(String answer) {
@@ -101,9 +104,21 @@ final class TextChallengeSession implements ChallengeSession {
 
     @Override
     public void destroy() {
+        destroy(true);
+    }
+
+    void destroy(boolean updateWindowFlags) {
         shown = false;
         stopQuestionClock();
-        viewController.hide();
+        viewController.hide(updateWindowFlags);
+    }
+
+    void onWindowSuspended() {
+        viewController.onWindowSuspended();
+    }
+
+    void onWindowResumed() {
+        viewController.onWindowResumed();
     }
 
     private void handleCancel() {
@@ -114,8 +129,8 @@ final class TextChallengeSession implements ChallengeSession {
     }
 
     private void handleSubmitAnswer(String userAnswer) {
-        if (questionStartTime != 0
-                && System.currentTimeMillis() - questionStartTime < Const.MIN_ANSWER_DELAY_MS) {
+        if (questionStartElapsedMs != 0
+                && SystemClock.elapsedRealtime() - questionStartElapsedMs < Const.MIN_ANSWER_DELAY_MS) {
             viewController.showWaitHint();
             return;
         }
@@ -199,18 +214,18 @@ final class TextChallengeSession implements ChallengeSession {
     }
 
     private long computeElapsedSeconds() {
-        if (questionStartTime == 0) {
+        if (questionStartElapsedMs == 0) {
             return 0;
         }
-        return (System.currentTimeMillis() - questionStartTime) / 1000;
+        return Math.max(0L, (SystemClock.elapsedRealtime() - questionStartElapsedMs) / 1000L);
     }
 
     /** 记录当前题目的开始作答时刻，供最短作答等待与答题记录耗时使用（悬浮窗不展示计时）。 */
     private void startQuestionClock() {
-        questionStartTime = System.currentTimeMillis();
+        questionStartElapsedMs = SystemClock.elapsedRealtime();
     }
 
     private void stopQuestionClock() {
-        questionStartTime = 0;
+        questionStartElapsedMs = 0;
     }
 }

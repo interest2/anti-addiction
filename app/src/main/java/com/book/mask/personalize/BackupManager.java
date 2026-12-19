@@ -55,6 +55,7 @@ public class BackupManager {
             AppSettingsManager.KEY_TARGET_COMPLETION_DATE,     // 目标日期
             AppSettingsManager.KEY_REMINDER_STYLE,             // 大模型提醒风格
             AppSettingsManager.KEY_REMINDER_CUSTOM_STYLE,      // 自定义提醒风格
+            AppSettingsManager.KEY_REMINDER_CUSTOM_STYLES,     // 自定义提醒风格列表
             AppSettingsManager.KEY_GLOBAL_HINT_SOURCE,
             AppSettingsManager.KEY_GLOBAL_HINT_CUSTOM,
             AppSettingsManager.KEY_FLOATING_STRICT_REMINDER,   // 座右铭内容
@@ -161,7 +162,11 @@ public class BackupManager {
         boolean hasProfiles = profiles != null && !"[]".equals(profiles);
         Map<String, List<String>> customModels = providerStore.exportCustomModels();
         boolean hasModels = customModels != null && !customModels.isEmpty();
-        if (!hasProfiles && !hasModels) {
+        String activeProfileId = providerStore.exportActiveProfileId();
+        boolean hasCustomActive = activeProfileId != null
+                && !activeProfileId.trim().isEmpty()
+                && !ReminderProviderConfig.OFFICIAL_PROFILE_ID.equals(activeProfileId);
+        if (!hasProfiles && !hasModels && !hasCustomActive) {
             return null;
         }
         Map<String, Object> map = new LinkedHashMap<>();
@@ -170,6 +175,9 @@ public class BackupManager {
         }
         if (hasModels) {
             map.put("customModels", customModels);
+        }
+        if (activeProfileId != null && !activeProfileId.trim().isEmpty()) {
+            map.put("activeProfileId", activeProfileId);
         }
         return map;
     }
@@ -477,6 +485,21 @@ public class BackupManager {
             importSecrets(secrets, result);
         }
 
+        // 若备份携带了 activeProfileId 且为官方渠道或本地已具备对应密钥，则恢复激活项
+        if (reminderProvider != null && has(reminderProvider, "activeProfileId")) {
+            try {
+                String activeId = reminderProvider.get("activeProfileId").getAsString();
+                if (ReminderProviderConfig.OFFICIAL_PROFILE_ID.equals(activeId)) {
+                    providerStore.activateOfficial();
+                } else if (providerStore.getProfile(activeId) != null
+                        && new ProviderSecretStore(context).hasApiKey(activeId)) {
+                    providerStore.activate(activeId);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "恢复激活的 Provider 失败", e);
+            }
+        }
+
         // 手动导入备份说明用户已熟悉个性化设置，不再显示悬浮窗设置途径提示
         settings.putBoolean(AppSettingsManager.KEY_FLOATING_STRICT_REMINDER_SETTINGS_CLICKED, true)
                 .commit();
@@ -486,8 +509,13 @@ public class BackupManager {
             settings.putBoolean(AppSettingsManager.KEY_SENTINEL_DEFAULT_ALWAYS_MIGRATED, true)
                     .commit();
         }
+        com.book.mask.reminder.ReminderTextRepository.getInstance(context).onConfigurationChanged();
         com.book.mask.floating.FloatService.notifySentinelStateRefresh();
         com.book.mask.floating.FloatService.notifyScheduleChanged();
+        com.book.mask.floating.FloatService.notifyWechatBlockDelayChanged();
+        com.book.mask.floating.FloatService.notifyIntervalChanged();
+        com.book.mask.floating.FloatService.notifyHintSourceChanged();
+        com.book.mask.floating.FloatService.notifyReminderProviderChanged();
         return result;
     }
 
@@ -500,7 +528,7 @@ public class BackupManager {
         for (JsonElement el : arr) {
             try {
                 JsonObject o = el.getAsJsonObject();
-                boolean ok = manager.addCustomApp(
+                boolean ok = manager.upsertCustomApp(
                         o.get("appName").getAsString(),
                         o.get("packageName").getAsString(),
                         optString(o, "targetWord", ""),
@@ -652,18 +680,26 @@ public class BackupManager {
                     settings.putInt(PREFIX_HINT_GENERATION + pkg, o.get("hintGeneration").getAsInt());
                 }
                 if (has(o, "floatingTopOffset")) {
-                    settings.putInt(PREFIX_FLOATING_TOP + pkg, o.get("floatingTopOffset").getAsInt());
+                    appSettingsManager.setAppFloatingTopOffset(
+                            pkg, o.get("floatingTopOffset").getAsInt());
                 }
                 if (has(o, "floatingBottomOffset")) {
-                    settings.putInt(PREFIX_FLOATING_BOTTOM + pkg,
-                            o.get("floatingBottomOffset").getAsInt());
+                    appSettingsManager.setAppFloatingBottomOffset(
+                            pkg, o.get("floatingBottomOffset").getAsInt());
                 }
                 if (has(o, "monitoringEnabled")) {
                     settings.putBoolean(PREFIX_MONITORING + pkg,
                             o.get("monitoringEnabled").getAsBoolean());
                 }
                 if (has(o, "showInterval")) {
-                    settings.putInt(PREFIX_SHOW_INTERVAL + pkg, o.get("showInterval").getAsInt());
+                    CustomApp app = CustomAppManager.getInstance().getAppByPackageName(pkg);
+                    int interval = o.get("showInterval").getAsInt();
+                    if (app != null) {
+                        new RelaxManager(context).setAppInterval(app, interval);
+                    } else if (interval >= RelaxManager.MIN_VALID_INTERVAL_SECONDS
+                            && interval <= RelaxManager.MAX_VALID_INTERVAL_SECONDS) {
+                        settings.putInt(PREFIX_SHOW_INTERVAL + pkg, interval);
+                    }
                 }
                 if (CustomAppManager.WECHAT_PACKAGE.equals(pkg) && has(o, "blockDelaySeconds")) {
                     appSettingsManager.setWechatBlockDelaySeconds(
@@ -721,12 +757,41 @@ public class BackupManager {
     }
 
     private void importInts(JsonObject obj, String[] keys, ImportResult result) {
+        ChallengeSettingsManager challengeSettings = new ChallengeSettingsManager(context);
+        LeisureTimeManager leisureTimeManager = new LeisureTimeManager(context);
         for (String key : keys) {
             if (!has(obj, key)) {
                 continue;
             }
             try {
-                settings.putInt(key, obj.get(key).getAsInt()).commit();
+                int value = obj.get(key).getAsInt();
+                if (AppSettingsManager.KEY_FLOATING_TOP_OFFSET.equals(key)) {
+                    appSettingsManager.setFloatingTopOffset(value);
+                } else if (AppSettingsManager.KEY_FLOATING_BOTTOM_OFFSET.equals(key)) {
+                    appSettingsManager.setFloatingBottomOffset(value);
+                } else if (AppSettingsManager.KEY_FLOATING_STRICT_REMINDER_FONT_SIZE.equals(key)) {
+                    appSettingsManager.setFloatingStrictReminderFontSize(value);
+                } else if (AppSettingsManager.KEY_SENTINEL_WINDOW_MODE.equals(key)) {
+                    appSettingsManager.setSentinelWindowMode(value);
+                } else if (ChallengeSettingsManager.KEY_MATH_ADDITION_DIGITS.equals(key)) {
+                    challengeSettings.setMathAdditionDigits(value);
+                } else if (ChallengeSettingsManager.KEY_MATH_SUBTRACTION_DIGITS.equals(key)) {
+                    challengeSettings.setMathSubtractionDigits(value);
+                } else if (ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLIER_DIGITS.equals(key)) {
+                    challengeSettings.setMathMultiplicationMultiplierDigits(value);
+                } else if (ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLICAND_DIGITS.equals(key)) {
+                    challengeSettings.setMathMultiplicationMultiplicandDigits(value);
+                } else if (ChallengeSettingsManager.KEY_REASONING_DIFFICULTY_LEVEL.equals(key)) {
+                    challengeSettings.setReasoningDifficultyLevel(value);
+                } else if (ChallengeSettingsManager.KEY_CHALLENGE_SHOW_DELAY_SECONDS.equals(key)) {
+                    challengeSettings.setChallengeShowDelaySeconds(value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedTierMinutes(LeisureTimeManager.LeisureTier.LARGE, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedTierMinutes(LeisureTimeManager.LeisureTier.SHORT, value);
+                } else {
+                    settings.putInt(key, value).commit();
+                }
                 result.imported++;
             } catch (Exception e) {
                 result.skipped++;

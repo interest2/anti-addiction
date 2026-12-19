@@ -130,6 +130,11 @@ public final class ReminderProviderConfigStore {
         return mmkv.getString(KEY_PROFILES, "[]");
     }
 
+    /** 备份导出：返回当前激活的 Provider profileId。 */
+    public synchronized String exportActiveProfileId() {
+        return getActiveConfig().getProfileId();
+    }
+
     /**
      * 备份导入：按 profileId 逐条 upsert 合并 profiles，不改动当前激活项。
      * 密钥不在备份内，故不自动激活导入的自定义 Provider（避免运行时因缺密钥失败）。
@@ -149,15 +154,33 @@ public final class ReminderProviderConfigStore {
         List<ReminderProviderConfig> profiles = new ArrayList<>(Arrays.asList(readProfiles()));
         int count = 0;
         for (ReminderProviderConfig incoming : parsed) {
-            if (incoming == null || incoming.getProfileId() == null
-                    || ReminderProviderConfig.OFFICIAL_PROFILE_ID.equals(incoming.getProfileId())) {
+            if (incoming == null || incoming.getProfileId() == null) {
                 continue;
             }
-            int index = indexOf(profiles, incoming.getProfileId());
+            String profileId = incoming.getProfileId().trim();
+            if (profileId.isEmpty() || ReminderProviderConfig.OFFICIAL_PROFILE_ID.equals(profileId)) {
+                continue;
+            }
+            String presetId = incoming.getPresetId() == null || incoming.getPresetId().trim().isEmpty()
+                    ? ProviderPresetCatalog.CUSTOM_PRESET_ID
+                    : incoming.getPresetId().trim();
+            ReminderProviderConfig sanitized = new ReminderProviderConfig(
+                    profileId,
+                    presetId,
+                    ReminderProviderConfig.ProviderType.OPENAI_CHAT,
+                    incoming.getProviderName(),
+                    incoming.getEndpointUrl(),
+                    incoming.getModel(),
+                    incoming.getConfigRevision(),
+                    incoming.getLastVerifiedAt());
+            if (ReminderProviderConfigValidator.validateProfile(sanitized) != null) {
+                continue;
+            }
+            int index = indexOf(profiles, sanitized.getProfileId());
             if (index < 0) {
-                profiles.add(incoming);
+                profiles.add(sanitized);
             } else {
-                profiles.set(index, incoming);
+                profiles.set(index, sanitized);
             }
             count++;
         }
@@ -237,7 +260,7 @@ public final class ReminderProviderConfigStore {
         }
         int count = 0;
         for (Map.Entry<String, List<String>> entry : customModels.entrySet()) {
-            if (entry.getKey() == null || entry.getKey().isEmpty()) {
+            if (entry.getKey() == null || entry.getKey().isEmpty() || entry.getValue() == null) {
                 continue;
             }
             for (String model : entry.getValue()) {
@@ -250,12 +273,25 @@ public final class ReminderProviderConfigStore {
         return count;
     }
 
-    private ReminderProviderConfig[] readProfiles() {        String json = mmkv.getString(KEY_PROFILES, "[]");
+    private ReminderProviderConfig[] readProfiles() {
+        String json = mmkv.getString(KEY_PROFILES, "[]");
         try {
             ReminderProviderConfig[] profiles = gson.fromJson(
                     json,
                     ReminderProviderConfig[].class);
-            return profiles == null ? new ReminderProviderConfig[0] : profiles;
+            if (profiles == null) {
+                return new ReminderProviderConfig[0];
+            }
+            List<ReminderProviderConfig> valid = new ArrayList<>();
+            for (ReminderProviderConfig profile : profiles) {
+                if (profile != null
+                        && profile.getProfileId() != null
+                        && !profile.getProfileId().trim().isEmpty()
+                        && profile.getProviderType() != null) {
+                    valid.add(profile);
+                }
+            }
+            return valid.toArray(new ReminderProviderConfig[0]);
         } catch (JsonSyntaxException e) {
             return new ReminderProviderConfig[0];
         }

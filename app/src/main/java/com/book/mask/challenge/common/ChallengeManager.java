@@ -28,6 +28,10 @@ public class ChallengeManager {
         }
     }
 
+    public interface WindowFocusUpdater {
+        void setChallengeFocusable(boolean focusable);
+    }
+
     private final Handler handler;
     private final FloatService accessibilityService;
     private final ChallengeQuestionProvider questionProvider;
@@ -43,7 +47,8 @@ public class ChallengeManager {
             WindowManager windowManager,
             WindowManager.LayoutParams layoutParams,
             Handler handler,
-            FloatService accessibilityService) {
+            FloatService accessibilityService,
+            WindowFocusUpdater windowFocusUpdater) {
         this.handler = handler;
         this.accessibilityService = accessibilityService;
         this.questionProvider = new ChallengeQuestionProvider(context);
@@ -53,7 +58,8 @@ public class ChallengeManager {
                 windowManager,
                 layoutParams,
                 handler,
-                questionProvider);
+                questionProvider,
+                windowFocusUpdater);
         this.textSession.setCallbacks(new TextChallengeSession.Callbacks() {
             @Override
             public void onCorrect() {
@@ -102,11 +108,23 @@ public class ChallengeManager {
         }
 
         challengeActive = false;
-        textSession.destroy();
+        textSession.destroy(true);
         if (accessibilityService != null) {
             accessibilityService.onChallengeEnd();
         }
         Log.d(TAG, "隐藏答题验证界面");
+    }
+
+    public void onWindowSuspended() {
+        if (challengeActive) {
+            textSession.onWindowSuspended();
+        }
+    }
+
+    public void onWindowResumed() {
+        if (challengeActive) {
+            textSession.onWindowResumed();
+        }
     }
 
     /** 永久移除悬浮窗时释放答题会话持有的资源。 */
@@ -114,7 +132,7 @@ public class ChallengeManager {
         boolean wasActive = challengeActive;
         challengeActive = false;
         listener = null;
-        textSession.destroy();
+        textSession.destroy(false);
         if (wasActive && accessibilityService != null) {
             accessibilityService.onChallengeEnd();
         }

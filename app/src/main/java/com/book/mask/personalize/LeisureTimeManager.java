@@ -17,6 +17,7 @@ public class LeisureTimeManager {
     public static final int RELAXED_SHORT_DAILY_LIMIT = 1;       // 小档每日次数
     public static final int RELAXED_DAILY_TOTAL = 3;             // 每天总次数
     private static final long RELAXED_TRIGGER_COOLDOWN_MILLIS = 3 * 60 * 60_000L;
+    private static final long CLOCK_ROLLBACK_TOLERANCE_MS = 5_000L;
     private static final int EIGHT_PM_HOUR = 20;
 
     // 严格版固定档位：仅 2 分钟一档，每天最多 3 次
@@ -366,10 +367,23 @@ public class LeisureTimeManager {
     }
 
     public long getRelaxedTriggerCooldownRemainingMillis() {
-        return Math.max(
-                0,
-                mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0)
-                        - System.currentTimeMillis());
+        long cooldownUntil = mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0L);
+        if (cooldownUntil <= 0L) {
+            return 0L;
+        }
+        long now = System.currentTimeMillis();
+        long remaining = cooldownUntil - now;
+        if (remaining <= 0L) {
+            return 0L;
+        }
+        if (remaining > RELAXED_TRIGGER_COOLDOWN_MILLIS + CLOCK_ROLLBACK_TOLERANCE_MS) {
+            // 系统时间回拨时钳制到最大 3 小时冷却，避免长期锁死免答题
+            mmkv.putLong(
+                    KEY_LEISURE_RELAXED_COOLDOWN_UNTIL,
+                    now + RELAXED_TRIGGER_COOLDOWN_MILLIS).commit();
+            return RELAXED_TRIGGER_COOLDOWN_MILLIS;
+        }
+        return Math.min(remaining, RELAXED_TRIGGER_COOLDOWN_MILLIS);
     }
 
     public boolean isLeisureTimeActive(LeisureMode mode) {
@@ -567,9 +581,25 @@ public class LeisureTimeManager {
     }
 
     public long getLeisureTimeRemainingMillis(LeisureMode mode) {
-        long remainingMillis = mmkv.getLong(getLeisureActiveUntilKey(mode), 0)
-                - System.currentTimeMillis();
-        return Math.max(remainingMillis, 0);
+        String key = getLeisureActiveUntilKey(mode);
+        long activeUntil = mmkv.getLong(key, 0L);
+        if (activeUntil <= 0L) {
+            return 0L;
+        }
+        long now = System.currentTimeMillis();
+        long remaining = activeUntil - now;
+        if (remaining <= 0L) {
+            return 0L;
+        }
+        long maxAllowedMs = (mode == LeisureMode.STRICT
+                ? STRICT_LEISURE_DURATION_MINUTES
+                : LeisureTier.LARGE.getMaxMinutes()) * 60_000L;
+        if (remaining > maxAllowedMs + CLOCK_ROLLBACK_TOLERANCE_MS) {
+            // 系统时间回拨/先调快再回调时立即失效，避免免答题无限期延续
+            mmkv.putLong(key, 0L).commit();
+            return 0L;
+        }
+        return Math.min(remaining, maxAllowedMs);
     }
 
     private static String getLeisureActiveUntilKey(LeisureMode mode) {
