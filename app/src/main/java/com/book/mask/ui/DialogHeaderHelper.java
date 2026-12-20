@@ -60,6 +60,7 @@ public final class DialogHeaderHelper {
                 .create();
         closeBtn.setOnClickListener(v -> dialog.cancel());
         bindAutoDismissOnDestroy(dialog, header, ctx);
+        DialogOutsideDismissCoordinator.attach(dialog, ctx);
         return dialog;
     }
 
@@ -70,7 +71,15 @@ public final class DialogHeaderHelper {
         closeBtn.setOnClickListener(v -> dialog.cancel());
         dialog.setCustomTitle(header);
         bindAutoDismissOnDestroy(dialog, header, ctx);
+        DialogOutsideDismissCoordinator.attach(dialog, ctx);
         return header;
+    }
+
+    public static void setCanceledOnTouchOutside(Dialog dialog, boolean cancel) {
+        if (dialog == null) {
+            return;
+        }
+        DialogOutsideDismissCoordinator.setCanceledOnTouchOutside(dialog, cancel);
     }
 
     public static void setCloseButtonEnabled(android.app.AlertDialog dialog, boolean enabled) {
@@ -96,6 +105,7 @@ public final class DialogHeaderHelper {
                 .create();
         closeBtn.setOnClickListener(v -> dialog.cancel());
         bindAutoDismissOnDestroy(dialog, header, builder.getContext());
+        DialogOutsideDismissCoordinator.attach(dialog, builder.getContext());
         return dialog;
     }
 

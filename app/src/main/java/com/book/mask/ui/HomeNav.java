@@ -1,6 +1,5 @@
 package com.book.mask.ui;
 
-import android.annotation.SuppressLint;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,12 +20,8 @@ import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.TextView;
@@ -1065,7 +1060,6 @@ public class HomeNav extends Fragment implements
         showAppConfigDialog(dialog, refreshIntervalState);
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     private void showAppConfigDialog(android.app.AlertDialog dialog, Runnable refreshIntervalState) {
         Lifecycle lifecycle = getViewLifecycleOwner().getLifecycle();
         LifecycleEventObserver resumeRefreshObserver = (source, event) -> {
@@ -1080,81 +1074,8 @@ public class HomeNav extends Fragment implements
                 appConfigDialog = null;
             }
         });
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        }
         dialog.show();
         appConfigDialog = dialog;
-        if (window != null) {
-            dimWhenFocused(dialog, window);
-        }
-
-        // 系统的窗口边界包含透明边距，按实际内容（含标题栏）的边界响应背景轻点。
-        View content = dialog.findViewById(android.R.id.content);
-        if (content != null) {
-            content.getRootView().setOnTouchListener((v, event) ->
-                    event.getActionMasked() == MotionEvent.ACTION_DOWN
-                            && cancelIfOutside(dialog, content, event.getRawX(), event.getRawY()));
-        }
-    }
-
-    // 暗层先于弹窗接管输入时，系统可能将发给首页的触摸判为被遮挡并丢弃。
-    private static void dimWhenFocused(android.app.AlertDialog dialog, Window window) {
-        View decor = window.getDecorView();
-        decor.getViewTreeObserver().addOnWindowFocusChangeListener(new ViewTreeObserver.OnWindowFocusChangeListener() {
-            @Override
-            public void onWindowFocusChanged(boolean hasFocus) {
-                if (hasFocus) {
-                    decor.getViewTreeObserver().removeOnWindowFocusChangeListener(this);
-                    if (dialog.isShowing()) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                    }
-                }
-            }
-        });
-    }
-
-    // 弹窗首帧显示前，紧接着的短按仍可能发给首页。等布局完成再判定，避免点穿卡片。
-    boolean consumeAppConfigBackgroundTouch(MotionEvent event) {
-        android.app.AlertDialog dialog = appConfigDialog;
-        if (dialog == null || !dialog.isShowing()) {
-            return false;
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            float x = event.getRawX();
-            float y = event.getRawY();
-            View content = dialog.findViewById(android.R.id.content);
-            if (content != null) {
-                if (content.isLaidOut()) {
-                    cancelIfOutside(dialog, content, x, y);
-                } else {
-                    content.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-                        @Override
-                        public void onLayoutChange(View v, int left, int top, int right, int bottom,
-                                int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                            content.removeOnLayoutChangeListener(this);
-                            content.post(() -> cancelIfOutside(dialog, content, x, y));
-                        }
-                    });
-                }
-            }
-        }
-        return true;
-    }
-
-    private static boolean cancelIfOutside(android.app.AlertDialog dialog, View content, float x, float y) {
-        if (!dialog.isShowing() || !content.isLaidOut()) {
-            return false;
-        }
-        int[] origin = new int[2];
-        content.getLocationOnScreen(origin);
-        if (x >= origin[0] && x < origin[0] + content.getWidth()
-                && y >= origin[1] && y < origin[1] + content.getHeight()) {
-            return false;
-        }
-        dialog.cancel();
-        return true;
     }
 
     private void updateIntervalSettingValues(

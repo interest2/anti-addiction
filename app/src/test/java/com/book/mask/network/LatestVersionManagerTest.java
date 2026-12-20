@@ -7,7 +7,9 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class LatestVersionManagerTest {
     private String originalVersion;
@@ -47,5 +49,32 @@ public class LatestVersionManagerTest {
                 "https://gitee.com/interest2/anti-addiction/releases/download/v2.8.0/app-release.apk",
                 LatestVersionManager.buildLatestApkDownloadUrl("2.8.0")
         );
+    }
+
+    @Test
+    public void shouldShowUpdateBadgeWhenNewVersionNotIgnored() {
+        assertTrue(LatestVersionManager.shouldShowUpdateBadge("2.8.0", "2.7.0", ""));
+        assertTrue(LatestVersionManager.shouldShowUpdateBadge("2.8.0", "2.7.0", null));
+    }
+
+    @Test
+    public void shouldSuppressUpdateBadgeForIgnoredOrOlderVersion() {
+        assertFalse(LatestVersionManager.shouldShowUpdateBadge("2.8.0", "2.7.0", "2.8.0"));
+        assertFalse(LatestVersionManager.shouldShowUpdateBadge("2.8.0", "2.7.0", "2.8"));
+        assertFalse(LatestVersionManager.shouldShowUpdateBadge("2.8.0", "2.7.0", "2.9.0"));
+    }
+
+    @Test
+    public void shouldShowUpdateBadgeAgainWhenNewerVersionArrives() {
+        assertTrue(LatestVersionManager.shouldShowUpdateBadge("2.8.1", "2.7.0", "2.8.0"));
+        assertTrue(LatestVersionManager.shouldShowUpdateBadge("2.9.0", "2.7.0", "2.8.0"));
+    }
+
+    @Test
+    public void shouldHideUpdateBadgeWhenNoUpdateOrInvalidVersion() {
+        assertFalse(LatestVersionManager.shouldShowUpdateBadge("2.7.0", "2.7.0", ""));
+        assertFalse(LatestVersionManager.shouldShowUpdateBadge("2.6.0", "2.7.0", ""));
+        assertFalse(LatestVersionManager.shouldShowUpdateBadge("获取失败", "2.7.0", ""));
+        assertFalse(LatestVersionManager.shouldShowUpdateBadge("2.8.0", "未成功获取", ""));
     }
 }

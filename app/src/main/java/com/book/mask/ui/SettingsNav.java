@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
+import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.personalize.BackupManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.config.Share;
@@ -53,6 +54,7 @@ public class SettingsNav extends Fragment {
     private static final int REQUEST_WRITE_EXTERNAL_STORAGE = 1001;
     private static final String APPRECIATE_IMAGE_FILE_NAME = "appreciate_1.jpg";
 
+    private AppSettingsManager appSettingsManager;
     private RelaxManager relaxManager;
     private SettingsDialogManager settingsDialogManager;
 
@@ -88,6 +90,7 @@ public class SettingsNav extends Fragment {
         View view = inflater.inflate(R.layout.fragment_settings, container, false);
         
         // 初始化设置管理器
+        appSettingsManager = new AppSettingsManager(requireContext());
         relaxManager = new RelaxManager(requireContext());
         settingsDialogManager = new SettingsDialogManager(requireContext(), relaxManager);
 
@@ -419,10 +422,27 @@ public class SettingsNav extends Fragment {
                 .setView(dialogView);
         android.app.AlertDialog versionDialog = DialogHeaderHelper.createClosable(builder, R.string.version_update);
         Button downloadButton = dialogView.findViewById(R.id.btn_latest_apk);
+        TextView ignoreButton = dialogView.findViewById(R.id.btn_ignore_version);
+        updateIgnoreButtonVisibility(ignoreButton);
+        ignoreButton.setOnClickListener(v -> {
+            String remoteVersion = Share.latestVersion;
+            if (!LatestVersionManager.isValidVersion(remoteVersion)) {
+                return;
+            }
+            String ignoredVersion = remoteVersion.trim();
+            appSettingsManager.setIgnoredUpdateVersion(ignoredVersion);
+            View rootView = getView();
+            if (rootView != null) {
+                updateVersionBadge(rootView);
+            }
+            versionDialog.dismiss();
+            UiFeedback.show(requireContext(), "已忽略版本 " + ignoredVersion);
+        });
         downloadButton.setOnClickListener(v -> downloadLatestApk(
                 versionDialog,
                 versionDetail,
-                downloadButton
+                downloadButton,
+                ignoreButton
         ));
 
         versionDialog.show();
@@ -459,7 +479,8 @@ public class SettingsNav extends Fragment {
 
     private void downloadLatestApk(android.app.AlertDialog versionDialog,
                                    TextView versionDetail,
-                                   Button downloadButton) {
+                                   Button downloadButton,
+                                   TextView ignoreButton) {
         String freshVersion = LatestVersionManager.getFreshLatestVersion();
         if (freshVersion != null) {
             requestApkDownload(freshVersion, versionDialog, versionDetail);
@@ -480,6 +501,7 @@ public class SettingsNav extends Fragment {
                     downloadButton.setEnabled(true);
                     downloadButton.setText(R.string.download_latest_apk);
                     versionDetail.setText(buildVersionDetail());
+                    updateIgnoreButtonVisibility(ignoreButton);
                 }
                 if (view != null) {
                     updateVersionBadge(view);
@@ -590,48 +612,21 @@ public class SettingsNav extends Fragment {
         }
     }
 
+    private void updateIgnoreButtonVisibility(View ignoreButton) {
+        ignoreButton.setVisibility(shouldShowUpdateBadge() ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean shouldShowUpdateBadge() {
+        return LatestVersionManager.shouldShowUpdateBadge(
+                Share.latestVersion,
+                getLocalVersion(),
+                appSettingsManager.getIgnoredUpdateVersion()
+        );
+    }
+
     private void updateVersionBadge(View view) {
-        boolean hasUpdate = false;
-        String remoteVersion = Share.latestVersion;
-        if (LatestVersionManager.isValidVersion(remoteVersion)) {
-            hasUpdate = compareVersion(remoteVersion, getLocalVersion()) > 0;
-        }
-
         View redDot = view.findViewById(R.id.iv_version_update_red_dot);
-        redDot.setVisibility(hasUpdate ? View.VISIBLE : View.GONE);
-    }
-
-    /**
-     * 比较两个形如 "2.8.0" 的版本号。
-     * 返回正数表示 left 更新（更大），0 表示相等，负数表示 left 更旧。
-     * 任一版本无法解析为数字段时，回退为字符串不等即视为有更新。
-     */
-    private static int compareVersion(String left, String right) {
-        String[] leftParts = left.trim().split("\\.");
-        String[] rightParts = right.trim().split("\\.");
-        int length = Math.max(leftParts.length, rightParts.length);
-        for (int i = 0; i < length; i++) {
-            Integer leftPart = parseVersionPart(leftParts, i);
-            Integer rightPart = parseVersionPart(rightParts, i);
-            if (leftPart == null || rightPart == null) {
-                return 0;
-            }
-            if (!leftPart.equals(rightPart)) {
-                return leftPart > rightPart ? 1 : -1;
-            }
-        }
-        return 0;
-    }
-
-    private static Integer parseVersionPart(String[] parts, int index) {
-        if (index >= parts.length) {
-            return 0;
-        }
-        try {
-            return Integer.parseInt(parts[index].trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        redDot.setVisibility(shouldShowUpdateBadge() ? View.VISIBLE : View.GONE);
     }
 
     private boolean isVersionStatusPending() {

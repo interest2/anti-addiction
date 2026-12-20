@@ -45,7 +45,7 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.tencent.mmkv.MMKV;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements DialogOutsideDismissCoordinator.Host {
 
     private static final int NO_PENDING_PERMISSION_REQUEST = 0;
     private static final int REQUEST_OVERLAY_PERMISSION = 1001;
@@ -71,6 +71,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean autoAccessibilityGuided = false;
     private final Handler themeSyncHandler = new Handler(Looper.getMainLooper());
     private final Runnable delayedThemeSync = () -> AppThemeManager.applyNightMode(this);
+    private final DialogOutsideDismissCoordinator dialogOutsideDismissCoordinator =
+            new DialogOutsideDismissCoordinator();
     private PowerSaveModeDetector.Subscription powerSaveSubscription;
 
     @Override
@@ -393,11 +395,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public DialogOutsideDismissCoordinator getDialogOutsideDismissCoordinator() {
+        return dialogOutsideDismissCoordinator;
+    }
+
+    @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
-        HomeNav activeHomeNav = (homeNav != null && homeNav.isAdded())
-                ? homeNav
-                : resolveActiveHomeNav();
-        if (activeHomeNav != null && activeHomeNav.consumeAppConfigBackgroundTouch(event)) {
+        if (dialogOutsideDismissCoordinator.consumeTouch(event)) {
             return true;
         }
         return super.dispatchTouchEvent(event);

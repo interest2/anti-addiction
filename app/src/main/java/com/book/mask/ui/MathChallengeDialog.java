@@ -153,7 +153,7 @@ public final class MathChallengeDialog {
                     cancelButton.setEnabled(false);
                     DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
                     dialog.setCancelable(false);
-                    dialog.setCanceledOnTouchOutside(false);
+                    DialogHeaderHelper.setCanceledOnTouchOutside(dialog, false);
                     UiFeedback.showTemporaryText(
                             resultText,
                             "✅ 验证通过！",
