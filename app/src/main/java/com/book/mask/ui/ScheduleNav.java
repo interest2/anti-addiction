@@ -1,6 +1,7 @@
 package com.book.mask.ui;
 
 import android.app.AlertDialog;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -39,7 +40,7 @@ import java.util.UUID;
  *
  * <p>两个模式始终可见，只有实际采用的模式显示「当前模式」。勾选框表示时段是否被选用，
  * 只有指定时段模式启用后才参与管控。
- * 同时开启的时段不允许在整周时间轴上重叠（关闭的备用时段不受限）；开启冲突时段时自动关闭重叠的旧时段。
+ * 同时选用的时段不允许在整周时间轴上重叠；未勾选的备用时段允许重叠保存，勾选或启用时严格拦截提示。
  * 首次启用指定时段免验证；后续减少防沉迷总时长或放宽 24 小时内管控须立即答对 1 道最高难度算术题。
  */
 public class ScheduleNav extends Fragment {
@@ -129,17 +130,16 @@ public class ScheduleNav extends Fragment {
     }
 
     private void enableCustomMode(ScheduleConfig committed) {
-        List<ScheduleRule> candidateRules = copyRules(committed.getRules());
-        int autoDisabled = 0;
-        for (int i = 0; i < candidateRules.size(); i++) {
-            if (candidateRules.get(i).isEnabled()) {
-                autoDisabled += ScheduleManager.disableOverlappingEnabledRules(candidateRules, i);
-            }
+        ScheduleRule[] conflictPair = ScheduleManager.findFirstOverlappingEnabledRulePair(
+                committed.getRules());
+        if (conflictPair != null) {
+            showOverlapConflictDialog(conflictPair[1], conflictPair[0]);
+            return;
         }
-        String message = autoDisabled > 0
-                ? "已启用指定时段，已自动取消重叠时段"
-                : "已启用指定时段";
-        submitConfig(new ScheduleConfig(true, candidateRules), message, this::renderAll);
+        submitConfig(
+                new ScheduleConfig(true, copyRules(committed.getRules())),
+                "已启用指定时段",
+                this::renderAll);
     }
 
     private void addRule() {
@@ -159,19 +159,18 @@ public class ScheduleNav extends Fragment {
 
     private void renderAll() {
         ScheduleConfig config = scheduleManager.getCommittedConfig();
-        boolean custom = config.hasEffectiveSchedule();
-        List<ScheduleRule> rules = config.getRules();
-        renderModeHeader(allDayHeader, !custom);
-        renderModeHeader(customHeader, custom);
+        boolean customActive = config.hasEffectiveSchedule();
+        renderModeHeader(allDayHeader, !customActive);
+        renderModeHeader(customHeader, customActive);
         TextView allDaySummary = allDayHeader.findViewById(R.id.tv_mode_summary);
-        allDaySummary.setText(custom ? "每天 24 小时" : "每天 24 小时生效");
+        allDaySummary.setText(customActive ? "每天 24 小时" : "每天 24 小时生效");
         statusHandler.removeCallbacks(statusRefreshRunnable);
-        if (custom) {
+        if (customActive) {
             refreshStatusSummary();
         } else {
-            renderCustomSetup(config, rules.isEmpty());
+            renderCustomSetup(config);
         }
-        renderRulesSection(rules, custom);
+        renderRulesSection(config);
     }
 
     private void renderModeHeader(View header, boolean current) {
@@ -184,11 +183,11 @@ public class ScheduleNav extends Fragment {
         header.findViewById(R.id.btn_enable_mode).setVisibility(current ? View.GONE : View.VISIBLE);
     }
 
-    private void renderCustomSetup(ScheduleConfig config, boolean empty) {
+    private void renderCustomSetup(ScheduleConfig config) {
         TextView summary = customHeader.findViewById(R.id.tv_mode_summary);
         MaterialButton enable = customHeader.findViewById(R.id.btn_enable_mode);
         int selected = config.getEnabledValidRuleCount();
-        if (empty) {
+        if (config.getRules().isEmpty()) {
             summary.setText("仅在所选时段内管控");
             enable.setText("添加并启用");
             enable.setContentDescription("添加并启用指定时段");
@@ -198,7 +197,7 @@ public class ScheduleNav extends Fragment {
                     ? "勾选时段后自动启用" : "请先勾选要使用的时段");
             enable.setVisibility(View.GONE);
         } else {
-            summary.setText("已选 " + selected + " 个时段，启用后生效");
+            summary.setText("未启用 · 已选 " + selected + " 段");
             enable.setText("启用");
             enable.setContentDescription("启用指定时段");
         }
@@ -214,7 +213,10 @@ public class ScheduleNav extends Fragment {
         }
     }
 
-    private void renderRulesSection(List<ScheduleRule> rules, boolean custom) {
+    private void renderRulesSection(ScheduleConfig config) {
+        List<ScheduleRule> rules = config.getRules();
+        boolean customActive = config.hasEffectiveSchedule();
+        int secondary = requireContext().getColor(R.color.text_secondary);
         rulesContainer.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(requireContext());
         for (int i = 0; i < rules.size(); i++) {
@@ -227,8 +229,11 @@ public class ScheduleNav extends Fragment {
 
             timeRange.setText(rule.formatTimeRange());
             daysSummary.setText(rule.formatDaysSummary());
-            if (!custom || !rule.isEnabled()) {
-                timeRange.setTextColor(requireContext().getColor(R.color.text_secondary));
+            if (!customActive || !rule.isEnabled()) {
+                timeRange.setTextColor(secondary);
+            }
+            if (!customActive) {
+                checkbox.setButtonTintList(ColorStateList.valueOf(secondary));
             }
             checkbox.setContentDescription("选用" + daysSummary.getText() + " " + timeRange.getText());
             checkbox.setChecked(rule.isEnabled());
@@ -253,18 +258,22 @@ public class ScheduleNav extends Fragment {
             renderAll();
             return;
         }
-        candidateRules.get(index).setEnabled(isChecked);
-        int autoDisabled = 0;
         if (isChecked) {
-            autoDisabled = ScheduleManager.disableOverlappingEnabledRules(candidateRules, index);
+            ScheduleRule target = candidateRules.get(index);
+            ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
+                    candidateRules, target, index);
+            if (conflict != null) {
+                renderAll();
+                showOverlapConflictDialog(target, conflict);
+                return;
+            }
         }
+        candidateRules.get(index).setEnabled(isChecked);
         boolean targetModeEnabled = committed.isScheduleModeEnabled();
         ScheduleConfig candidateConfig = new ScheduleConfig(targetModeEnabled, candidateRules);
         String message;
         if (targetModeEnabled && !candidateConfig.hasEffectiveSchedule()) {
             message = "未选用时段，已切回全天管控";
-        } else if (autoDisabled > 0) {
-            message = "已选用时段，已自动取消重叠时段";
         } else if (isChecked && !targetModeEnabled) {
             message = "已勾选，启用指定时段后生效";
         } else if (isChecked && !committed.hasEffectiveSchedule()) {
@@ -273,6 +282,15 @@ public class ScheduleNav extends Fragment {
             message = isChecked ? "已选用时段" : "已取消勾选";
         }
         submitConfig(candidateConfig, message, this::renderAll);
+    }
+
+    private void showOverlapConflictDialog(ScheduleRule target, ScheduleRule conflict) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
+                .setMessage("「" + target.formatTimeRange() + "（" + target.formatDaysSummary() + "）」"
+                        + "与已选用的「" + conflict.formatTimeRange() + "（" + conflict.formatDaysSummary() + "）」"
+                        + "存在时间重叠。\n\n请先取消勾选冲突时段，或点击时段调整时间与重复日期后再启用。")
+                .setPositiveButton("知道了", null);
+        DialogHeaderHelper.createClosable(builder, "时段重叠无法启用").show();
     }
 
     private void confirmDeleteRule(int index, ScheduleRule rule) {
@@ -400,21 +418,29 @@ public class ScheduleNav extends Fragment {
                     tvError.setVisibility(View.VISIBLE);
                     return;
                 }
-                if (hasDuplicateTimeRange(currentRules, editingRule, replaceIndex)) {
-                    tvError.setText("已存在相同时段，可直接点击原卡片修改");
+                if (hasExactDuplicateRule(currentRules, editingRule, replaceIndex)) {
+                    tvError.setText("已存在完全相同的时段");
                     tvError.setVisibility(View.VISIBLE);
                     return;
                 }
-                if (editingRule.isEnabled()) {
+                boolean savedAsDisabledDueToOverlap = false;
+                if (replaceIndex >= 0 && editingRule.isEnabled()) {
                     ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
                             currentRules, editingRule, replaceIndex);
                     if (conflict != null) {
-                        tvError.setText("与已开启的「"
+                        tvError.setText("与已选用的「"
                                 + conflict.formatTimeRange()
                                 + "（" + conflict.formatDaysSummary()
-                                + "）」时间重叠，请调整时间或重复日期");
+                                + "）」时间重叠，请先取消勾选或调整时间/重复日期");
                         tvError.setVisibility(View.VISIBLE);
                         return;
+                    }
+                } else if (replaceIndex < 0) {
+                    ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
+                            currentRules, editingRule, -1);
+                    if (conflict != null) {
+                        editingRule.setEnabled(false);
+                        savedAsDisabledDueToOverlap = true;
                     }
                 }
                 boolean wasEmpty = currentRules.isEmpty();
@@ -428,7 +454,10 @@ public class ScheduleNav extends Fragment {
                 boolean targetModeEnabled;
                 String message;
                 Runnable cancelCallback = this::renderAll;
-                if (committed.isScheduleModeEnabled()) {
+                if (savedAsDisabledDueToOverlap) {
+                    targetModeEnabled = committed.isScheduleModeEnabled();
+                    message = "已添加时段（与已选时段重叠，暂未启用）";
+                } else if (committed.isScheduleModeEnabled()) {
                     targetModeEnabled = true;
                     message = replaceIndex >= 0 ? "已更新时段" : "已添加时段";
                 } else if (wasEmpty) {
@@ -455,7 +484,7 @@ public class ScheduleNav extends Fragment {
         dialog.show();
     }
 
-    private static boolean hasDuplicateTimeRange(List<ScheduleRule> rules,
+    private static boolean hasExactDuplicateRule(List<ScheduleRule> rules,
                                                  ScheduleRule candidate,
                                                  int ignoreIndex) {
         for (int i = 0; i < rules.size(); i++) {
@@ -464,7 +493,8 @@ public class ScheduleNav extends Fragment {
             }
             ScheduleRule existing = rules.get(i);
             if (existing.getStartMinuteOfDay() == candidate.getStartMinuteOfDay()
-                    && existing.getEndMinuteOfDay() == candidate.getEndMinuteOfDay()) {
+                    && existing.getEndMinuteOfDay() == candidate.getEndMinuteOfDay()
+                    && existing.getDaysOfWeekMask() == candidate.getDaysOfWeekMask()) {
                 return true;
             }
         }

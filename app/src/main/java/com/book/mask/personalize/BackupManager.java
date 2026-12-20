@@ -301,10 +301,13 @@ public class BackupManager {
                         .put("monitoringEnabled", settings.getBoolean(key, false));
             } else if (key.startsWith(PREFIX_SHOW_INTERVAL)) {
                 String pkg = key.substring(PREFIX_SHOW_INTERVAL.length());
-                relaxManager.settlePendingStrictReset(pkg);
+                relaxManager.settleAppIntervalForCurrentQuotaDay(pkg);
+                int storedInterval = settings.getInt(key, RelaxManager.getMaxStrictInterval());
+                int exportedInterval = storedInterval > RelaxManager.getMaxStrictInterval()
+                        ? RelaxManager.getMaxStrictInterval()
+                        : storedInterval;
                 perApp(byPackage, pkg)
-                        .put("showInterval",
-                                settings.getInt(key, RelaxManager.getMaxStrictInterval()));
+                        .put("showInterval", exportedInterval);
             }
         }
         // 剔除孤儿包名：删除自定义 APP 但残留的每-APP 设置，不应污染备份。
@@ -696,13 +699,13 @@ public class BackupManager {
                             o.get("monitoringEnabled").getAsBoolean());
                 }
                 if (has(o, "showInterval")) {
-                    CustomApp app = CustomAppManager.getInstance().getAppByPackageName(pkg);
                     int interval = o.get("showInterval").getAsInt();
-                    if (app != null) {
-                        new RelaxManager(context).setAppInterval(app, interval);
-                    } else if (interval >= RelaxManager.MIN_VALID_INTERVAL_SECONDS
+                    if (interval >= RelaxManager.MIN_VALID_INTERVAL_SECONDS
                             && interval <= RelaxManager.MAX_VALID_INTERVAL_SECONDS) {
-                        settings.putInt(PREFIX_SHOW_INTERVAL + pkg, interval);
+                        int importedInterval = interval > RelaxManager.getMaxStrictInterval()
+                                ? RelaxManager.getMaxStrictInterval()
+                                : interval;
+                        new RelaxManager(context).setAppIntervalByPackage(pkg, importedInterval);
                     }
                 }
                 if (CustomAppManager.WECHAT_PACKAGE.equals(pkg) && has(o, "blockDelaySeconds")) {

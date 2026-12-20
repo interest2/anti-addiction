@@ -682,35 +682,8 @@ public class FloatingWindowManager {
             // 显示动态文字和时间间隔信息
             CharSequence content = dynamicText;
             if (relaxManager != null) {
-                // 使用当前APP的时间间隔显示
-                int intervalSeconds;
-                if (currentActiveApp != null) {
-                    /*如果上次关闭时是宽松版，则本次显示应当切为严格版*/
-                    int appLastCloseInterval = relaxManager.getAppLastCloseInterval(currentActiveApp);
-                    Log.d(TAG, "appLastCloseInterval: " + appLastCloseInterval);
-    //                    if(relaxManager.isLastRelaxedMode(appLastCloseInterval)){
-    //
-    //                        intervalSeconds = relaxManager.getMaxStrictInterval();
-    //                        relaxManager.setAppInterval(currentActiveApp, intervalSeconds);
-    //                    }else {
-                        intervalSeconds = relaxManager.getEffectiveAppInterval(currentActiveApp);
-    //                    }
-                } else {
-                    intervalSeconds = relaxManager.getDefaultInterval();
-                }
+                refreshUnlockDurationHint(currentActiveApp);
 
-                Integer armedLeisureDurationMinutes =
-                        leisureTimeManager.getArmedLeisureDurationMinutes();
-                String intervalMinutes = armedLeisureDurationMinutes != null
-                        ? String.valueOf(armedLeisureDurationMinutes)
-                        : intervalSeconds % 60 == 0
-                                ? String.valueOf(intervalSeconds / 60)
-                                : String.valueOf(intervalSeconds / 60.0);
-                if (unlockDurationText != null) {
-                    unlockDurationText.setText("下次解禁 " + intervalMinutes + " 分钟");
-                    unlockDurationText.setVisibility(View.VISIBLE);
-                }
-                 
                 // 添加日期前缀（含目标内容与颜色，用 TextUtils.concat 保留 span）
                 String targetDateStr = appSettingsManager.getTargetCompletionDate();
                 CharSequence datePrefix = DateUtils.hintDate(targetDateStr, appSettingsManager.getMotivationTag());
@@ -723,6 +696,36 @@ public class FloatingWindowManager {
         
         // 更新日常提醒显示
         updateStrictReminderDisplay();
+    }
+
+    /**
+     * 仅刷新悬浮窗顶部“下次解禁 X 分钟”提示，不替换当前已展示的大模型警示语。
+     * 用于解锁设备或系统时间变化跨过凌晨 03:00 重置时刻后同步展示最新生效时长。
+     */
+    public void refreshUnlockDurationHint(CustomApp currentActiveApp) {
+        if (floatingView == null || relaxManager == null) {
+            return;
+        }
+        TextView unlockDurationText = floatingView.findViewById(R.id.tv_unlock_duration_hint);
+        if (unlockDurationText == null) {
+            return;
+        }
+        int intervalSeconds;
+        if (currentActiveApp != null) {
+            intervalSeconds = relaxManager.getEffectiveAppInterval(currentActiveApp);
+        } else {
+            intervalSeconds = relaxManager.getDefaultInterval();
+        }
+        Integer armedLeisureDurationMinutes = leisureTimeManager != null
+                ? leisureTimeManager.getArmedLeisureDurationMinutes()
+                : null;
+        String intervalMinutes = armedLeisureDurationMinutes != null
+                ? String.valueOf(armedLeisureDurationMinutes)
+                : intervalSeconds % 60 == 0
+                        ? String.valueOf(intervalSeconds / 60)
+                        : String.valueOf(intervalSeconds / 60.0);
+        unlockDurationText.setText("下次解禁 " + intervalMinutes + " 分钟");
+        unlockDurationText.setVisibility(View.VISIBLE);
     }
     
     /**

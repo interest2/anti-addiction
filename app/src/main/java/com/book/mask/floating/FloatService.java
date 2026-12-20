@@ -413,6 +413,7 @@ public class FloatService extends AccessibilityService
                 if (appStateManager != null) {
                     appStateManager.onUserPresent();
                 }
+                refreshVisibleFloatingUnlockHint();
             }
 
             @Override
@@ -431,6 +432,7 @@ public class FloatService extends AccessibilityService
                 if (appStateManager != null) {
                     appStateManager.onSystemTimeChanged();
                 }
+                refreshVisibleFloatingUnlockHint();
                 if (instance != null) {
                     Intent updateIntent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT)
                             .setPackage(instance.getPackageName());
@@ -443,6 +445,15 @@ public class FloatService extends AccessibilityService
         keepAliveManager.startKeepAlive();
         
         Log.d(TAG, "保活管理器已初始化");
+    }
+
+    private void refreshVisibleFloatingUnlockHint() {
+        if (floatingWindowManager != null && floatingWindowManager.isFloatingWindowVisible()) {
+            CustomApp windowApp = Share.currentApp != null
+                    ? Share.currentApp
+                    : floatingWindowManager.getCurrentWindowApp();
+            floatingWindowManager.refreshUnlockDurationHint(windowApp);
+        }
     }
 
     @Override

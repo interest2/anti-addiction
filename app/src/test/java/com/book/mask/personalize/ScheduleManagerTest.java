@@ -127,7 +127,7 @@ public class ScheduleManagerTest {
     }
 
     @Test
-    public void findAndDisableOverlappingEnabledRules_respectsEnabledState() {
+    public void findOverlappingEnabledRules_respectsEnabledState() {
         ScheduleRule enabledEvening = new ScheduleRule("r1", 18 * 60, 9 * 60, DAYS_TUE_TO_SUN, true);
         ScheduleRule disabledOverlap = new ScheduleRule("r2", 17 * 60, 8 * 60, ScheduleRule.DAYS_MON_TO_SAT, false);
         ScheduleRule enabledMidday = new ScheduleRule("r3", 12 * 60, 14 * 60, ScheduleRule.DAYS_ALL, true);
@@ -144,13 +144,15 @@ public class ScheduleManagerTest {
         assertNotNull(conflict);
         assertEquals("r1", conflict.getId());
 
-        // 开启冲突规则时，自动关闭与之重叠的 r1，保留不重叠的 r3
+        // 重叠规则处于关闭状态时，不存在互相重叠的已开启规则对
+        assertNull(ScheduleManager.findFirstOverlappingEnabledRulePair(rules));
+
+        // 重叠规则也开启后，应检测到 r1 与 r2 冲突
         disabledOverlap.setEnabled(true);
-        int disabledCount = ScheduleManager.disableOverlappingEnabledRules(rules, 1);
-        assertEquals(1, disabledCount);
-        assertFalse(enabledEvening.isEnabled());
-        assertTrue(disabledOverlap.isEnabled());
-        assertTrue(enabledMidday.isEnabled());
+        ScheduleRule[] conflictPair = ScheduleManager.findFirstOverlappingEnabledRulePair(rules);
+        assertNotNull(conflictPair);
+        assertEquals("r1", conflictPair[0].getId());
+        assertEquals("r2", conflictPair[1].getId());
     }
 
     @Test

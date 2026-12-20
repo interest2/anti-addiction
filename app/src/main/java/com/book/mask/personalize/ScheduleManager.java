@@ -317,30 +317,26 @@ public class ScheduleManager {
     }
 
     /**
-     * 保留 {@code keepEnabledIndex} 指向的规则开启，自动关闭列表中与之重叠的其他已开启规则。
-     *
-     * @return 自动关闭的规则数量
+     * 查找列表中第一对互相重叠的已开启有效规则；无冲突时返回 {@code null}。
      */
-    public static int disableOverlappingEnabledRules(List<ScheduleRule> rules, int keepEnabledIndex) {
-        if (rules == null || keepEnabledIndex < 0 || keepEnabledIndex >= rules.size()) {
-            return 0;
+    public static ScheduleRule[] findFirstOverlappingEnabledRulePair(List<ScheduleRule> rules) {
+        if (rules == null || rules.size() < 2) {
+            return null;
         }
-        ScheduleRule target = rules.get(keepEnabledIndex);
-        if (target == null || !target.isValid()) {
-            return 0;
-        }
-        int disabledCount = 0;
         for (int i = 0; i < rules.size(); i++) {
-            if (i == keepEnabledIndex) {
+            ScheduleRule first = rules.get(i);
+            if (first == null || !first.isEnabled() || !first.isValid()) {
                 continue;
             }
-            ScheduleRule existing = rules.get(i);
-            if (existing != null && existing.isEnabled() && doRulesOverlap(target, existing)) {
-                existing.setEnabled(false);
-                disabledCount++;
+            for (int j = i + 1; j < rules.size(); j++) {
+                ScheduleRule second = rules.get(j);
+                if (second != null && second.isEnabled() && second.isValid()
+                        && doRulesOverlap(first, second)) {
+                    return new ScheduleRule[]{first, second};
+                }
             }
         }
-        return disabledCount;
+        return null;
     }
 
     /**

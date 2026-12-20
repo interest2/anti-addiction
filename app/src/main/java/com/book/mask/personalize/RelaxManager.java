@@ -23,6 +23,9 @@ public class RelaxManager {
     // 每个APP独立的设置键名前缀
     private static final String KEY_DEFAULT_SHOW_INTERVAL = "default_show_interval";
     static final String KEY_SHOW_INTERVAL = "app_show_interval_";
+    private static final String KEY_RELAXED_SELECTED_DATE = "app_relaxed_selected_date_";
+    private static final String KEY_RELAXED_SELECTED_DATE_INIT_DONE =
+            "relaxed_selected_date_init_done";
     private static final String KEY_RELAXED_CLOSE_COUNT = "app_relaxed_close_count_";
     private static final String KEY_LAST_RELAXED_CLOSE_DATE = "app_last_relaxed_close_date_";
     private static final String KEY_EIGHT_PM_CAP_DATE = "app_eight_pm_cap_date_";
@@ -43,6 +46,71 @@ public class RelaxManager {
     public RelaxManager(Context context) {
         mmkv = SettingsStorage.open();
         scheduleManager = new ScheduleManager(context);
+        ensureLegacyRelaxedSelectionDatesInitialized();
+    }
+
+    /**
+     * 升级当日平滑兼容：把存量未带日期戳的宽松档点选补标为当前额度日，
+     * 避免升级瞬间突兀清空今日刚选的宽松版，同时确保次日凌晨 03:00 准时重置为默认严格版。
+     */
+    private void ensureLegacyRelaxedSelectionDatesInitialized() {
+        if (mmkv.getBoolean(KEY_RELAXED_SELECTED_DATE_INIT_DONE, false)) {
+            return;
+        }
+        String currentQuotaDate = DateUtils.getQuotaDate();
+        String[] allKeys = mmkv.allKeys();
+        if (allKeys != null) {
+            for (String key : allKeys) {
+                if (!key.startsWith(KEY_SHOW_INTERVAL)) {
+                    continue;
+                }
+                String pkg = key.substring(KEY_SHOW_INTERVAL.length());
+                if (pkg.isEmpty()) {
+                    continue;
+                }
+                settlePendingStrictReset(pkg);
+                int storedInterval = sanitizeIntervalSeconds(
+                        mmkv.getInt(KEY_SHOW_INTERVAL + pkg, getMaxStrictInterval()));
+                String selectedDateKey = KEY_RELAXED_SELECTED_DATE + pkg;
+                if (isRelaxedInterval(storedInterval) && !mmkv.contains(selectedDateKey)) {
+                    mmkv.putString(selectedDateKey, currentQuotaDate);
+                }
+            }
+        }
+        mmkv.putBoolean(KEY_RELAXED_SELECTED_DATE_INIT_DONE, true).commit();
+    }
+
+    /**
+     * 按当前额度日结算指定 APP 的解禁时长：若点选的宽松档已跨过凌晨 03:00 仍未消费，
+     * 则自动重置为默认严格版最长时长（120 秒）。
+     */
+    public boolean settleAppIntervalForCurrentQuotaDay(String packageName) {
+        return settleAppIntervalForQuotaDate(packageName, DateUtils.getQuotaDate());
+    }
+
+    private boolean settleAppIntervalForQuotaDate(String packageName, String currentQuotaDate) {
+        if (packageName == null || packageName.isEmpty()) {
+            return false;
+        }
+        boolean changed = settlePendingStrictReset(packageName);
+        String intervalKey = KEY_SHOW_INTERVAL + packageName;
+        String selectedDateKey = KEY_RELAXED_SELECTED_DATE + packageName;
+        int storedInterval = sanitizeIntervalSeconds(
+                mmkv.getInt(intervalKey, getMaxStrictInterval()));
+        if (!isRelaxedInterval(storedInterval)) {
+            if (mmkv.contains(selectedDateKey)) {
+                mmkv.removeValueForKey(selectedDateKey);
+            }
+            return changed;
+        }
+        String selectedDate = mmkv.getString(selectedDateKey, "");
+        if (!currentQuotaDate.equals(selectedDate)) {
+            mmkv.putInt(intervalKey, getMaxStrictInterval())
+                .remove(selectedDateKey)
+                .commit();
+            return true;
+        }
+        return changed;
     }
 
     // 时间格式化器
@@ -104,11 +172,16 @@ public class RelaxManager {
      * 获取指定APP的自动显示间隔（秒）
      */
     public int getAppInterval(CustomApp app) {
+        return getAppIntervalAt(app, System.currentTimeMillis());
+    }
+
+    private int getAppIntervalAt(CustomApp app, long nowMillis) {
         if (app == null || app.getPackageName() == null) {
             return getMaxStrictInterval();
         }
-        settlePendingStrictResetIfExpired(app);
-        String key = KEY_SHOW_INTERVAL + app.getPackageName();
+        String packageName = app.getPackageName();
+        settleAppIntervalForQuotaDate(packageName, DateUtils.getQuotaDate(nowMillis));
+        String key = KEY_SHOW_INTERVAL + packageName;
         return sanitizeIntervalSeconds(mmkv.getInt(key, getMaxStrictInterval()));
     }
 
@@ -118,12 +191,26 @@ public class RelaxManager {
     public void setAppInterval(CustomApp app, int seconds) {
         String packageName = app == null ? null : app.getPackageName();
         if (packageName == null) return;
+        setAppIntervalByPackage(packageName, seconds);
+    }
+
+    /**
+     * 按包名设置指定APP的自动显示间隔（秒），并同步维护宽松版点选的额度日归属。
+     */
+    public void setAppIntervalByPackage(String packageName, int seconds) {
+        if (packageName == null || packageName.isEmpty()) return;
 
         int sanitizedSeconds = sanitizeIntervalSeconds(seconds);
         String key = KEY_SHOW_INTERVAL + packageName;
+        String selectedDateKey = KEY_RELAXED_SELECTED_DATE + packageName;
         mmkv.putInt(key, sanitizedSeconds)
-            .putBoolean(KEY_LAST_CLOSE_RESET_RELAXED + packageName, false)
-            .commit();
+            .putBoolean(KEY_LAST_CLOSE_RESET_RELAXED + packageName, false);
+        if (isRelaxedInterval(sanitizedSeconds)) {
+            mmkv.putString(selectedDateKey, DateUtils.getQuotaDate());
+        } else {
+            mmkv.remove(selectedDateKey);
+        }
+        mmkv.commit();
 
         android.util.Log.d("SettingsManager", "APP " + packageName + " 设置时间间隔为: " + sanitizedSeconds + "秒");
         android.util.Log.d("SettingsManager", "  新设置将在下次关闭悬浮窗后生效");
@@ -142,9 +229,14 @@ public class RelaxManager {
      * 其余情况等同 {@link #getAppInterval(CustomApp)}（保留用户原配置单次时长，不做短时段时长钳位）。
      */
     public int getEffectiveAppInterval(CustomApp app) {
-        int interval = getAppInterval(app);
-        if (isRelaxedInterval(interval) && getEffectiveRelaxedRemainingCount(app) <= 0) {
-            return getMaxStrictInterval();
+        long now = System.currentTimeMillis();
+        int interval = getAppIntervalAt(app, now);
+        if (isRelaxedInterval(interval)) {
+            int limit = getEffectiveRelaxedLimitCountAt(app, now);
+            int used = getAppRelaxedCloseCountOn(app, DateUtils.getQuotaDate(now));
+            if (limit - used <= 0) {
+                return getMaxStrictInterval();
+            }
         }
         return interval;
     }
@@ -359,7 +451,8 @@ public class RelaxManager {
         if (resetRelaxedOnExpire && isRelaxedInterval(intervalSeconds)) {
             int storedInterval = mmkv.getInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval());
             if (isRelaxedInterval(storedInterval)) {
-                mmkv.putInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval());
+                mmkv.putInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval())
+                    .remove(KEY_RELAXED_SELECTED_DATE + packageName);
             }
         }
         mmkv.commit();
@@ -381,6 +474,7 @@ public class RelaxManager {
         int storedInterval = mmkv.getInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval());
         if (isRelaxedInterval(storedInterval)) {
             mmkv.putInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval())
+                .remove(KEY_RELAXED_SELECTED_DATE + packageName)
                 .putBoolean(resetRelaxedKey, false)
                 .commit();
             return true;
@@ -506,6 +600,7 @@ public class RelaxManager {
         if (packageName == null) return;
         String[] keys = new String[] {
                 KEY_SHOW_INTERVAL + packageName,
+                KEY_RELAXED_SELECTED_DATE + packageName,
                 KEY_RELAXED_CLOSE_COUNT + packageName,
                 KEY_LAST_RELAXED_CLOSE_DATE + packageName,
                 KEY_EIGHT_PM_CAP_DATE + packageName,
@@ -549,7 +644,7 @@ public class RelaxManager {
      */
     public void captureInto(AppSettingsSnapshot snapshot, String packageName) {
         if (packageName == null) return;
-        settlePendingStrictReset(packageName);
+        settleAppIntervalForCurrentQuotaDay(packageName);
         Boolean monitoring = isAppMonitoringEnabled(packageName);
         if (monitoring != null) {
             snapshot.monitoringEnabled = monitoring;
@@ -557,6 +652,10 @@ public class RelaxManager {
         String showIntervalKey = KEY_SHOW_INTERVAL + packageName;
         if (mmkv.contains(showIntervalKey)) {
             snapshot.showInterval = mmkv.getInt(showIntervalKey, getMaxStrictInterval());
+        }
+        String relaxedSelectedDateKey = KEY_RELAXED_SELECTED_DATE + packageName;
+        if (mmkv.contains(relaxedSelectedDateKey)) {
+            snapshot.relaxedSelectedDate = mmkv.getString(relaxedSelectedDateKey, "");
         }
         String relaxedCountKey = KEY_RELAXED_CLOSE_COUNT + packageName;
         if (mmkv.contains(relaxedCountKey)) {
@@ -600,6 +699,11 @@ public class RelaxManager {
         }
         if (snapshot.showInterval != null) {
             mmkv.putInt(KEY_SHOW_INTERVAL + packageName, snapshot.showInterval);
+            changed = true;
+        }
+        if (snapshot.relaxedSelectedDate != null) {
+            mmkv.putString(
+                    KEY_RELAXED_SELECTED_DATE + packageName, snapshot.relaxedSelectedDate);
             changed = true;
         }
         if (snapshot.relaxedCloseCount != null) {

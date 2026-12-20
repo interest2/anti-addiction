@@ -90,10 +90,10 @@ public class LeisureTimeManager {
         }
     }
 
-    /** 宽松版的免答题档位：大档（默认 30 分钟，可改 15-30）与小档（默认 15 分钟，可改 10-15）。 */
+    /** 宽松版的免答题档位：大档（默认 25 分钟，可改 15-40）与小档（默认 20 分钟，可改 10-20）。 */
     public enum LeisureTier {
-        LARGE(KEY_LEISURE_RELAXED_LARGE_MINUTES, 25, 15, 30),
-        SHORT(KEY_LEISURE_RELAXED_SHORT_MINUTES, 15, 10, 15);
+        LARGE(KEY_LEISURE_RELAXED_LARGE_MINUTES, 25, 15, 40),
+        SHORT(KEY_LEISURE_RELAXED_SHORT_MINUTES, 20, 10, 20);
 
         private final String minutesKey;
         private final int defaultMinutes;
@@ -199,7 +199,7 @@ public class LeisureTimeManager {
     }
 
     /**
-     * 保存宽松版当前选中的档位（大档 30 分钟 / 小档 15 分钟）。
+     * 保存宽松版当前选中的档位（大档默认 25 分钟 / 小档默认 20 分钟）。
      */
     public void setSelectedRelaxedTier(LeisureTier tier) {
         if (tier == null) {

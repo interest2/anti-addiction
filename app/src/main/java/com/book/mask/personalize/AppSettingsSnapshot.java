@@ -14,6 +14,7 @@ public class AppSettingsSnapshot {
     public Integer hintGeneration;
     public Boolean monitoringEnabled;
     public Integer showInterval;
+    public String relaxedSelectedDate;
     public Integer relaxedCloseCount;
     public String lastRelaxedCloseDate;
     public String eightPmCapDate;

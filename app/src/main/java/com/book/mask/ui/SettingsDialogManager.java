@@ -613,7 +613,7 @@ public class SettingsDialogManager {
 
     private static class LeisureModeViews {
         private final LeisureTimeManager.LeisureMode mode;
-        // 宽松版：档位单选（大档 30 分钟 / 小档 15 分钟）+ 右侧剩余次数
+        // 宽松版：档位单选（大档默认 25 分钟 / 小档默认 20 分钟）+ 右侧剩余次数
         private final RadioButton tierLargeRadio;
         private final RadioButton tierShortRadio;
         private final TextView tierLargeRemainingText;

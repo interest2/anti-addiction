@@ -38,6 +38,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -1034,7 +1036,16 @@ public class HomeNav extends Fragment implements
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(dialogView);
         android.app.AlertDialog dialog = DialogHeaderHelper.createClosableCentered(builder, app.getAppName());
-
+        if (isAdded()) {
+            Lifecycle lifecycle = getViewLifecycleOwner().getLifecycle();
+            LifecycleEventObserver resumeRefreshObserver = (source, event) -> {
+                if (event == Lifecycle.Event.ON_RESUME && dialog.isShowing()) {
+                    refreshIntervalState.run();
+                }
+            };
+            lifecycle.addObserver(resumeRefreshObserver);
+            dialog.setOnDismissListener(d -> lifecycle.removeObserver(resumeRefreshObserver));
+        }
 
         dialog.show();
     }
