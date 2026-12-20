@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <path
+        android:fillColor="@color/bg_subtle_box"
+        android:strokeWidth="1"
+        android:strokeColor="@color/border_subtle"
+        android:pathData="M8,0.5L20,0.5A7.5,7.5 0,0 1,27.5 8L27.5,20A7.5,7.5 0,0 1,20 27.5L8,27.5A7.5,7.5 0,0 1,0.5 20L0.5,8A7.5,7.5 0,0 1,8 0.5z" />
+    <path
+        android:fillColor="@color/icon_tertiary"
+        android:pathData="M9.5,8L11.5,8A1.5,1.5 0,0 1,13 9.5L13,11.5A1.5,1.5 0,0 1,11.5 13L9.5,13A1.5,1.5 0,0 1,8 11.5L8,9.5A1.5,1.5 0,0 1,9.5 8z" />
+    <path
+        android:fillColor="@color/icon_tertiary"
+        android:pathData="M16.5,8L18.5,8A1.5,1.5 0,0 1,20 9.5L20,11.5A1.5,1.5 0,0 1,18.5 13L16.5,13A1.5,1.5 0,0 1,15 11.5L15,9.5A1.5,1.5 0,0 1,16.5 8z" />
+    <path
+        android:fillColor="@color/icon_tertiary"
+        android:pathData="M9.5,15L11.5,15A1.5,1.5 0,0 1,13 16.5L13,18.5A1.5,1.5 0,0 1,11.5 20L9.5,20A1.5,1.5 0,0 1,8 18.5L8,16.5A1.5,1.5 0,0 1,9.5 15z" />
+    <path
+        android:fillColor="@color/icon_tertiary"
+        android:pathData="M16.5,15L18.5,15A1.5,1.5 0,0 1,20 16.5L20,18.5A1.5,1.5 0,0 1,18.5 20L16.5,20A1.5,1.5 0,0 1,15 18.5L15,16.5A1.5,1.5 0,0 1,16.5 15z" />
+</vector>

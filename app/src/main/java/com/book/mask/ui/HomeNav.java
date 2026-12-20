@@ -1,5 +1,6 @@
 package com.book.mask.ui;
 
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -37,6 +38,7 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
@@ -45,10 +47,12 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.book.mask.MaskApplication;
 import com.book.mask.R;
+import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.personalize.AppSettingsSnapshot;
 import com.book.mask.personalize.ScheduleManager;
+import com.book.mask.util.DateUtils;
 import com.book.mask.constant.Const;
 import com.book.mask.constant.QuestionConst;
 import com.book.mask.config.CustomAppManager;
@@ -67,31 +71,42 @@ import java.util.function.IntConsumer;
 
 public class HomeNav extends Fragment implements
     AppCardAdapter.OnAppCardClickListener,
-    AppCardAdapter.OnMonitorToggleListener,
-    AppCardAdapter.OnEditClickListener,
-    AppCardAdapter.OnDeleteClickListener {
+    AppCardAdapter.OnMonitorToggleListener {
     private static final String TAG = "HomeNav";
 
     private RelaxManager relaxManager;
+    private LeisureTimeManager leisureTimeManager;
     private AppSettingsManager appSettingsManager;
     private SettingsDialogManager settingsDialogManager;
     private CustomAppManager customAppManager;
     private ScheduleManager scheduleManager;
-    private TextView scheduleInactiveBannerView;
-    
+
     // APP卡片相关
     private RecyclerView rvAppCards;
     private AppCardAdapter appCardAdapter;
     private ItemTouchHelper itemTouchHelper;
     private boolean isDraggingCard = false;
     private List<CustomApp> allApps; // 包含预定义APP和自定义APP
-    private TextView permissionStatusView;
-    private TextView permissionOptionalView;
-    private View permissionCardView;
-    private View permissionExpandedView;
-    private View permissionHideButton;
-    private View permissionCollapsedView;
+
+    // 顶部运行状态与权限合并卡片
+    private View statusHeaderView;
+    private View statusDotView;
+    private TextView statusTitleView;
+    private TextView statusSummaryView;
+    private ImageView statusChevronView;
+    private View statusDetailsView;
+    private View rowStatusSchedule;
+    private TextView tvStatusScheduleValue;
+    private View rowPermOverlay;
+    private TextView tvPermOverlayState;
+    private View rowPermAccessibility;
+    private TextView tvPermAccessibilityState;
+    private View rowPermBackground;
+    private View rowPermOptional;
+    private boolean userExpandedStatusCard = false;
     private Boolean lastRenderedAccessibilityDisconnected = null;
+    private int lastRenderedLeisureSeconds = -1;
+    private String lastRenderedScheduleSummary = null;
 
     // 倒计时相关
     private Handler countdownHandler;
@@ -105,6 +120,7 @@ public class HomeNav extends Fragment implements
         
         // 初始化设置管理器
         relaxManager = new RelaxManager(requireContext());
+        leisureTimeManager = new LeisureTimeManager(requireContext());
         appSettingsManager = new AppSettingsManager(requireContext());
         settingsDialogManager = new SettingsDialogManager(requireContext(), relaxManager);
         customAppManager = CustomAppManager.getInstance();
@@ -126,53 +142,118 @@ public class HomeNav extends Fragment implements
         // 初始化APP卡片RecyclerView
         initAppCards(view);
 
-        permissionStatusView = view.findViewById(R.id.tv_description);
-        permissionOptionalView = view.findViewById(R.id.tv_optional_permissions);
-        permissionCardView = view.findViewById(R.id.ll_permissions);
-        permissionExpandedView = view.findViewById(R.id.ll_permission_expanded);
-        permissionCollapsedView = view.findViewById(R.id.tv_show_permissions);
-        permissionHideButton = view.findViewById(R.id.tv_hide_permissions);
-        scheduleInactiveBannerView = view.findViewById(R.id.tv_schedule_inactive_banner);
-        if (scheduleInactiveBannerView != null) {
-            scheduleInactiveBannerView.setOnClickListener(v -> {
+        View btnAddAppHeader = view.findViewById(R.id.btn_add_app_header);
+        if (btnAddAppHeader != null) {
+            btnAddAppHeader.setOnClickListener(v -> showAddAppDialog());
+        }
+
+        statusHeaderView = view.findViewById(R.id.layout_status_header);
+        statusDotView = view.findViewById(R.id.view_status_dot);
+        statusTitleView = view.findViewById(R.id.tv_status_title);
+        statusSummaryView = view.findViewById(R.id.tv_status_summary);
+        statusChevronView = view.findViewById(R.id.iv_status_chevron);
+        statusDetailsView = view.findViewById(R.id.layout_status_details);
+        rowStatusSchedule = view.findViewById(R.id.row_status_schedule);
+        tvStatusScheduleValue = view.findViewById(R.id.tv_status_schedule_value);
+        rowPermOverlay = view.findViewById(R.id.row_perm_overlay);
+        tvPermOverlayState = view.findViewById(R.id.tv_perm_overlay_state);
+        rowPermAccessibility = view.findViewById(R.id.row_perm_accessibility);
+        tvPermAccessibilityState = view.findViewById(R.id.tv_perm_accessibility_state);
+        rowPermBackground = view.findViewById(R.id.row_perm_background);
+        rowPermOptional = view.findViewById(R.id.row_perm_optional);
+
+        if (statusHeaderView != null) {
+            statusHeaderView.setOnClickListener(v -> {
+                if (!isRequiredPermissionsHealthy()) {
+                    return;
+                }
+                userExpandedStatusCard = !userExpandedStatusCard;
+                applyStatusDetailsVisibility(true, userExpandedStatusCard, true);
+            });
+        }
+        if (rowStatusSchedule != null) {
+            rowStatusSchedule.setOnClickListener(v -> {
                 if (getActivity() instanceof MainActivity) {
                     ((MainActivity) getActivity()).navigateToScheduleTab();
                 }
             });
         }
-        refreshScheduleBanner();
-        permissionHideButton.setOnClickListener(v -> setPermissionCardExpanded(false));
-        permissionCollapsedView.setOnClickListener(v -> {
-            setPermissionCardExpanded(true);
-            refreshPermissionStatus();
-        });
-        applyPermissionCardExpanded(!appSettingsManager.isPermissionCardCollapsed());
-        if (permissionStatusView != null) {
-            permissionStatusView.setMovementMethod(LinkMovementMethod.getInstance());
-            permissionStatusView.setHighlightColor(android.graphics.Color.TRANSPARENT);
+        if (rowPermBackground != null) {
+            rowPermBackground.setOnClickListener(v -> showBackgroundRunDialog());
         }
-        if (permissionOptionalView != null) {
-            permissionOptionalView.setMovementMethod(LinkMovementMethod.getInstance());
-            permissionOptionalView.setHighlightColor(android.graphics.Color.TRANSPARENT);
+        if (rowPermOptional != null) {
+            rowPermOptional.setOnClickListener(v -> showOptionalPermissionsDialog());
         }
+
         refreshPermissionStatus();
 
         return view;
     }
 
-    private void setPermissionCardExpanded(boolean expanded) {
-        applyPermissionCardExpanded(expanded);
-        appSettingsManager.setPermissionCardCollapsed(!expanded);
+    private boolean isRequiredPermissionsHealthy() {
+        if (!isAdded()) {
+            return false;
+        }
+        boolean overlayAllowed = PermissionStatus.canDrawOverlays(requireContext());
+        boolean accessibilityEnabled = PermissionStatus.isAccessibilityServiceEnabled(requireContext());
+        boolean accessibilityDisconnected = isAccessibilityServiceDisconnected(accessibilityEnabled);
+        return overlayAllowed && accessibilityEnabled && !accessibilityDisconnected;
     }
 
-    private void applyPermissionCardExpanded(boolean expanded) {
-        permissionExpandedView.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        permissionHideButton.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        permissionCollapsedView.setVisibility(expanded ? View.GONE : View.VISIBLE);
-        // 展开时铺满约束宽度（0dp），折叠时宽度自适应内容
-        ViewGroup.LayoutParams lp = permissionCardView.getLayoutParams();
-        lp.width = expanded ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
-        permissionCardView.setLayoutParams(lp);
+    private void applyStatusDetailsVisibility(boolean permissionsHealthy, boolean expanded, boolean animate) {
+        if (statusDetailsView != null) {
+            statusDetailsView.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        }
+        if (statusChevronView != null) {
+            statusChevronView.setVisibility(permissionsHealthy ? View.VISIBLE : View.INVISIBLE);
+            float targetRotation = expanded ? 90f : 0f;
+            statusChevronView.animate().cancel();
+            if (animate) {
+                statusChevronView.animate()
+                        .rotation(targetRotation)
+                        .setDuration(160L)
+                        .start();
+            } else {
+                statusChevronView.setRotation(targetRotation);
+            }
+        }
+    }
+
+    private int countEnabledApps() {
+        if (allApps == null || relaxManager == null) {
+            return 0;
+        }
+        int count = 0;
+        for (CustomApp app : allApps) {
+            if (app != null && app.getPackageName() != null
+                    && relaxManager.shouldMonitorApp(app.getPackageName())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void setStatusDotColor(int color) {
+        if (statusDotView != null) {
+            ViewCompat.setBackgroundTintList(statusDotView, ColorStateList.valueOf(color));
+        }
+    }
+
+    private void bindPermissionRow(
+            @Nullable View row,
+            @Nullable TextView stateView,
+            String text,
+            int textColor,
+            @Nullable View.OnClickListener clickListener) {
+        if (stateView != null) {
+            stateView.setText(text);
+            stateView.setTextColor(textColor);
+        }
+        if (row != null) {
+            row.setOnClickListener(clickListener);
+            row.setClickable(clickListener != null);
+            row.setFocusable(clickListener != null);
+        }
     }
 
     private boolean isAccessibilityServiceDisconnected(boolean accessibilityEnabled) {
@@ -183,93 +264,123 @@ public class HomeNav extends Fragment implements
     }
 
     public void refreshPermissionStatus() {
-        if (!isAdded() || permissionStatusView == null || permissionOptionalView == null) {
+        if (!isAdded() || statusTitleView == null || statusSummaryView == null) {
             return;
         }
 
-        boolean overlayAllowed = PermissionStatus.canDrawOverlays(requireContext());
-        boolean accessibilityEnabled = PermissionStatus.isAccessibilityServiceEnabled(requireContext());
+        Context context = requireContext();
+        long now = System.currentTimeMillis();
+        boolean overlayAllowed = PermissionStatus.canDrawOverlays(context);
+        boolean accessibilityEnabled = PermissionStatus.isAccessibilityServiceEnabled(context);
         boolean accessibilityDisconnected = isAccessibilityServiceDisconnected(accessibilityEnabled);
+        boolean permissionsHealthy = overlayAllowed && accessibilityEnabled && !accessibilityDisconnected;
+
+        String scheduleSummary = scheduleManager != null
+                ? scheduleManager.formatHomeScheduleSummary(now)
+                : "全天生效";
+        boolean scheduleActive = scheduleManager == null
+                || !scheduleManager.isEffectiveScheduleModeEnabled()
+                || scheduleManager.isAntiAddictionActiveAt(now);
+        long leisureRemainingMs = leisureTimeManager != null
+                ? leisureTimeManager.getMaxLeisureTimeRemainingMillis()
+                : 0L;
+        boolean leisureActive = leisureRemainingMs > 0L;
+        int leisureSeconds = leisureActive ? (int) (leisureRemainingMs / 1000L) : -1;
+        int enabledAppCount = countEnabledApps();
+
         lastRenderedAccessibilityDisconnected = accessibilityDisconnected;
+        lastRenderedLeisureSeconds = leisureSeconds;
+        lastRenderedScheduleSummary = scheduleSummary;
 
-        if (!overlayAllowed || !accessibilityEnabled || accessibilityDisconnected) {
-            applyPermissionCardExpanded(true);
+        int colorSuccess = ContextCompat.getColor(context, R.color.provider_status_success);
+        int colorDotActive = ContextCompat.getColor(context, R.color.status_dot_active);
+        int colorDanger = ContextCompat.getColor(context, R.color.status_danger);
+        int colorWarning = ContextCompat.getColor(context, R.color.status_warning);
+
+        if (!permissionsHealthy) {
+            userExpandedStatusCard = false;
+            setStatusDotColor(colorDanger);
+            if (!overlayAllowed && !accessibilityEnabled) {
+                statusTitleView.setText("权限待开启");
+                statusSummaryView.setText("需开启悬浮窗与无障碍服务");
+            } else if (!overlayAllowed) {
+                statusTitleView.setText("悬浮窗权限未开启");
+                statusSummaryView.setText("请在下方开启以正常显示提醒遮罩");
+            } else if (!accessibilityEnabled) {
+                statusTitleView.setText("无障碍服务未开启");
+                statusSummaryView.setText("请在下方开启以检测目标应用");
+            } else {
+                statusTitleView.setText("无障碍服务未连接");
+                statusSummaryView.setText("请在下方重新开启无障碍服务");
+            }
+            applyStatusDetailsVisibility(false, true, false);
         } else {
-            applyPermissionCardExpanded(!appSettingsManager.isPermissionCardCollapsed());
+            if (!scheduleActive) {
+                setStatusDotColor(colorWarning);
+                statusTitleView.setText("当前为非防沉迷时段");
+                statusSummaryView.setText("已开启 " + enabledAppCount + " 个应用 · " + scheduleSummary);
+            } else if (leisureActive) {
+                setStatusDotColor(colorWarning);
+                statusTitleView.setText("免答题生效中");
+                statusSummaryView.setText(
+                        "剩余 " + DateUtils.formatRemainingTime(leisureRemainingMs) + " · " + scheduleSummary);
+            } else if (enabledAppCount == 0) {
+                setStatusDotColor(colorWarning);
+                statusTitleView.setText("暂未开启应用监测");
+                statusSummaryView.setText("点击下方开关开启保护 · " + scheduleSummary);
+            } else {
+                setStatusDotColor(colorDotActive);
+                statusTitleView.setText("防沉迷保护中");
+                statusSummaryView.setText("已开启 " + enabledAppCount + " 个应用 · " + scheduleSummary);
+            }
+            applyStatusDetailsVisibility(true, userExpandedStatusCard, false);
         }
 
-        SpannableStringBuilder status = new SpannableStringBuilder("必需权限 3 个");
-        status.setSpan(
-                new StyleSpan(Typeface.BOLD),
-                0,
-                status.length(),
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        status.setSpan(
-                new RelativeSizeSpan(1.0625f),
-                0,
-                status.length(),
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        appendPermissionStatus(
-                status,
-                "1.悬浮窗",
-                overlayAllowed,
-                MainActivity::reviewOverlayPermission);
+        if (tvStatusScheduleValue != null) {
+            tvStatusScheduleValue.setText(scheduleSummary + " ›");
+        }
+
+        bindPermissionRow(
+                rowPermOverlay,
+                tvPermOverlayState,
+                overlayAllowed ? "已开启" : "去开启 ›",
+                overlayAllowed ? colorSuccess : colorDanger,
+                overlayAllowed ? null : v -> {
+                    if (getActivity() instanceof MainActivity) {
+                        ((MainActivity) getActivity()).reviewOverlayPermission();
+                    }
+                });
+
         if (!accessibilityEnabled) {
-            appendPermissionStatus(
-                    status,
-                    "2.无障碍服务",
-                    false,
-                    MainActivity::reviewAccessibilityPermission);
+            bindPermissionRow(
+                    rowPermAccessibility,
+                    tvPermAccessibilityState,
+                    "去开启 ›",
+                    colorDanger,
+                    v -> {
+                        if (getActivity() instanceof MainActivity) {
+                            ((MainActivity) getActivity()).reviewAccessibilityPermission();
+                        }
+                    });
         } else if (accessibilityDisconnected) {
-            appendPermissionStatus(
-                    status,
-                    "2.无障碍服务",
-                    false,
-                    "未连接，点这重开",
-                    MainActivity::reviewAccessibilityServiceConnection);
+            bindPermissionRow(
+                    rowPermAccessibility,
+                    tvPermAccessibilityState,
+                    "未连接，去重开 ›",
+                    colorDanger,
+                    v -> {
+                        if (getActivity() instanceof MainActivity) {
+                            ((MainActivity) getActivity()).reviewAccessibilityServiceConnection();
+                        }
+                    });
         } else {
-            appendPermissionStatus(
-                    status,
-                    "2.无障碍服务",
-                    true,
-                    MainActivity::reviewAccessibilityPermission);
+            bindPermissionRow(
+                    rowPermAccessibility,
+                    tvPermAccessibilityState,
+                    "已连接",
+                    colorSuccess,
+                    null);
         }
-        appendBackgroundRunHint(status);
-        permissionStatusView.setText(status);
-
-        SpannableStringBuilder optional = new SpannableStringBuilder("可选权限");
-        optional.setSpan(
-                new StyleSpan(Typeface.BOLD),
-                0,
-                optional.length(),
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        optional.setSpan(
-                new RelativeSizeSpan(1.0625f),
-                0,
-                optional.length(),
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        optional.append(" ");
-        int clickStart = optional.length();
-        optional.append("查看");
-        int clickColor = ContextCompat.getColor(requireContext(), R.color.text_link);
-        optional.setSpan(new ClickableSpan() {
-            @Override
-            public void onClick(@NonNull View widget) {
-                showOptionalPermissionsDialog();
-            }
-
-            @Override
-            public void updateDrawState(@NonNull TextPaint drawState) {
-                drawState.setColor(clickColor);
-                drawState.setUnderlineText(true);
-            }
-        }, clickStart, optional.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        optional.setSpan(
-                new StyleSpan(Typeface.BOLD),
-                clickStart,
-                optional.length(),
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        permissionOptionalView.setText(optional);
     }
 
     private void showOptionalPermissionsDialog() {
@@ -286,9 +397,7 @@ public class HomeNav extends Fragment implements
         message.append('\n').append("2.忽略电池优化设置").append("：");
         int hintStart = message.length();
         message.append("点击开启");
-        int hintColor = MaterialColors.getColor(
-                permissionStatusView,
-                com.google.android.material.R.attr.colorPrimary);
+        int hintColor = ContextCompat.getColor(requireContext(), R.color.brand_primary);
         message.setSpan(new ClickableSpan() {
             @Override
             public void onClick(@NonNull View widget) {
@@ -336,30 +445,6 @@ public class HomeNav extends Fragment implements
         text.append('\n').append(label).append("：").append(hint);
     }
 
-    private void appendBackgroundRunHint(SpannableStringBuilder text) {
-        text.append('\n').append("3.允许后台活动").append("：");
-        int clickStart = text.length();
-        text.append("查看");
-        int clickColor = ContextCompat.getColor(requireContext(), R.color.text_link);
-        text.setSpan(new ClickableSpan() {
-            @Override
-            public void onClick(@NonNull View widget) {
-                showBackgroundRunDialog();
-            }
-
-            @Override
-            public void updateDrawState(@NonNull TextPaint drawState) {
-                drawState.setColor(clickColor);
-                drawState.setUnderlineText(true);
-            }
-        }, clickStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        text.setSpan(
-                new StyleSpan(Typeface.BOLD),
-                clickStart,
-                text.length(),
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-    }
-
     private void showBackgroundRunDialog() {
         if (!isAdded()) {
             return;
@@ -398,61 +483,6 @@ public class HomeNav extends Fragment implements
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(messageView);
         DialogHeaderHelper.createClosable(builder, "允许后台活动").show();
-    }
-
-    private void appendPermissionStatus(
-            SpannableStringBuilder text,
-            String label,
-            boolean enabled,
-            PermissionReviewAction reviewAction) {
-        appendPermissionStatus(
-                text,
-                label,
-                enabled,
-                enabled ? "已开启" : "未开启，点这设置",
-                reviewAction);
-    }
-
-    private void appendPermissionStatus(
-            SpannableStringBuilder text,
-            String label,
-            boolean enabled,
-            String statusText,
-            PermissionReviewAction reviewAction) {
-        text.append('\n').append(label).append("：");
-        int statusStart = text.length();
-        text.append(statusText);
-        int statusColor = enabled
-                ? ContextCompat.getColor(requireContext(), R.color.provider_status_success)
-                : MaterialColors.getColor(
-                        permissionStatusView,
-                        com.google.android.material.R.attr.colorError);
-        if (enabled) {
-            text.setSpan(
-                    new ForegroundColorSpan(statusColor),
-                    statusStart,
-                    text.length(),
-                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            return;
-        }
-        text.setSpan(new ClickableSpan() {
-            @Override
-            public void onClick(@NonNull View widget) {
-                if (getActivity() instanceof MainActivity) {
-                    reviewAction.review((MainActivity) getActivity());
-                }
-            }
-
-            @Override
-            public void updateDrawState(@NonNull TextPaint drawState) {
-                drawState.setColor(statusColor);
-                drawState.setUnderlineText(false);
-            }
-        }, statusStart, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-    }
-
-    private interface PermissionReviewAction {
-        void review(MainActivity activity);
     }
 
     private void showAddAppDialog() {
@@ -546,6 +576,7 @@ public class HomeNav extends Fragment implements
                 if (appCardAdapter != null) {
                     appCardAdapter.updateData(allApps);
                 }
+                refreshPermissionStatus();
             } else {
                 UiFeedback.show(requireContext(), "该应用无效或已添加，请重新选择");
             }
@@ -759,21 +790,12 @@ public class HomeNav extends Fragment implements
                             return false;
                         }
                     };
-            layoutManager.setSpanSizeLookup(new androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
-                @Override
-                public int getSpanSize(int position) {
-                    return appCardAdapter != null
-                            && allApps.size() % 2 == 0
-                            && appCardAdapter.isAddCardPosition(position) ? 2 : 1;
-                }
-            });
             rvAppCards.setLayoutManager(layoutManager);
             if (rvAppCards.getItemAnimator() instanceof androidx.recyclerview.widget.SimpleItemAnimator) {
                 ((androidx.recyclerview.widget.SimpleItemAnimator) rvAppCards.getItemAnimator())
                         .setSupportsChangeAnimations(false);
             }
-            appCardAdapter = new AppCardAdapter(
-                    allApps, relaxManager, this, this, this, this, this::showAddAppDialog);
+            appCardAdapter = new AppCardAdapter(allApps, relaxManager, this, this);
             rvAppCards.setAdapter(appCardAdapter);
             rvAppCards.setClipChildren(false);
             rvAppCards.setClipToPadding(false);
@@ -896,6 +918,7 @@ public class HomeNav extends Fragment implements
                 if (appCardAdapter != null) {
                     appCardAdapter.notifyAppChanged(packageName);
                 }
+                refreshPermissionStatus();
                 android.util.Log.d("HomeFragment", "监测开关状态改变: " + packageName + " = " + isEnabled);
                 
                 // 显示提示
@@ -903,23 +926,6 @@ public class HomeNav extends Fragment implements
                 UiFeedback.show(requireContext(), status);
             }
         }
-    }
-
-    @Override
-    public void onEditClick(CustomApp app) {
-        // 处理编辑图标点击
-        String appName = getAppName(app);
-        UiFeedback.show(requireContext(), "编辑 " + appName);
-        // TODO: 实现编辑功能
-    }
-
-    @Override
-    public void onDeleteClick(CustomApp app) {
-        // 仅手动添加的自定义APP允许删除，再校验一次防御
-        if (app == null || !customAppManager.isCustomApp(app.getPackageName())) {
-            return;
-        }
-        showMathChallengeForDelete(app);
     }
 
     private String getPackageName(CustomApp app) {
@@ -960,6 +966,8 @@ public class HomeNav extends Fragment implements
         View floatingTextSourceSetting =
                 dialogView.findViewById(R.id.layout_floating_text_source_setting);
         View floatingSizeSetting = dialogView.findViewById(R.id.layout_floating_size_setting);
+        View deleteCustomAppSection = dialogView.findViewById(R.id.layout_delete_custom_app_section);
+        Button btnDeleteCustomApp = dialogView.findViewById(R.id.btn_delete_custom_app);
         TextView wechatSpecialNote = dialogView.findViewById(R.id.tv_wechat_special_note);
 
         boolean wechat = isWechat(app);
@@ -1039,6 +1047,16 @@ public class HomeNav extends Fragment implements
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(dialogView);
         android.app.AlertDialog dialog = DialogHeaderHelper.createClosableCentered(builder, app.getAppName());
+        if (deleteCustomAppSection != null && btnDeleteCustomApp != null) {
+            boolean isCustom = customAppManager.isCustomApp(app.getPackageName());
+            deleteCustomAppSection.setVisibility(isCustom ? View.VISIBLE : View.GONE);
+            if (isCustom) {
+                btnDeleteCustomApp.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    showMathChallengeForDelete(app);
+                });
+            }
+        }
         if (isAdded()) {
             Lifecycle lifecycle = getViewLifecycleOwner().getLifecycle();
             LifecycleEventObserver resumeRefreshObserver = (source, event) -> {
@@ -1745,7 +1763,10 @@ public class HomeNav extends Fragment implements
     private void showMathChallengeForMonitorToggle(CustomApp app, String packageName) {
         if (isWechat(app) && !app.isGlobalBlock()) {
             relaxManager.setAppMonitoringEnabled(packageName, false);
-            updateAppCardsDisplay();
+            if (appCardAdapter != null) {
+                appCardAdapter.notifyAppChanged(packageName);
+            }
+            refreshPermissionStatus();
             return;
         }
 
@@ -1766,7 +1787,12 @@ public class HomeNav extends Fragment implements
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(dialogView);
         android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "关闭屏蔽验证");
-        dialog.setOnCancelListener(ignored -> updateAppCardsDisplay());
+        dialog.setOnCancelListener(ignored -> {
+            if (appCardAdapter != null) {
+                appCardAdapter.notifyAppChanged(packageName);
+            }
+            refreshPermissionStatus();
+        });
 
         // 提交答案按钮
         submitButton.setOnClickListener(v -> {
@@ -1796,7 +1822,10 @@ public class HomeNav extends Fragment implements
                         UiFeedback.show(requireContext(), "已关闭屏蔽");
                         
                         // 更新APP列表显示
-                        updateAppCardsDisplay();
+                        if (appCardAdapter != null) {
+                            appCardAdapter.notifyAppChanged(packageName);
+                        }
+                        refreshPermissionStatus();
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
                     
                 } else {
@@ -1886,14 +1915,14 @@ public class HomeNav extends Fragment implements
     @Override
     public void onResume() {
         super.onResume();
-        refreshPermissionStatus();
-        refreshScheduleBanner();
         // 更新APP列表
         updateAppList();
-        // 更新APP卡片数据
+        // 更新APP卡片数据并刷新图标缓存以感知应用安装/卸载变化
         if (appCardAdapter != null) {
+            appCardAdapter.clearIconCache();
             appCardAdapter.updateData(allApps);
         }
+        refreshPermissionStatus();
         
         // 启动倒计时
         startCountdown();
@@ -1926,37 +1955,35 @@ public class HomeNav extends Fragment implements
         isDraggingCard = false;
         rvAppCards = null;
         appCardAdapter = null;
-        permissionStatusView = null;
-        permissionOptionalView = null;
-        scheduleInactiveBannerView = null;
+        statusHeaderView = null;
+        statusDotView = null;
+        statusTitleView = null;
+        statusSummaryView = null;
+        statusChevronView = null;
+        statusDetailsView = null;
+        rowStatusSchedule = null;
+        tvStatusScheduleValue = null;
+        rowPermOverlay = null;
+        tvPermOverlayState = null;
+        rowPermAccessibility = null;
+        tvPermAccessibilityState = null;
+        rowPermBackground = null;
+        rowPermOptional = null;
         lastRenderedAccessibilityDisconnected = null;
+        lastRenderedLeisureSeconds = -1;
+        lastRenderedScheduleSummary = null;
         super.onDestroyView();
     }
 
-    private void refreshScheduleBanner() {
-        if (!isAdded() || scheduleInactiveBannerView == null || scheduleManager == null) {
-            return;
-        }
-        long now = System.currentTimeMillis();
-        if (scheduleManager.isEffectiveScheduleModeEnabled()
-                && !scheduleManager.isAntiAddictionActiveAt(now)) {
-            scheduleInactiveBannerView.setText(
-                    scheduleManager.formatHomeInactiveBannerText(now) + "  ›");
-            scheduleInactiveBannerView.setVisibility(View.VISIBLE);
-        } else {
-            scheduleInactiveBannerView.setVisibility(View.GONE);
-        }
-    }
-    
     /**
      * 供外部调用的方法，用于更新APP卡片显示
      */
     public void updateAppCardsDisplay() {
-        refreshScheduleBanner();
         updateAppList();
         if (appCardAdapter != null) {
             appCardAdapter.updateData(allApps);
         }
+        refreshPermissionStatus();
     }
     
     /**
@@ -1975,14 +2002,24 @@ public class HomeNav extends Fragment implements
                     if (!isDraggingCard && appCardAdapter != null) {
                         appCardAdapter.refreshCountdowns();
                     }
-                    if (!isDraggingCard && isAdded() && permissionStatusView != null) {
-                        refreshScheduleBanner();
+                    if (!isDraggingCard && isAdded() && statusTitleView != null) {
                         boolean accessibilityEnabled =
                                 PermissionStatus.isAccessibilityServiceEnabled(requireContext());
                         boolean disconnected =
                                 isAccessibilityServiceDisconnected(accessibilityEnabled);
+                        long leisureRemainingMs = leisureTimeManager != null
+                                ? leisureTimeManager.getMaxLeisureTimeRemainingMillis()
+                                : 0L;
+                        int leisureSeconds = leisureRemainingMs > 0L
+                                ? (int) (leisureRemainingMs / 1000L)
+                                : -1;
+                        String scheduleSummary = scheduleManager != null
+                                ? scheduleManager.formatHomeScheduleSummary(System.currentTimeMillis())
+                                : "全天生效";
                         if (lastRenderedAccessibilityDisconnected == null
-                                || lastRenderedAccessibilityDisconnected != disconnected) {
+                                || lastRenderedAccessibilityDisconnected != disconnected
+                                || lastRenderedLeisureSeconds != leisureSeconds
+                                || !scheduleSummary.equals(lastRenderedScheduleSummary)) {
                             refreshPermissionStatus();
                         }
                     }

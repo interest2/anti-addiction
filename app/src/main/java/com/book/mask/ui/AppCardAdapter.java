@@ -1,8 +1,18 @@
 package com.book.mask.ui;
 
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.view.LayoutInflater;
+import android.view.TouchDelegate;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.ToggleButton;
 
@@ -12,33 +22,37 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.book.mask.R;
+import com.book.mask.config.CustomApp;
 import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
-import com.book.mask.config.CustomApp;
-import com.book.mask.config.CustomAppManager;
 import com.book.mask.util.DateUtils;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+public class AppCardAdapter extends RecyclerView.Adapter<AppCardAdapter.AppCardViewHolder> {
 
-    private static final int VIEW_TYPE_APP = 0;
-    private static final int VIEW_TYPE_ADD = 1;
     private static final Object PAYLOAD_COUNTDOWN = new Object();
-    private static final long ADD_CARD_ITEM_ID = Long.MAX_VALUE;
+    private static final long STYLE_TRANSITION_DURATION_MS = 180L;
+    private static final float DISABLED_ICON_ALPHA = 0.55f;
+    private static final float DISABLED_ICON_SATURATION = 0.2f;
 
     private List<CustomApp> apps; // 包含预定义APP和自定义APP
-    private RelaxManager relaxManager;
+    private final RelaxManager relaxManager;
     private LeisureTimeManager leisureTimeManager;
-    private final java.util.Map<String, Integer> displayedRemainingSecondsByPkg =
-            new java.util.HashMap<>();
-    private final java.util.Map<String, Integer> displayedRelaxedCountByPkg =
-            new java.util.HashMap<>();
-    private OnAppCardClickListener listener;
-    private OnMonitorToggleListener monitorListener;
-    private OnEditClickListener editListener;
-    private OnDeleteClickListener deleteListener;
-    private OnAddClickListener addListener;
+    private final Map<String, Integer> displayedRemainingSecondsByPkg = new HashMap<>();
+    private final Map<String, Integer> displayedRelaxedCountByPkg = new HashMap<>();
+    private final Map<String, Boolean> displayedEnabledByPkg = new HashMap<>();
+    private final Map<String, Drawable> iconCache = new HashMap<>();
+    private final Set<String> missingIconPackages = new HashSet<>();
+    private final ColorMatrixColorFilter disabledIconFilter;
+    private final ArgbEvaluator argbEvaluator = new ArgbEvaluator();
+    private final OnAppCardClickListener listener;
+    private final OnMonitorToggleListener monitorListener;
 
     public interface OnAppCardClickListener {
         void onAppCardClick(CustomApp app);
@@ -48,37 +62,23 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         void onMonitorToggle(CustomApp app, boolean isEnabled);
     }
 
-    public interface OnEditClickListener {
-        void onEditClick(CustomApp app);
-    }
-
-    public interface OnDeleteClickListener {
-        void onDeleteClick(CustomApp app);
-    }
-
-    public interface OnAddClickListener {
-        void onAddClick();
-    }
-
-    public AppCardAdapter(List<CustomApp> apps, RelaxManager relaxManager,
-                         OnAppCardClickListener listener, OnMonitorToggleListener monitorListener,
-                         OnEditClickListener editListener, OnDeleteClickListener deleteListener,
-                         OnAddClickListener addListener) {
+    public AppCardAdapter(
+            List<CustomApp> apps,
+            RelaxManager relaxManager,
+            OnAppCardClickListener listener,
+            OnMonitorToggleListener monitorListener) {
         this.apps = apps;
         this.relaxManager = relaxManager;
         this.listener = listener;
         this.monitorListener = monitorListener;
-        this.editListener = editListener;
-        this.deleteListener = deleteListener;
-        this.addListener = addListener;
+        ColorMatrix matrix = new ColorMatrix();
+        matrix.setSaturation(DISABLED_ICON_SATURATION);
+        this.disabledIconFilter = new ColorMatrixColorFilter(matrix);
         setHasStableIds(true);
     }
 
     @Override
     public long getItemId(int position) {
-        if (isAddCardPosition(position)) {
-            return ADD_CARD_ITEM_ID;
-        }
         CustomApp app = apps.get(position);
         return app == null ? 0L : stablePackageId(app.getPackageName());
     }
@@ -97,52 +97,51 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
     @NonNull
     @Override
-    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        int layoutId = viewType == VIEW_TYPE_ADD ? R.layout.item_add_app_card : R.layout.item_app_card;
-        View view = LayoutInflater.from(parent.getContext()).inflate(layoutId, parent, false);
-        return viewType == VIEW_TYPE_ADD ? new AddAppViewHolder(view) : new AppCardViewHolder(view);
+    public AppCardViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(parent.getContext())
+                .inflate(R.layout.item_app_card, parent, false);
+        return new AppCardViewHolder(view);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-        if (holder instanceof AppCardViewHolder) {
-            ((AppCardViewHolder) holder).bind(apps.get(position));
-        } else if (holder instanceof AddAppViewHolder) {
-            ((AddAppViewHolder) holder).bind(apps.size() % 2 == 0);
-        }
+    public void onBindViewHolder(@NonNull AppCardViewHolder holder, int position) {
+        holder.bind(apps.get(position));
     }
 
     @Override
     public void onBindViewHolder(
-            @NonNull RecyclerView.ViewHolder holder,
+            @NonNull AppCardViewHolder holder,
             int position,
             @NonNull List<Object> payloads) {
-        if (!payloads.isEmpty() && holder instanceof AppCardViewHolder) {
-            ((AppCardViewHolder) holder).bindStatusText(apps.get(position));
+        if (!payloads.isEmpty()) {
+            holder.bindStatusText(apps.get(position));
             return;
         }
         super.onBindViewHolder(holder, position, payloads);
     }
 
     @Override
-    public int getItemCount() {
-        return apps.size() + 1;
+    public void onViewRecycled(@NonNull AppCardViewHolder holder) {
+        holder.cancelStyleAnimation();
+        super.onViewRecycled(holder);
     }
 
     @Override
-    public int getItemViewType(int position) {
-        return position == apps.size() ? VIEW_TYPE_ADD : VIEW_TYPE_APP;
-    }
-
-    public boolean isAddCardPosition(int position) {
-        return position == apps.size();
+    public int getItemCount() {
+        return apps == null ? 0 : apps.size();
     }
 
     public void updateData(List<CustomApp> newApps) {
         this.apps = newApps;
         displayedRemainingSecondsByPkg.clear();
         displayedRelaxedCountByPkg.clear();
+        displayedEnabledByPkg.clear();
         notifyDataSetChanged();
+    }
+
+    public void clearIconCache() {
+        iconCache.clear();
+        missingIconPackages.clear();
     }
 
     public void notifyAppChanged(String packageName) {
@@ -171,11 +170,11 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         }
         if (fromPosition < toPosition) {
             for (int i = fromPosition; i < toPosition; i++) {
-                java.util.Collections.swap(apps, i, i + 1);
+                Collections.swap(apps, i, i + 1);
             }
         } else {
             for (int i = fromPosition; i > toPosition; i--) {
-                java.util.Collections.swap(apps, i, i - 1);
+                Collections.swap(apps, i, i - 1);
             }
         }
         notifyItemMoved(fromPosition, toPosition);
@@ -186,69 +185,72 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         if (apps == null || relaxManager == null) {
             return;
         }
-        boolean leisureActive = leisureTimeManager != null
-                && leisureTimeManager.isAnyLeisureTimeActive();
         for (int i = 0; i < apps.size(); i++) {
             CustomApp app = apps.get(i);
             if (app == null) {
                 continue;
             }
-            long remainingTime = relaxManager.getAppRemainingTime(app);
-            int currentSeconds = (remainingTime > 0 && !leisureActive)
+            String pkg = app.getPackageName();
+            boolean isEnabled = relaxManager.shouldMonitorApp(pkg);
+            boolean leisureActive = isAnyLeisureTimeActive();
+            long remainingTime = isEnabled ? relaxManager.getAppRemainingTime(app) : -1;
+            int currentSeconds = (isEnabled && remainingTime > 0 && !leisureActive)
                     ? (int) (remainingTime / 1000) : -1;
             int currentRelaxedCount = relaxManager.getEffectiveRelaxedRemainingCount(app);
-            String pkg = app.getPackageName();
+            Boolean previousEnabled = displayedEnabledByPkg.get(pkg);
             Integer previousSeconds = displayedRemainingSecondsByPkg.get(pkg);
             Integer previousRelaxedCount = displayedRelaxedCountByPkg.get(pkg);
-            if (previousSeconds == null || previousSeconds != currentSeconds
+            if (previousEnabled == null || previousEnabled != isEnabled
+                    || previousSeconds == null || previousSeconds != currentSeconds
                     || previousRelaxedCount == null || previousRelaxedCount != currentRelaxedCount) {
                 notifyItemChanged(i, PAYLOAD_COUNTDOWN);
             }
         }
     }
 
-    class AddAppViewHolder extends RecyclerView.ViewHolder {
-        private final View addCard;
+    private boolean isAnyLeisureTimeActive() {
+        return leisureTimeManager != null && leisureTimeManager.isAnyLeisureTimeActive();
+    }
 
-        AddAppViewHolder(@NonNull View itemView) {
-            super(itemView);
-            addCard = itemView.findViewById(R.id.card_add_app);
-            View.OnClickListener addClickListener = v -> {
-                if (addListener != null) {
-                    addListener.onAddClick();
-                }
-            };
-            itemView.setOnClickListener(addClickListener);
-            addCard.setOnClickListener(addClickListener);
+    private Drawable loadAppIcon(Context context, String packageName) {
+        if (packageName == null || packageName.isEmpty()
+                || missingIconPackages.contains(packageName)) {
+            return ContextCompat.getDrawable(context, R.drawable.ic_app_placeholder);
         }
-
-        void bind(boolean centerInRow) {
-            android.widget.FrameLayout.LayoutParams layoutParams =
-                    (android.widget.FrameLayout.LayoutParams) addCard.getLayoutParams();
-            layoutParams.gravity = centerInRow
-                    ? android.view.Gravity.CENTER_HORIZONTAL | android.view.Gravity.TOP
-                    : android.view.Gravity.START | android.view.Gravity.TOP;
-            addCard.setLayoutParams(layoutParams);
+        Drawable cached = iconCache.get(packageName);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            Drawable icon = context.getPackageManager().getApplicationIcon(packageName).mutate();
+            iconCache.put(packageName, icon);
+            return icon;
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            missingIconPackages.add(packageName);
+            return ContextCompat.getDrawable(context, R.drawable.ic_app_placeholder);
         }
     }
 
     class AppCardViewHolder extends RecyclerView.ViewHolder {
         private final CardView cardView;
-        private TextView tvAppName;
-        private TextView tvRemainingTime;
-        private TextView tvRelaxedCount;
-        private ToggleButton toggleMonitor;
-        private TextView btnDeleteApp;
+        private final ImageView ivAppIcon;
+        private final TextView tvAppName;
+        private final TextView tvAppStatus;
+        private final ToggleButton toggleMonitor;
         private CustomApp boundApp;
+        private String lastBoundPackage;
+        private Boolean lastBoundEnabled;
+        private ValueAnimator styleAnimator;
 
-        public AppCardViewHolder(@NonNull View itemView) {
+        AppCardViewHolder(@NonNull View itemView) {
             super(itemView);
             cardView = itemView instanceof CardView ? (CardView) itemView : null;
+            ivAppIcon = itemView.findViewById(R.id.iv_app_icon);
             tvAppName = itemView.findViewById(R.id.tv_app_name);
-            tvRemainingTime = itemView.findViewById(R.id.tv_remaining_time);
-            tvRelaxedCount = itemView.findViewById(R.id.tv_relaxed_count);
+            tvAppStatus = itemView.findViewById(R.id.tv_app_status);
             toggleMonitor = itemView.findViewById(R.id.toggle_monitor);
-            btnDeleteApp = itemView.findViewById(R.id.btn_delete_app);
+
+            expandToggleTouchArea();
 
             // 卡片点击事件
             itemView.setOnClickListener(v -> {
@@ -266,17 +268,28 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                     monitorListener.onMonitorToggle(app, isEnabled);
                 }
             });
+        }
 
-            // 删除按钮点击事件
-            if (btnDeleteApp != null) {
-                btnDeleteApp.setOnClickListener(v -> {
-                    CustomApp app = resolveBoundApp();
-                    if (app != null && deleteListener != null) {
-                        deleteListener.onDeleteClick(app);
-                    }
-                });
+        private void expandToggleTouchArea() {
+            if (toggleMonitor == null) {
+                return;
             }
-
+            View parent = (View) toggleMonitor.getParent();
+            if (parent == null) {
+                return;
+            }
+            parent.post(() -> {
+                Rect rect = new Rect();
+                toggleMonitor.getHitRect(rect);
+                float density = itemView.getResources().getDisplayMetrics().density;
+                int padLeft = Math.round(4 * density);
+                int padOther = Math.round(6 * density);
+                rect.left -= padLeft;
+                rect.top -= padOther;
+                rect.right += padOther;
+                rect.bottom += padOther;
+                parent.setTouchDelegate(new TouchDelegate(rect, toggleMonitor));
+            });
         }
 
         private CustomApp resolveBoundApp() {
@@ -287,87 +300,128 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             return boundApp;
         }
 
-        public void bind(CustomApp app) {
+        void cancelStyleAnimation() {
+            if (styleAnimator != null) {
+                styleAnimator.cancel();
+                styleAnimator = null;
+            }
+            if (ivAppIcon != null) {
+                ivAppIcon.animate().cancel();
+            }
+        }
+
+        void bind(CustomApp app) {
             this.boundApp = app;
             if (app == null || relaxManager == null) {
                 return;
             }
-            
-            String appName;
-            String packageName;
-            
-            // 获取APP信息
-            appName = app.getAppName();
-            packageName = app.getPackageName();
-            
-            // 设置APP名称
+
+            String appName = app.getAppName();
+            String packageName = app.getPackageName();
+
             if (tvAppName != null) {
                 tvAppName.setText(appName);
             }
-
-            // 删除按钮仅对手动添加的自定义APP显示
-            if (btnDeleteApp != null) {
-                boolean isCustom = CustomAppManager.getInstance().isCustomApp(packageName);
-                btnDeleteApp.setVisibility(isCustom ? View.VISIBLE : View.GONE);
+            if (ivAppIcon != null) {
+                Drawable icon = loadAppIcon(itemView.getContext(), packageName);
+                ivAppIcon.setImageDrawable(icon);
             }
 
-            // 设置监测开关状态与卡片样式
             boolean isEnabled = relaxManager.shouldMonitorApp(packageName);
+            boolean animateTransition = packageName != null
+                    && packageName.equals(lastBoundPackage)
+                    && lastBoundEnabled != null
+                    && lastBoundEnabled != isEnabled;
+
             if (toggleMonitor != null) {
                 toggleMonitor.setChecked(isEnabled);
             }
-            applyCardStyle(isEnabled);
+            applyCardStyle(isEnabled, animateTransition);
+
+            lastBoundPackage = packageName;
+            lastBoundEnabled = isEnabled;
 
             bindStatusText(app);
         }
 
-        private void applyCardStyle(boolean isEnabled) {
-            if (cardView != null) {
-                int bgColorRes = isEnabled ? R.color.bg_card : R.color.bg_card_disabled;
-                cardView.setCardBackgroundColor(
-                        ContextCompat.getColor(itemView.getContext(), bgColorRes));
-            }
+        private void applyCardStyle(boolean isEnabled, boolean animate) {
+            Context context = itemView.getContext();
+            int targetBgColor = ContextCompat.getColor(
+                    context, isEnabled ? R.color.bg_card : R.color.bg_card_disabled);
+            int targetNameColor = ContextCompat.getColor(
+                    context, isEnabled ? R.color.text_primary : R.color.text_secondary);
+            float targetIconAlpha = isEnabled ? 1f : DISABLED_ICON_ALPHA;
+
+            cancelStyleAnimation();
+
             if (tvAppName != null) {
-                int textColorRes = isEnabled ? R.color.text_primary : R.color.text_secondary;
-                tvAppName.setTextColor(
-                        ContextCompat.getColor(itemView.getContext(), textColorRes));
+                tvAppName.setTextColor(targetNameColor);
+            }
+            if (ivAppIcon != null) {
+                ivAppIcon.setColorFilter(isEnabled ? null : disabledIconFilter);
+            }
+
+            if (animate && cardView != null) {
+                int startBgColor = ContextCompat.getColor(
+                        context, isEnabled ? R.color.bg_card_disabled : R.color.bg_card);
+                styleAnimator = ValueAnimator.ofFloat(0f, 1f);
+                styleAnimator.setDuration(STYLE_TRANSITION_DURATION_MS);
+                styleAnimator.addUpdateListener(animator -> {
+                    float fraction = (float) animator.getAnimatedValue();
+                    int color = (int) argbEvaluator.evaluate(fraction, startBgColor, targetBgColor);
+                    cardView.setCardBackgroundColor(color);
+                });
+                styleAnimator.start();
+                if (ivAppIcon != null) {
+                    ivAppIcon.animate()
+                            .alpha(targetIconAlpha)
+                            .setDuration(STYLE_TRANSITION_DURATION_MS)
+                            .start();
+                }
+            } else {
+                if (cardView != null) {
+                    cardView.setCardBackgroundColor(targetBgColor);
+                }
+                if (ivAppIcon != null) {
+                    ivAppIcon.setAlpha(targetIconAlpha);
+                }
             }
         }
 
         void bindStatusText(CustomApp app) {
             this.boundApp = app;
-            if (app == null || relaxManager == null) {
+            if (app == null || relaxManager == null || tvAppStatus == null) {
                 return;
             }
 
-            long remainingTime = relaxManager.getAppRemainingTime(app);
-            int relaxedCount = relaxManager.getAppRelaxedCloseCount(app);
-            int remainingCount = relaxManager.getEffectiveRelaxedRemainingCount(app);
-
-            // 休闲时刻期间，个性化界面已有统一倒计时，首页应用卡片内不再单独显示倒计时
+            String pkg = app.getPackageName();
+            boolean isEnabled = relaxManager.shouldMonitorApp(pkg);
             if (leisureTimeManager == null) {
                 leisureTimeManager = new LeisureTimeManager(itemView.getContext());
             }
             boolean leisureActive = leisureTimeManager.isAnyLeisureTimeActive();
-
-            int currentSeconds = (remainingTime > 0 && !leisureActive)
+            long remainingTime = isEnabled ? relaxManager.getAppRemainingTime(app) : -1;
+            int remainingCount = relaxManager.getEffectiveRelaxedRemainingCount(app);
+            int currentSeconds = (isEnabled && remainingTime > 0 && !leisureActive)
                     ? (int) (remainingTime / 1000) : -1;
-            String pkg = app.getPackageName();
+
+            displayedEnabledByPkg.put(pkg, isEnabled);
             displayedRemainingSecondsByPkg.put(pkg, currentSeconds);
             displayedRelaxedCountByPkg.put(pkg, remainingCount);
 
-            if (remainingTime > 0 && !leisureActive) {
-                tvRemainingTime.setVisibility(View.VISIBLE);
-                tvRemainingTime.setText("倒计时: " + DateUtils.formatRemainingTime(remainingTime));
-                tvRemainingTime.setTextColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.accent_countdown));
-                tvRelaxedCount.setVisibility(View.GONE);
+            if (!isEnabled) {
+                tvAppStatus.setText("未开启");
+                tvAppStatus.setTextColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.text_tertiary));
+            } else if (remainingTime > 0 && !leisureActive) {
+                tvAppStatus.setText("解禁 " + DateUtils.formatRemainingTime(remainingTime));
+                tvAppStatus.setTextColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.brand_primary));
             } else {
-                tvRemainingTime.setVisibility(View.GONE);
-                tvRelaxedCount.setVisibility(View.VISIBLE);
-                tvRelaxedCount.setText("宽松剩余: " + remainingCount + "次");
+                tvAppStatus.setText("宽松剩余 " + remainingCount + " 次");
+                tvAppStatus.setTextColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.text_secondary));
             }
         }
     }
-
 }

@@ -51,6 +51,7 @@
     <color name="toggle_small_thumb_off">#8E97A4</color>
     <color name="toggle_large_track_off">#3A404B</color>
     <color name="toggle_large_thumb_off">#C9CFD8</color>
+    <color name="toggle_card_track_off">#3A404B</color>
 
     <!-- 彩色按钮与强调色 -->
     <color name="btn_green">#388E3C</color>
@@ -67,6 +68,7 @@
     <color name="provider_status_error">#F28B82</color>
     <color name="status_danger">#EF5350</color>
     <color name="status_warning">#FFB74D</color>
+    <color name="status_dot_active">#66BB6A</color>
 
     <!-- 选项标签与答题记录表格 -->
     <color name="option_chip_bg">#2D323B</color>

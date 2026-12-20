@@ -15,9 +15,9 @@
     <color name="brand_on_primary_container">#123C69</color>
 
     <!-- 背景表面 -->
-    <color name="bg_page">#F7F7F7</color>
+    <color name="bg_page">#F5F6F8</color>
     <color name="bg_card">#FFFFFF</color>
-    <color name="bg_card_disabled">#EBEBEB</color>
+    <color name="bg_card_disabled">#EAECEF</color>
     <color name="bg_dialog">#FFFFFF</color>
     <color name="bg_subtle_box">#F3F5F7</color>
     <color name="bg_input_box">#FFFFFF</color>
@@ -59,6 +59,7 @@
     <color name="toggle_small_thumb_off">#CCCCCC</color>
     <color name="toggle_large_track_off">#E0E0E0</color>
     <color name="toggle_large_thumb_off">#FFFFFF</color>
+    <color name="toggle_card_track_off">#D4D8DF</color>
 
     <!-- 彩色按钮与强调色 -->
     <color name="btn_green">#4CAF50</color>
@@ -75,6 +76,7 @@
     <color name="provider_status_error">#B3261E</color>
     <color name="status_danger">#D32F2F</color>
     <color name="status_warning">#EF6C00</color>
+    <color name="status_dot_active">#389E48</color>
 
     <!-- 选项标签与答题记录表格 -->
     <color name="option_chip_bg">#FBFBFB</color>

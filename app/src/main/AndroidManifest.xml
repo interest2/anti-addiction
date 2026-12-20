@@ -22,6 +22,12 @@
 
     <!-- Android 11+ 包可见性：用于在“添加 APP”时列出已安装的可启动应用，以及查询已启用输入法 -->
     <queries>
+        <package android:name="com.xingin.xhs" />
+        <package android:name="tv.danmaku.bili" />
+        <package android:name="com.ss.android.ugc.aweme" />
+        <package android:name="com.zhihu.android" />
+        <package android:name="com.eg.android.AlipayGphone" />
+        <package android:name="com.tencent.mm" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

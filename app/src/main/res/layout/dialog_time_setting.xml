@@ -347,6 +347,33 @@
 
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/layout_delete_custom_app_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="4dp"
+                android:background="@color/divider_section" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_delete_custom_app"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:text="移除此应用"
+                android:textAllCaps="false"
+                android:textColor="@color/status_danger"
+                android:textSize="15sp" />
+
+        </LinearLayout>
+
     </LinearLayout>
 
 </androidx.core.widget.NestedScrollView>
