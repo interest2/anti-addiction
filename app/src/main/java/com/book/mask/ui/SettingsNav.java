@@ -363,6 +363,7 @@ public class SettingsNav extends Fragment {
         if (backupManager.wouldLoosenCommittedSchedule(json)) {
             MathChallengeDialog.show(
                     requireContext(),
+                    getViewLifecycleOwner(),
                     "导入备份验证",
                     "🔢 该备份会减少防沉迷时间或放宽近期管控，答对后导入",
                     () -> performBackupImport(backupManager, json),
@@ -375,11 +376,17 @@ public class SettingsNav extends Fragment {
     private void performBackupImport(BackupManager backupManager, String json) {
         try {
             BackupManager.ImportResult result = backupManager.importFromJson(json);
+            if (!isAdded()) {
+                return;
+            }
             String message = "导入完成：成功 " + result.imported + " 项"
                     + (result.skipped > 0 ? "，跳过 " + result.skipped + " 项" : "");
             UiFeedback.show(requireContext(), message);
         } catch (Exception e) {
             android.util.Log.e(TAG, "导入备份失败", e);
+            if (!isAdded()) {
+                return;
+            }
             UiFeedback.showError(requireContext(),
                     "导入失败：" + (e.getMessage() != null ? e.getMessage() : "文件内容无效"));
         }

@@ -76,6 +76,7 @@ final class ChallengeViewController {
     private View challengeLayout;
     private View challengeCard;
     private TextView challengeTitle;
+    private TextView rerollHintText;
     private TextView questionText;
     private EditText answerEdit;
     private Button submitButton;
@@ -124,6 +125,7 @@ final class ChallengeViewController {
         stopFocusTasks();
         shown = true;
         hideTopInfo();
+        setRerollWaitHint(null);
         renderQuestion(type, question);
         answerEdit.setText("");
         hideResult();
@@ -214,6 +216,7 @@ final class ChallengeViewController {
 
         shown = false;
         selectingText = false;
+        setRerollWaitHint(null);
         stopFocusTasks();
         stopKeyboardAwarePositioning();
         hideKeyboard();
@@ -276,6 +279,7 @@ final class ChallengeViewController {
         challengeLayout = floatingView.findViewById(R.id.math_challenge_layout);
         challengeCard = floatingView.findViewById(R.id.challenge_card_container);
         challengeTitle = floatingView.findViewById(R.id.tv_challenge_title);
+        rerollHintText = floatingView.findViewById(R.id.tv_challenge_reroll_hint);
         questionText = floatingView.findViewById(R.id.tv_math_question);
         answerEdit = floatingView.findViewById(R.id.et_math_answer);
         resultText = floatingView.findViewById(R.id.tv_math_result);
@@ -342,6 +346,12 @@ final class ChallengeViewController {
             challengeTitle.setTextColor(
                     ContextCompat.getColor(themedContext, R.color.text_floating_muted));
         }
+        if (rerollHintText != null) {
+            rerollHintText.setBackground(
+                    ContextCompat.getDrawable(themedContext, R.drawable.bg_floating_delay_pill));
+            rerollHintText.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_floating_delay_pill));
+        }
         questionText.setTextColor(
                 ContextCompat.getColor(themedContext, R.color.text_floating_primary));
         answerEdit.setBackground(
@@ -361,6 +371,20 @@ final class ChallengeViewController {
             cancelButton.setBackgroundTintList(null);
             cancelButton.setTextColor(
                     ContextCompat.getColor(themedContext, R.color.text_floating_muted));
+        }
+    }
+
+    void setRerollWaitHint(String hintText) {
+        if (!initialized) {
+            return;
+        }
+        boolean showHint = hintText != null && !hintText.isEmpty();
+        if (rerollHintText != null) {
+            rerollHintText.setText(showHint ? hintText : "");
+            rerollHintText.setVisibility(showHint ? View.VISIBLE : View.GONE);
+        }
+        if (challengeTitle != null) {
+            challengeTitle.setVisibility(showHint ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -436,6 +460,12 @@ final class ChallengeViewController {
         if (challengeTitle != null) {
             challengeTitle.setTextColor(
                     ContextCompat.getColor(themedContext, R.color.text_floating_muted));
+        }
+        if (rerollHintText != null) {
+            rerollHintText.setBackground(
+                    ContextCompat.getDrawable(themedContext, R.drawable.bg_floating_delay_pill));
+            rerollHintText.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_floating_delay_pill));
         }
         questionText.setTextColor(
                 ContextCompat.getColor(themedContext, R.color.text_floating_primary));

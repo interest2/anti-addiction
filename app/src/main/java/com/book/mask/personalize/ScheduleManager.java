@@ -271,7 +271,7 @@ public class ScheduleManager {
                 int to = day * ScheduleRule.MINUTES_PER_DAY + endMin;
                 bits.set(from, to);
             } else {
-                // 跨零点：归属开始当天，覆盖 [start, 24:00) 和次日 [00:00, end)
+                // 结束在次日（含起止相同表示连续 24 小时）：归属开始当天，覆盖 [start, 24:00) 和次日 [00:00, end)
                 int dayStart = day * ScheduleRule.MINUTES_PER_DAY;
                 bits.set(dayStart + startMin, dayStart + ScheduleRule.MINUTES_PER_DAY);
                 int nextDay = (day + 1) % 7;

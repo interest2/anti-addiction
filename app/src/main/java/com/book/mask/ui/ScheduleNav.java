@@ -162,6 +162,9 @@ public class ScheduleNav extends Fragment {
     }
 
     private void renderAll() {
+        if (!isAdded() || getView() == null || allDayHeader == null || customHeader == null) {
+            return;
+        }
         ScheduleConfig config = scheduleManager.getCommittedConfig();
         boolean customActive = config.hasEffectiveSchedule();
         renderModeHeader(allDayHeader, !customActive);
@@ -380,8 +383,7 @@ public class ScheduleNav extends Fragment {
             editingRule.setStartMinuteOfDay(startMin);
             editingRule.setEndMinuteOfDay(endMin);
 
-            boolean crossMidnight = endMin < startMin;
-            tvEndLabel.setText(crossMidnight ? "结束（次日）" : "结束");
+            tvEndLabel.setText(editingRule.isCrossMidnight() ? "结束（次日）" : "结束");
 
             tvRepeatSummary.setText(editingRule.formatDaysSummary());
             for (int i = 0; i < 7; i++) {
@@ -439,11 +441,6 @@ public class ScheduleNav extends Fragment {
                 syncLabels.run();
                 ScheduleConfig committed = scheduleManager.getCommittedConfig();
                 List<ScheduleRule> currentRules = copyRules(committed.getRules());
-                if (editingRule.getDurationMinutes() == 0) {
-                    tvError.setText("开始与结束时间不能相同，全天生效请选择「全天」");
-                    tvError.setVisibility(View.VISIBLE);
-                    return;
-                }
                 if (editingRule.getDurationMinutes() < ScheduleRule.MIN_DURATION_MINUTES) {
                     tvError.setText("单段时长至少 " + ScheduleRule.MIN_DURATION_MINUTES + " 分钟");
                     tvError.setVisibility(View.VISIBLE);
@@ -615,10 +612,14 @@ public class ScheduleNav extends Fragment {
         if (isLoosening) {
             MathChallengeDialog.show(
                     requireContext(),
+                    getViewLifecycleOwner(),
                     "修改时段验证",
                     "🔢 缩减管控时长需答题",
                     () -> applyCommit(candidate, successMessage),
                     () -> {
+                        if (!isAdded() || getView() == null) {
+                            return;
+                        }
                         if (onCancelled != null) {
                             onCancelled.run();
                         } else {
@@ -633,6 +634,9 @@ public class ScheduleNav extends Fragment {
     private void applyCommit(ScheduleConfig config, @Nullable String successMessage) {
         scheduleManager.commitConfig(config);
         FloatService.notifyScheduleChanged();
+        if (!isAdded() || getView() == null) {
+            return;
+        }
         renderAll();
         String message = successMessage;
         if (message == null || message.trim().isEmpty()) {

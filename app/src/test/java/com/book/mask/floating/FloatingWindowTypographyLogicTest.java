@@ -92,15 +92,19 @@ public class FloatingWindowTypographyLogicTest {
     public void leisureModeVisibility_showsStrictReminderOnlyOutsideLeisureMode() {
         assertFalse(FloatingWindowManager.shouldShowLeisureReminder(false, false));
         assertTrue(FloatingWindowManager.shouldShowStrictReminder(false, false));
+        assertTrue(FloatingWindowManager.shouldShowUnlockDurationHint(false, false));
 
         assertTrue(FloatingWindowManager.shouldShowLeisureReminder(true, false));
         assertFalse(FloatingWindowManager.shouldShowStrictReminder(true, false));
+        assertFalse(FloatingWindowManager.shouldShowUnlockDurationHint(true, false));
 
         assertTrue(FloatingWindowManager.shouldShowLeisureReminder(false, true));
         assertFalse(FloatingWindowManager.shouldShowStrictReminder(false, true));
+        assertFalse(FloatingWindowManager.shouldShowUnlockDurationHint(false, true));
 
         assertTrue(FloatingWindowManager.shouldShowLeisureReminder(true, true));
         assertFalse(FloatingWindowManager.shouldShowStrictReminder(true, true));
+        assertFalse(FloatingWindowManager.shouldShowUnlockDurationHint(true, true));
     }
 
     @Test

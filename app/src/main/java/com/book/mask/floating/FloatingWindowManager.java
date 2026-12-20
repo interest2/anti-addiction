@@ -43,6 +43,7 @@ public class FloatingWindowManager {
     private static final int CHALLENGE_WINDOW_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
     static final int LEISURE_FIRST_CLOSE_DELAY_SECONDS = 5;
+    static final int CHALLENGE_REROLL_DELAY_SECONDS = 5;
     
     private Context context;
     private final FloatService accessibilityService;
@@ -66,6 +67,8 @@ public class FloatingWindowManager {
     private WechatUnblockCloseState wechatUnblockCloseState = WechatUnblockCloseState.IDLE;
     private Runnable challengeShowDelayRunnable;
     private ChallengeCloseDelayState challengeCloseDelayState = ChallengeCloseDelayState.IDLE;
+    private Runnable challengeRerollDelayRunnable;
+    private ChallengeRerollDelayState challengeRerollDelayState = ChallengeRerollDelayState.IDLE;
     private Runnable leisureCloseDelayRunnable;
     private LeisureCloseDelayState leisureCloseDelayState = LeisureCloseDelayState.IDLE;
 
@@ -76,6 +79,12 @@ public class FloatingWindowManager {
     }
 
     private enum ChallengeCloseDelayState {
+        IDLE,
+        WAITING,
+        READY
+    }
+
+    private enum ChallengeRerollDelayState {
         IDLE,
         WAITING,
         READY
@@ -207,6 +216,7 @@ public class FloatingWindowManager {
             challengeManager.setOnChallengeListener(new ChallengeManager.OnChallengeListener() {
                 @Override
                 public void onAnswerCorrect() {
+                    cancelPendingChallengeReroll();
                     Log.d(TAG, "答题验证成功，关闭悬浮窗");
                     if (listener != null) {
                         listener.onChallengeCorrect();
@@ -215,6 +225,7 @@ public class FloatingWindowManager {
 
                 @Override
                 public void onChallengeCancel() {
+                    cancelPendingChallengeReroll();
                     Log.d(TAG, "用户取消答题验证");
                     if (listener != null) {
                         listener.onChallengeCancel();
@@ -224,6 +235,11 @@ public class FloatingWindowManager {
                 @Override
                 public void onWechatQuizFreeCloseRequested() {
                     handleWechatQuizFreeCloseRequest();
+                }
+
+                @Override
+                public void onAnswerTransitionStarted() {
+                    cancelPendingChallengeReroll();
                 }
             });
             
@@ -293,6 +309,7 @@ public class FloatingWindowManager {
     public void hideFloatingWindow() {
         cancelWechatUnblockClose();
         cancelPendingChallengeShow();
+        cancelPendingChallengeReroll();
         cancelPendingLeisureClose();
         systemUiRecoveryApp = null;
         if (isFloatingWindowVisible) {
@@ -344,6 +361,7 @@ public class FloatingWindowManager {
         }
         cancelWechatUnblockClose();
         cancelPendingChallengeShow();
+        cancelPendingChallengeReroll();
         cancelPendingLeisureClose();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
@@ -371,6 +389,7 @@ public class FloatingWindowManager {
         }
         cancelWechatUnblockClose();
         cancelPendingChallengeShow();
+        cancelPendingChallengeReroll();
         cancelPendingLeisureClose();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
@@ -618,6 +637,7 @@ public class FloatingWindowManager {
             }
             cancelWechatUnblockClose();
             cancelPendingChallengeShow();
+            cancelPendingChallengeReroll();
             cancelPendingLeisureClose();
             systemUiRecoveryApp = null;
             if (!suspendAttachedWindow(WindowSuspensionState.Reason.SYSTEM_UI)) {
@@ -747,20 +767,21 @@ public class FloatingWindowManager {
         if (unlockDurationText == null) {
             return;
         }
+        boolean leisureArmed = leisureTimeManager != null && leisureTimeManager.isLeisureTimeArmed();
+        boolean leisureActive = leisureTimeManager != null && leisureTimeManager.isAnyLeisureTimeActive();
+        if (!shouldShowUnlockDurationHint(leisureArmed, leisureActive)) {
+            unlockDurationText.setVisibility(View.GONE);
+            return;
+        }
         int intervalSeconds;
         if (currentActiveApp != null) {
             intervalSeconds = relaxManager.getEffectiveAppInterval(currentActiveApp);
         } else {
             intervalSeconds = relaxManager.getDefaultInterval();
         }
-        Integer armedLeisureDurationMinutes = leisureTimeManager != null
-                ? leisureTimeManager.getArmedLeisureDurationMinutes()
-                : null;
-        String intervalMinutes = armedLeisureDurationMinutes != null
-                ? String.valueOf(armedLeisureDurationMinutes)
-                : intervalSeconds % 60 == 0
-                        ? String.valueOf(intervalSeconds / 60)
-                        : String.valueOf(intervalSeconds / 60.0);
+        String intervalMinutes = intervalSeconds % 60 == 0
+                ? String.valueOf(intervalSeconds / 60)
+                : String.valueOf(intervalSeconds / 60.0);
         unlockDurationText.setText("下次解禁 " + intervalMinutes + " 分钟");
         unlockDurationText.setVisibility(View.VISIBLE);
     }
@@ -819,6 +840,10 @@ public class FloatingWindowManager {
     }
 
     static boolean shouldShowStrictReminder(boolean leisureArmed, boolean leisureActive) {
+        return !shouldShowLeisureReminder(leisureArmed, leisureActive);
+    }
+
+    static boolean shouldShowUnlockDurationHint(boolean leisureArmed, boolean leisureActive) {
         return !shouldShowLeisureReminder(leisureArmed, leisureActive);
     }
 
@@ -1033,7 +1058,7 @@ public class FloatingWindowManager {
             return;
         }
         if (challengeManager.isChallengeActive()) {
-            showChallengeNow();
+            handleActiveChallengeRerollRequest();
             return;
         }
         int delaySeconds = challengeSettingsManager.getEffectiveChallengeShowDelaySeconds();
@@ -1076,6 +1101,89 @@ public class FloatingWindowManager {
     private void showChallengeNow() {
         InputMethodPackageManager.getInstance().registerEnabledInputMethods(context);
         challengeManager.showChallenge();
+    }
+
+    /**
+     * 答题界面展示期间点击右上角「关闭」：推理题（含混合题的非算术分支）采用固定 5 秒二次确认机制，
+     * 避免无限免费换题——首次点击禁用关闭按钮并在标题位提示等待 5 秒，到期后恢复按钮可点击
+     * （提示文字保持不变），再次点击后切换新题；算术题则保持原行为，点击立即换题。
+     */
+    private void handleActiveChallengeRerollRequest() {
+        if (challengeManager == null
+                || !challengeManager.isChallengeActive()
+                || challengeManager.isTransitioningAnswer()) {
+            return;
+        }
+        if (challengeManager.isCurrentArithmeticChallenge()) {
+            cancelPendingChallengeReroll();
+            showChallengeNow();
+            return;
+        }
+        if (challengeRerollDelayState == ChallengeRerollDelayState.WAITING) {
+            return;
+        }
+        if (challengeRerollDelayState == ChallengeRerollDelayState.READY) {
+            cancelPendingChallengeReroll();
+            showChallengeNow();
+            return;
+        }
+        if (floatingView == null) {
+            return;
+        }
+
+        challengeRerollDelayState = ChallengeRerollDelayState.WAITING;
+        Button closeButton = floatingView.findViewById(R.id.btn_close);
+        if (closeButton != null) {
+            closeButton.setEnabled(false);
+            closeButton.setAlpha(0.45f);
+        }
+        challengeManager.setRerollWaitHint(context.getString(
+                R.string.challenge_reroll_delay_wait_hint, CHALLENGE_REROLL_DELAY_SECONDS));
+
+        challengeRerollDelayRunnable = () -> {
+            challengeRerollDelayRunnable = null;
+            if (!isFloatingWindowVisible
+                    || floatingView == null
+                    || windowSuspensionState.isSuspended()
+                    || challengeManager == null
+                    || !challengeManager.isChallengeActive()
+                    || challengeManager.isTransitioningAnswer()) {
+                cancelPendingChallengeReroll();
+                return;
+            }
+            challengeRerollDelayState = ChallengeRerollDelayState.READY;
+            Button readyCloseButton = floatingView.findViewById(R.id.btn_close);
+            if (readyCloseButton != null) {
+                readyCloseButton.setEnabled(true);
+                readyCloseButton.setAlpha(1.0f);
+            }
+        };
+        handler.postDelayed(challengeRerollDelayRunnable, CHALLENGE_REROLL_DELAY_SECONDS * 1000L);
+    }
+
+    private void cancelPendingChallengeReroll() {
+        if (challengeRerollDelayRunnable == null
+                && challengeRerollDelayState == ChallengeRerollDelayState.IDLE) {
+            return;
+        }
+        if (challengeRerollDelayRunnable != null) {
+            handler.removeCallbacks(challengeRerollDelayRunnable);
+            challengeRerollDelayRunnable = null;
+        }
+        challengeRerollDelayState = ChallengeRerollDelayState.IDLE;
+        if (challengeManager != null) {
+            challengeManager.setRerollWaitHint(null);
+        }
+        if (floatingView != null
+                && challengeCloseDelayState != ChallengeCloseDelayState.WAITING
+                && leisureCloseDelayState != LeisureCloseDelayState.WAITING
+                && wechatUnblockCloseState != WechatUnblockCloseState.WAITING) {
+            Button closeButton = floatingView.findViewById(R.id.btn_close);
+            if (closeButton != null) {
+                closeButton.setEnabled(true);
+                closeButton.setAlpha(1.0f);
+            }
+        }
     }
 
     private void cancelPendingChallengeShow() {
@@ -1128,7 +1236,9 @@ public class FloatingWindowManager {
         if (challengeManager != null && challengeManager.isChallengeActive()) {
             challengeManager.hideChallenge();
         }
+        cancelPendingChallengeReroll();
         cancelPendingChallengeShow();
+        cancelWechatUnblockClose();
 
         leisureCloseDelayState = LeisureCloseDelayState.WAITING;
         Button closeButton = floatingView.findViewById(R.id.btn_close);

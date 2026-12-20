@@ -10,8 +10,9 @@ import java.util.UUID;
 /**
  * 单条防沉迷生效时段规则。
  *
- * <p>当 {@code endMinuteOfDay < startMinuteOfDay} 时表示跨零点时段（例如 22:30 - 次日 02:00），
- * 归属于开始当天：若勾选周五，则周五 22:30 至周六 02:00 均生效。
+ * <p>当 {@code endMinuteOfDay <= startMinuteOfDay} 时表示结束时间落在次日
+ * （例如 22:30 - 次日 02:00；起止相同时如 00:00 - 次日 00:00 或 09:00 - 次日 09:00 表示连续 24 小时），
+ * 归属于开始当天：若勾选周五，则周五 22:30 至周六 02:00（或周五 09:00 至周六 09:00）均生效。
  */
 public class ScheduleRule {
 
@@ -111,13 +112,10 @@ public class ScheduleRule {
     }
 
     public boolean isCrossMidnight() {
-        return endMinuteOfDay < startMinuteOfDay;
+        return endMinuteOfDay <= startMinuteOfDay;
     }
 
     public int getDurationMinutes() {
-        if (startMinuteOfDay == endMinuteOfDay) {
-            return 0;
-        }
         if (endMinuteOfDay > startMinuteOfDay) {
             return endMinuteOfDay - startMinuteOfDay;
         }

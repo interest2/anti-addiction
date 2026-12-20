@@ -317,10 +317,7 @@ public class SettingsDialogManager {
             if (tierMinutesDialog[0] != null && tierMinutesDialog[0].isShowing()) {
                 tierMinutesDialog[0].dismiss();
             }
-            // 点击弹窗之外/返回键/超时等导致的关闭，也自动保存一次
-            if (saveLeisureTimeSettingsSilently(relaxedViews, strictViews)) {
-                FloatService.notifyLeisureTimeChanged();
-            }
+            // 档位切换已由单选监听在用户显式点击时即时落盘，关闭时不再把运行时降级勾选态写回 MMKV
         });
         if (lifecycle != null) {
             lifecycle.addObserver(lifecycleObserver);
@@ -340,22 +337,30 @@ public class SettingsDialogManager {
         refreshRelaxedTiers(views);
 
         views.tierLargeRadio.setOnCheckedChangeListener((button, isChecked) -> {
-            if (!isChecked) {
+            if (!isChecked || views.suppressTierPersistence) {
                 return;
             }
-            views.tierShortRadio.setChecked(false);
-            if (saveLeisureTimeSettingsSilently(views)) {
-                FloatService.notifyLeisureTimeChanged();
+            views.suppressTierPersistence = true;
+            try {
+                views.tierShortRadio.setChecked(false);
+            } finally {
+                views.suppressTierPersistence = false;
             }
+            leisureTimeManager.setSelectedRelaxedTier(LeisureTimeManager.LeisureTier.LARGE);
+            FloatService.notifyLeisureTimeChanged();
         });
         views.tierShortRadio.setOnCheckedChangeListener((button, isChecked) -> {
-            if (!isChecked) {
+            if (!isChecked || views.suppressTierPersistence) {
                 return;
             }
-            views.tierLargeRadio.setChecked(false);
-            if (saveLeisureTimeSettingsSilently(views)) {
-                FloatService.notifyLeisureTimeChanged();
+            views.suppressTierPersistence = true;
+            try {
+                views.tierLargeRadio.setChecked(false);
+            } finally {
+                views.suppressTierPersistence = false;
             }
+            leisureTimeManager.setSelectedRelaxedTier(LeisureTimeManager.LeisureTier.SHORT);
+            FloatService.notifyLeisureTimeChanged();
         });
     }
 
@@ -377,15 +382,21 @@ public class SettingsDialogManager {
         views.tierLargeRadio.setEnabled(largeAvailable);
         views.tierShortRadio.setEnabled(shortAvailable);
 
-        if (!largeAvailable || !shortAvailable) {
-            views.tierLargeRadio.setChecked(largeAvailable);
-            views.tierShortRadio.setChecked(shortAvailable);
-        } else if (!views.tierLargeRadio.isChecked() && !views.tierShortRadio.isChecked()) {
-            // 初次打开或前一日用尽后跨日恢复时，按已选/默认档位自动恢复勾选态
-            boolean largeSelected = leisureTimeManager.getSelectedRelaxedTier()
-                    == LeisureTimeManager.LeisureTier.LARGE;
-            views.tierLargeRadio.setChecked(largeSelected);
-            views.tierShortRadio.setChecked(!largeSelected);
+        views.suppressTierPersistence = true;
+        try {
+            if (!largeAvailable || !shortAvailable) {
+                // 单档不可用时仅在界面上临时切到可用档位，不覆盖持久化的首选档位
+                views.tierLargeRadio.setChecked(largeAvailable);
+                views.tierShortRadio.setChecked(shortAvailable);
+            } else {
+                // 两档均可用时始终同步回用户持久化的首选档位（含跨 03:00 自动恢复）
+                boolean largeSelected = leisureTimeManager.getSelectedRelaxedTier()
+                        == LeisureTimeManager.LeisureTier.LARGE;
+                views.tierLargeRadio.setChecked(largeSelected);
+                views.tierShortRadio.setChecked(!largeSelected);
+            }
+        } finally {
+            views.suppressTierPersistence = false;
         }
         return totalRemaining;
     }
@@ -514,10 +525,6 @@ public class SettingsDialogManager {
                     return;
                 }
             }
-            if (!saveLeisureTimeSettings(targetViews)) {
-                refreshLeisureState.run();
-                return;
-            }
             if (leisureTimeManager.tryStartLeisureTime(targetViews.mode)) {
                 FloatService.notifyLeisureTimeChanged();
             } else if (leisureTimeManager.isLeisureTimeActive(targetViews.mode)) {
@@ -536,32 +543,6 @@ public class SettingsDialogManager {
             }
             refreshLeisureState.run();
         });
-    }
-
-    private boolean saveLeisureTimeSettings(LeisureModeViews... modeViews) {
-        persistLeisureTimeSettings(modeViews);
-        return true;
-    }
-
-    /** 静默保存：宽松版勾选档位后即时落盘，严格版为固定档位无需保存。 */
-    private boolean saveLeisureTimeSettingsSilently(LeisureModeViews... modeViews) {
-        persistLeisureTimeSettings(modeViews);
-        return true;
-    }
-
-    private void persistLeisureTimeSettings(LeisureModeViews... modeViews) {
-        for (LeisureModeViews views : modeViews) {
-            if (views.mode != LeisureTimeManager.LeisureMode.RELAXED) {
-                continue;
-            }
-            if (views.tierLargeRadio.isChecked()) {
-                leisureTimeManager.setSelectedRelaxedTier(
-                        LeisureTimeManager.LeisureTier.LARGE);
-            } else if (views.tierShortRadio.isChecked()) {
-                leisureTimeManager.setSelectedRelaxedTier(
-                        LeisureTimeManager.LeisureTier.SHORT);
-            }
-        }
     }
 
     private void updateLeisureStartState(LeisureModeViews views) {
@@ -640,6 +621,7 @@ public class SettingsDialogManager {
         private final ToggleButton startButton;
         private final TextView countdownText;
         private final TextView remainingCountText;
+        private boolean suppressTierPersistence;
 
         private LeisureModeViews(
                 LeisureTimeManager.LeisureMode mode,

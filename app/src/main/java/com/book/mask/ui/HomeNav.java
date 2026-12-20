@@ -1588,86 +1588,31 @@ public class HomeNav extends Fragment implements
             ToggleButton globalBlockToggle,
             CustomApp app,
             @Nullable Runnable onGlobalBlockChanged) {
-        View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_math_challenge, null);
-        TextView headerText = dialogView.findViewById(R.id.tv_math_header);
-        TextView questionText = dialogView.findViewById(R.id.tv_math_question);
-        EditText answerEdit = dialogView.findViewById(R.id.et_math_answer);
-        TextView resultText = dialogView.findViewById(R.id.tv_math_result);
-        Button submitButton = dialogView.findViewById(R.id.btn_submit_answer);
-        Button cancelButton = dialogView.findViewById(R.id.btn_cancel_close);
-
         String settingLabel = getBlockSettingLabel(app);
-        headerText.setText("🔢 回答算术题才能关闭" + settingLabel);
-        String question = createDefaultMathQuestion();
-        final int[] correctAnswer = {ArithmeticUtils.getMathAnswer(question)};
-        questionText.setText(question);
-
-        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
-                .setView(dialogView);
-        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "关闭" + settingLabel + "验证");
-        final boolean[] answerVerified = {false};
-        dialog.setOnCancelListener(ignored -> {
-            if (!answerVerified[0]) {
-                restoreGlobalBlockToggle(globalBlockToggle, app, onGlobalBlockChanged);
-            }
-        });
-
-        submitButton.setOnClickListener(v -> {
-            String userAnswer = answerEdit.getText().toString().trim();
-            if (userAnswer.isEmpty()) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案",
-                        ContextCompat.getColor(requireContext(), R.color.status_warning));
-                return;
-            }
-
-            try {
-                if (Integer.parseInt(userAnswer) == correctAnswer[0]) {
-                    answerVerified[0] = true;
-                    submitButton.setEnabled(false);
-                    DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
-                    UiFeedback.showTemporaryText(
-                            resultText,
-                            "✅ 答案正确！",
-                            requireContext().getColor(android.R.color.holo_green_light));
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                        dialog.dismiss();
-                        setGlobalBlock(app, false);
-                        if (onGlobalBlockChanged != null) {
-                            onGlobalBlockChanged.run();
-                        }
-                    }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
-                    return;
-                }
-
-                UiFeedback.showTemporaryText(
-                        resultText,
-                        "❌ 答案错误，切到下一题",
-                        requireContext().getColor(android.R.color.holo_red_light));
-                answerEdit.setText("");
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                    String newQuestion = createDefaultMathQuestion();
-                    correctAnswer[0] = ArithmeticUtils.getMathAnswer(newQuestion);
-                    questionText.setText(newQuestion);
-                    resultText.setVisibility(View.GONE);
-                }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
-            } catch (NumberFormatException e) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字",
-                        ContextCompat.getColor(requireContext(), R.color.status_warning));
-            }
-        });
-
-        cancelButton.setOnClickListener(v -> dialog.cancel());
-        answerEdit.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_DONE
-                    || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
-                submitButton.performClick();
-                return true;
-            }
-            return false;
-        });
-
-        dialog.show();
-        answerEdit.requestFocus();
+        MathChallengeDialog.show(
+                requireContext(),
+                getViewLifecycleOwner(),
+                "关闭" + settingLabel + "验证",
+                "🔢 回答算术题才能关闭" + settingLabel,
+                this::createDefaultMathQuestion,
+                this::createDefaultMathQuestion,
+                () -> {
+                    app.setGlobalBlock(false);
+                    customAppManager.persistAppChange(app);
+                    if (!isAdded()) {
+                        return;
+                    }
+                    UiFeedback.show(requireContext(), "已关闭" + settingLabel);
+                    if (onGlobalBlockChanged != null) {
+                        onGlobalBlockChanged.run();
+                    }
+                },
+                () -> {
+                    if (!isAdded()) {
+                        return;
+                    }
+                    restoreGlobalBlockToggle(globalBlockToggle, app, onGlobalBlockChanged);
+                });
     }
 
     private String createDefaultMathQuestion() {
@@ -1736,111 +1681,43 @@ public class HomeNav extends Fragment implements
      */
     private void showMathChallengeForDelete(CustomApp app) {
         final String packageName = app.getPackageName();
-
-        View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_math_challenge, null);
-
-        TextView headerText = dialogView.findViewById(R.id.tv_math_header);
-        TextView questionText = dialogView.findViewById(R.id.tv_math_question);
-        EditText answerEdit = dialogView.findViewById(R.id.et_math_answer);
-        TextView resultText = dialogView.findViewById(R.id.tv_math_result);
-        Button submitButton = dialogView.findViewById(R.id.btn_submit_answer);
-        Button cancelButton = dialogView.findViewById(R.id.btn_cancel_close);
-
-        if (headerText != null) {
-            headerText.setText("🔢 回答算术题才能删除APP");
-        }
-
-        String question = ArithmeticUtils.customArithmetic(QuestionConst.ADD_LEN_CARD, QuestionConst.SUB_LEN_CARD, QuestionConst.MUL_FIRST_CARD, QuestionConst.MUL_SECOND_CARD);
-        final int[] correctAnswer = {ArithmeticUtils.getMathAnswer(question)};
-        questionText.setText(question);
-
-        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
-                .setView(dialogView);
-        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "删除前验证");
-
-        submitButton.setOnClickListener(v -> {
-            String userAnswer = answerEdit.getText().toString().trim();
-            if (userAnswer.isEmpty()) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案",
-                        ContextCompat.getColor(requireContext(), R.color.status_warning));
-                return;
-            }
-
-            try {
-                int answer = Integer.parseInt(userAnswer);
-                if (answer == correctAnswer[0]) {
-                    submitButton.setEnabled(false);
-                    DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
-                    UiFeedback.showTemporaryText(
-                            resultText,
-                            "✅ 答案正确！",
-                            requireContext().getColor(android.R.color.holo_green_light));
-
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                        if (dialog.isShowing()) {
-                            dialog.dismiss();
-                        }
-                        // 删除APP并立即清理每-APP设置；先快照以便撤销时恢复
-                        List<String> orderBeforeDelete =
-                                customAppManager.getCurrentAppOrderPackages();
-                        AppSettingsSnapshot snapshot = new AppSettingsSnapshot();
-                        appSettingsManager.captureInto(snapshot, packageName);
-                        relaxManager.captureInto(snapshot, packageName);
-                        boolean removed = customAppManager.removeCustomApp(packageName);
-                        if (removed) {
-                            android.util.Log.d(TAG, "已删除自定义APP: " + packageName);
-                            appSettingsManager.clearAppSettings(packageName);
-                            relaxManager.clearAppSettings(packageName);
-                            if (!isAdded() || getView() == null) {
-                                return;
-                            }
-                            updateAppCardsDisplay();
-                            showDeleteUndo(app, snapshot, orderBeforeDelete);
-                        } else if (isAdded() && getView() != null) {
-                            UiFeedback.showError(requireContext(), "删除失败");
-                        }
-                    }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
-
-                } else {
-                    UiFeedback.showTemporaryText(
-                            resultText,
-                            "❌ 答案错误，切到下一题",
-                            requireContext().getColor(android.R.color.holo_red_light));
-
-                    answerEdit.setText("");
-
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                        if (!isAdded() || !dialog.isShowing()) {
+        MathChallengeDialog.show(
+                requireContext(),
+                getViewLifecycleOwner(),
+                "删除前验证",
+                "🔢 回答算术题才能删除APP",
+                () -> ArithmeticUtils.customArithmetic(
+                        QuestionConst.ADD_LEN_CARD,
+                        QuestionConst.SUB_LEN_CARD,
+                        QuestionConst.MUL_FIRST_CARD,
+                        QuestionConst.MUL_SECOND_CARD),
+                () -> ArithmeticUtils.customArithmetic(
+                        QuestionConst.ADD_LEN_MAX,
+                        QuestionConst.ADD_LEN_MAX,
+                        QuestionConst.MUL_LEN_MAX,
+                        QuestionConst.MUL_LEN_MAX),
+                () -> {
+                    // 删除APP并立即清理每-APP设置；先快照以便撤销时恢复
+                    List<String> orderBeforeDelete =
+                            customAppManager.getCurrentAppOrderPackages();
+                    AppSettingsSnapshot snapshot = new AppSettingsSnapshot();
+                    appSettingsManager.captureInto(snapshot, packageName);
+                    relaxManager.captureInto(snapshot, packageName);
+                    boolean removed = customAppManager.removeCustomApp(packageName);
+                    if (removed) {
+                        android.util.Log.d(TAG, "已删除自定义APP: " + packageName);
+                        appSettingsManager.clearAppSettings(packageName);
+                        relaxManager.clearAppSettings(packageName);
+                        if (!isAdded() || getView() == null) {
                             return;
                         }
-                        String newQuestion = ArithmeticUtils.customArithmetic(
-                                QuestionConst.ADD_LEN_MAX, QuestionConst.ADD_LEN_MAX, QuestionConst.MUL_LEN_MAX, QuestionConst.MUL_LEN_MAX);
-                        correctAnswer[0] = ArithmeticUtils.getMathAnswer(newQuestion);
-                        questionText.setText(newQuestion);
-                        answerEdit.setText("");
-                        resultText.setVisibility(View.GONE);
-                    }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
-                }
-            } catch (NumberFormatException e) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字",
-                        ContextCompat.getColor(requireContext(), R.color.status_warning));
-            }
-        });
-
-        cancelButton.setOnClickListener(v -> dialog.dismiss());
-
-        answerEdit.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_DONE ||
-                (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
-                submitButton.performClick();
-                return true;
-            }
-            return false;
-        });
-
-        dialog.show();
-
-        answerEdit.requestFocus();
+                        updateAppCardsDisplay();
+                        showDeleteUndo(app, snapshot, orderBeforeDelete);
+                    } else if (isAdded() && getView() != null) {
+                        UiFeedback.showError(requireContext(), "删除失败");
+                    }
+                },
+                null);
     }
 
     /**
@@ -1855,105 +1732,37 @@ public class HomeNav extends Fragment implements
             return;
         }
 
-        // 创建算术题验证弹窗
-        View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_math_challenge, null);
-        
-        TextView questionText = dialogView.findViewById(R.id.tv_math_question);
-        EditText answerEdit = dialogView.findViewById(R.id.et_math_answer);
-        TextView resultText = dialogView.findViewById(R.id.tv_math_result);
-        Button submitButton = dialogView.findViewById(R.id.btn_submit_answer);
-        Button cancelButton = dialogView.findViewById(R.id.btn_cancel_close);
-        
-        // 生成算术题
-        String question = ArithmeticUtils.customArithmetic(QuestionConst.ADD_LEN_CARD, QuestionConst.SUB_LEN_CARD, QuestionConst.MUL_FIRST_CARD, QuestionConst.MUL_SECOND_CARD);
-        final int[] correctAnswer = {ArithmeticUtils.getMathAnswer(question)};
-        questionText.setText(question);
-        
-        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
-                .setView(dialogView);
-        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "关闭屏蔽验证");
-        dialog.setOnCancelListener(ignored -> {
-            if (appCardAdapter != null) {
-                appCardAdapter.notifyAppChanged(packageName);
-            }
-        });
-
-        // 提交答案按钮
-        submitButton.setOnClickListener(v -> {
-            String userAnswer = answerEdit.getText().toString().trim();
-            if (userAnswer.isEmpty()) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案",
-                        ContextCompat.getColor(requireContext(), R.color.status_warning));
-                return;
-            }
-            
-            try {
-                int answer = Integer.parseInt(userAnswer);
-                if (answer == correctAnswer[0]) {
-                    // 答案正确，关闭屏蔽
-                    submitButton.setEnabled(false);
-                    DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
-                    UiFeedback.showTemporaryText(
-                            resultText,
-                            "✅ 答案正确！",
-                            requireContext().getColor(android.R.color.holo_green_light));
-                    
-                    // 延迟关闭弹窗并执行关闭屏蔽
-                    new Handler().postDelayed(() -> {
-                        dialog.dismiss();
-                        relaxManager.setAppMonitoringEnabled(packageName, false);
-                        android.util.Log.d("HomeFragment", "算术题验证通过，关闭屏蔽: " + packageName);
-                        UiFeedback.show(requireContext(), "已关闭屏蔽");
-                        
-                        // 更新APP列表显示
-                        if (appCardAdapter != null) {
-                            appCardAdapter.notifyAppChanged(packageName);
-                        }
-                    }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
-                    
-                } else {
-                    // 答案错误
-                    UiFeedback.showTemporaryText(
-                            resultText,
-                            "❌ 答案错误，切到下一题",
-                            requireContext().getColor(android.R.color.holo_red_light));
-                    
-                    // 清空输入框
-                    answerEdit.setText("");
-                    
-                    // 3秒后生成新题目
-                    new Handler().postDelayed(() -> {
-                        String newQuestion = ArithmeticUtils.customArithmetic(
-                                QuestionConst.ADD_LEN_MAX, QuestionConst.ADD_LEN_MAX, QuestionConst.MUL_LEN_MAX, QuestionConst.MUL_LEN_MAX);
-                        correctAnswer[0] = ArithmeticUtils.getMathAnswer(newQuestion);
-                        questionText.setText(newQuestion);
-                        answerEdit.setText("");
-                        resultText.setVisibility(View.GONE);
-                    }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
-                }
-            } catch (NumberFormatException e) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字",
-                        ContextCompat.getColor(requireContext(), R.color.status_warning));
-            }
-        });
-        
-        // 取消关闭屏蔽，恢复开关状态
-        cancelButton.setOnClickListener(v -> dialog.cancel());
-        
-        // 回车键提交答案
-        answerEdit.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_DONE || 
-                (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
-                submitButton.performClick();
-                return true;
-            }
-            return false;
-        });
-        
-        dialog.show();
-        
-        // 让输入框获得焦点
-        answerEdit.requestFocus();
+        MathChallengeDialog.show(
+                requireContext(),
+                getViewLifecycleOwner(),
+                "关闭屏蔽验证",
+                null,
+                () -> ArithmeticUtils.customArithmetic(
+                        QuestionConst.ADD_LEN_CARD,
+                        QuestionConst.SUB_LEN_CARD,
+                        QuestionConst.MUL_FIRST_CARD,
+                        QuestionConst.MUL_SECOND_CARD),
+                () -> ArithmeticUtils.customArithmetic(
+                        QuestionConst.ADD_LEN_MAX,
+                        QuestionConst.ADD_LEN_MAX,
+                        QuestionConst.MUL_LEN_MAX,
+                        QuestionConst.MUL_LEN_MAX),
+                () -> {
+                    relaxManager.setAppMonitoringEnabled(packageName, false);
+                    android.util.Log.d("HomeFragment", "算术题验证通过，关闭屏蔽: " + packageName);
+                    if (!isAdded()) {
+                        return;
+                    }
+                    UiFeedback.show(requireContext(), "已关闭屏蔽");
+                    if (appCardAdapter != null) {
+                        appCardAdapter.notifyAppChanged(packageName);
+                    }
+                },
+                () -> {
+                    if (appCardAdapter != null) {
+                        appCardAdapter.notifyAppChanged(packageName);
+                    }
+                });
     }
 
     private void showDeleteUndo(

@@ -12,17 +12,23 @@ import android.widget.EditText;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
+import androidx.lifecycle.LifecycleOwner;
 
 import com.book.mask.R;
 import com.book.mask.constant.Const;
 import com.book.mask.constant.QuestionConst;
 import com.book.mask.util.ArithmeticUtils;
 
+import java.util.function.Supplier;
+
 /**
- * 最高难度算术题验证弹窗（复用 {@code R.layout.dialog_math_challenge}）。
+ * 算术题验证弹窗（复用 {@code R.layout.dialog_math_challenge}）。
  *
- * <p>用于时段配置放宽或备份导入放宽时段等高敏感操作；答错后切换下一道同难度题，
- * 不可通过休闲时刻免答题抵扣。
+ * <p>用于时段配置放宽、备份导入放宽时段、关闭屏蔽/全局屏蔽及删除自定义 APP 等高敏感操作；
+ * 不可通过休闲时刻免答题抵扣，并自动绑定宿主生命周期防止重建泄漏或回调崩溃。
  */
 public final class MathChallengeDialog {
 
@@ -34,6 +40,34 @@ public final class MathChallengeDialog {
                             String headerMessage,
                             Runnable onVerified,
                             @Nullable Runnable onCancelled) {
+        show(context, null, title, headerMessage, onVerified, onCancelled);
+    }
+
+    public static AlertDialog show(Context context,
+                                   @Nullable LifecycleOwner lifecycleOwner,
+                                   String title,
+                                   @Nullable String headerMessage,
+                                   Runnable onVerified,
+                                   @Nullable Runnable onCancelled) {
+        return show(
+                context,
+                lifecycleOwner,
+                title,
+                headerMessage,
+                MathChallengeDialog::createHighestDifficultyQuestion,
+                MathChallengeDialog::createHighestDifficultyQuestion,
+                onVerified,
+                onCancelled);
+    }
+
+    public static AlertDialog show(Context context,
+                                   @Nullable LifecycleOwner lifecycleOwner,
+                                   String title,
+                                   @Nullable String headerMessage,
+                                   Supplier<String> initialQuestionSupplier,
+                                   Supplier<String> retryQuestionSupplier,
+                                   Runnable onVerified,
+                                   @Nullable Runnable onCancelled) {
         View dialogView = LayoutInflater.from(context)
                 .inflate(R.layout.dialog_math_challenge, null);
 
@@ -48,27 +82,66 @@ public final class MathChallengeDialog {
             headerText.setText(headerMessage);
         }
 
-        String question = createHighestDifficultyQuestion();
+        String question = initialQuestionSupplier.get();
         final int[] correctAnswer = {ArithmeticUtils.getMathAnswer(question)};
         questionText.setText(question);
 
         Handler mainHandler = new Handler(Looper.getMainLooper());
         final boolean[] verified = {false};
+        final boolean[] transitioning = {false};
+        final boolean[] destroyed = {false};
+        final boolean[] deliveringVerified = {false};
 
-        android.app.AlertDialog.Builder builder = new AlertDialog.Builder(context)
+        LifecycleOwner resolvedOwner = lifecycleOwner != null
+                ? lifecycleOwner
+                : DialogHeaderHelper.findLifecycleOwner(context);
+        Lifecycle lifecycle = resolvedOwner != null ? resolvedOwner.getLifecycle() : null;
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(context)
                 .setView(dialogView);
         AlertDialog dialog = DialogHeaderHelper.createClosable(builder, title);
+
+        LifecycleEventObserver lifecycleObserver = (source, event) -> {
+            if (event == Lifecycle.Event.ON_DESTROY) {
+                destroyed[0] = true;
+                mainHandler.removeCallbacksAndMessages(null);
+                if (dialog.isShowing()) {
+                    try {
+                        dialog.dismiss();
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
+        };
+        if (lifecycle != null) {
+            lifecycle.addObserver(lifecycleObserver);
+        }
+
         dialog.setOnCancelListener(ignored -> {
             mainHandler.removeCallbacksAndMessages(null);
-            if (!verified[0] && onCancelled != null) {
+            if (!verified[0] && !destroyed[0] && onCancelled != null) {
                 onCancelled.run();
+            }
+        });
+        dialog.setOnDismissListener(ignored -> {
+            if (lifecycle != null) {
+                lifecycle.removeObserver(lifecycleObserver);
+            }
+            if (!deliveringVerified[0]) {
+                mainHandler.removeCallbacksAndMessages(null);
             }
         });
 
         submitButton.setOnClickListener(v -> {
+            if (verified[0] || transitioning[0] || destroyed[0]) {
+                return;
+            }
             String userAnswer = answerEdit.getText().toString().trim();
             if (userAnswer.isEmpty()) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入答案", 0xFFFF5722);
+                UiFeedback.showTemporaryText(
+                        resultText,
+                        "⚠️ 请输入答案",
+                        ContextCompat.getColor(context, R.color.status_warning));
                 return;
             }
 
@@ -84,33 +157,45 @@ public final class MathChallengeDialog {
                     UiFeedback.showTemporaryText(
                             resultText,
                             "✅ 验证通过！",
-                            context.getColor(android.R.color.holo_green_light));
+                            ContextCompat.getColor(context, R.color.provider_status_success));
                     mainHandler.postDelayed(() -> {
+                        if (destroyed[0]) {
+                            return;
+                        }
+                        deliveringVerified[0] = true;
                         if (dialog.isShowing()) {
-                            dialog.dismiss();
+                            try {
+                                dialog.dismiss();
+                            } catch (IllegalArgumentException ignored) {
+                            }
                         }
                         if (onVerified != null) {
                             onVerified.run();
                         }
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
                 } else {
+                    transitioning[0] = true;
                     UiFeedback.showTemporaryText(
                             resultText,
                             "❌ 答案错误，切到下一题",
-                            context.getColor(android.R.color.holo_red_light));
+                            ContextCompat.getColor(context, R.color.status_danger));
                     answerEdit.setText("");
                     mainHandler.postDelayed(() -> {
-                        if (!dialog.isShowing()) {
+                        transitioning[0] = false;
+                        if (destroyed[0] || !dialog.isShowing()) {
                             return;
                         }
-                        String newQuestion = createHighestDifficultyQuestion();
+                        String newQuestion = retryQuestionSupplier.get();
                         correctAnswer[0] = ArithmeticUtils.getMathAnswer(newQuestion);
                         questionText.setText(newQuestion);
                         resultText.setVisibility(View.GONE);
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
                 }
             } catch (NumberFormatException e) {
-                UiFeedback.showTemporaryText(resultText, "⚠️ 请输入有效数字", 0xFFFF5722);
+                UiFeedback.showTemporaryText(
+                        resultText,
+                        "⚠️ 请输入有效数字",
+                        ContextCompat.getColor(context, R.color.status_warning));
             }
         });
 
@@ -126,6 +211,7 @@ public final class MathChallengeDialog {
 
         dialog.show();
         answerEdit.requestFocus();
+        return dialog;
     }
 
     private static String createHighestDifficultyQuestion() {

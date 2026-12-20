@@ -27,6 +27,9 @@ final class TextChallengeSession implements ChallengeSession {
         void onCorrect();
 
         void onCancel();
+
+        default void onAnswerTransitionStarted() {
+        }
     }
 
     private final Handler handler;
@@ -40,6 +43,8 @@ final class TextChallengeSession implements ChallengeSession {
 
     /** 当前题目开始作答的时刻（单调时钟）；0 表示未开始。用于最短作答等待与答题记录的耗时统计。 */
     private long questionStartElapsedMs = 0;
+    private Runnable pendingTransitionRunnable;
+    private boolean transitioningAnswer;
 
     TextChallengeSession(
             Context context,
@@ -81,6 +86,7 @@ final class TextChallengeSession implements ChallengeSession {
      * @return 是否成功展示
      */
     boolean show(ChallengeType type) {
+        cancelPendingTransition();
         ChallengeQuestionProvider.Question question = questionProvider.getQuestion(type);
         currentType = type;
         currentAnswer = question.getAnswer();
@@ -90,6 +96,19 @@ final class TextChallengeSession implements ChallengeSession {
             startQuestionClock();
         }
         return shown;
+    }
+
+    boolean isTransitioningAnswer() {
+        return transitioningAnswer;
+    }
+
+    void setRerollWaitHint(String hintText) {
+        viewController.setRerollWaitHint(hintText);
+    }
+
+    /** 当前展示的是否为算术题（混合题命中算术分支时同样视为算术题）。 */
+    boolean isCurrentArithmetic() {
+        return currentType == ChallengeType.ARITHMETIC;
     }
 
     @Override
@@ -109,8 +128,17 @@ final class TextChallengeSession implements ChallengeSession {
 
     void destroy(boolean updateWindowFlags) {
         shown = false;
+        cancelPendingTransition();
         stopQuestionClock();
         viewController.hide(updateWindowFlags);
+    }
+
+    private void cancelPendingTransition() {
+        transitioningAnswer = false;
+        if (pendingTransitionRunnable != null) {
+            handler.removeCallbacks(pendingTransitionRunnable);
+            pendingTransitionRunnable = null;
+        }
     }
 
     void onWindowSuspended() {
@@ -133,6 +161,9 @@ final class TextChallengeSession implements ChallengeSession {
     }
 
     private void handleSubmitAnswer(String userAnswer) {
+        if (!shown || transitioningAnswer) {
+            return;
+        }
         if (questionStartElapsedMs != 0
                 && SystemClock.elapsedRealtime() - questionStartElapsedMs < Const.MIN_ANSWER_DELAY_MS) {
             viewController.showWaitHint();
@@ -146,10 +177,16 @@ final class TextChallengeSession implements ChallengeSession {
 
         if (currentAnswer.equalsIgnoreCase(userAnswer)) {
             Log.d(TAG, "答题正确");
+            transitioningAnswer = true;
+            if (callbacks != null) {
+                callbacks.onAnswerTransitionStarted();
+            }
             recordAnswer(userAnswer, true);
             stopQuestionClock();
             viewController.showCorrectAnswer();
-            handler.postDelayed(() -> {
+            pendingTransitionRunnable = () -> {
+                pendingTransitionRunnable = null;
+                transitioningAnswer = false;
                 if (!shown) {
                     return;
                 }
@@ -157,14 +194,22 @@ final class TextChallengeSession implements ChallengeSession {
                 if (callbacks != null) {
                     callbacks.onCorrect();
                 }
-            }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
+            };
+            handler.postDelayed(pendingTransitionRunnable, Const.TRANSIENT_FEEDBACK_DURATION_MS);
             return;
         }
 
         Log.d(TAG, "答题错误: " + userAnswer + " (正确答案: " + currentAnswer + ")");
+        transitioningAnswer = true;
+        if (callbacks != null) {
+            callbacks.onAnswerTransitionStarted();
+        }
         recordAnswer(userAnswer, false);
+        stopQuestionClock();
         viewController.showWrongAnswer();
-        handler.postDelayed(() -> {
+        pendingTransitionRunnable = () -> {
+            pendingTransitionRunnable = null;
+            transitioningAnswer = false;
             if (!shown) {
                 return;
             }
@@ -175,7 +220,8 @@ final class TextChallengeSession implements ChallengeSession {
             viewController.updateQuestion(currentType, question);
             startQuestionClock();
             Log.d(TAG, "生成新题目，保持输入法显示");
-        }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
+        };
+        handler.postDelayed(pendingTransitionRunnable, Const.TRANSIENT_FEEDBACK_DURATION_MS);
     }
 
     /**

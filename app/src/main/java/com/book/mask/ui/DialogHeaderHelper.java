@@ -1,6 +1,8 @@
 package com.book.mask.ui;
 
+import android.app.Dialog;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -9,8 +11,13 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
+import androidx.lifecycle.LifecycleOwner;
 
 import com.book.mask.R;
+
+import java.lang.ref.WeakReference;
 
 /**
  * 统一构造带右上角关闭（×）按钮的弹窗标题栏。
@@ -52,14 +59,17 @@ public final class DialogHeaderHelper {
                 .setCustomTitle(header)
                 .create();
         closeBtn.setOnClickListener(v -> dialog.cancel());
+        bindAutoDismissOnDestroy(dialog, header, ctx);
         return dialog;
     }
 
     public static View attachClosableTitle(android.app.AlertDialog dialog, CharSequence title) {
-        View header = inflateHeader(dialog.getContext(), title, null, false);
+        Context ctx = dialog.getContext();
+        View header = inflateHeader(ctx, title, null, false);
         ImageButton closeBtn = header.findViewById(R.id.btn_dialog_close);
         closeBtn.setOnClickListener(v -> dialog.cancel());
         dialog.setCustomTitle(header);
+        bindAutoDismissOnDestroy(dialog, header, ctx);
         return header;
     }
 
@@ -85,7 +95,64 @@ public final class DialogHeaderHelper {
                 .setCustomTitle(header)
                 .create();
         closeBtn.setOnClickListener(v -> dialog.cancel());
+        bindAutoDismissOnDestroy(dialog, header, builder.getContext());
         return dialog;
+    }
+
+    /**
+     * 监听宿主 LifecycleOwner 的 ON_DESTROY 自动关闭弹窗，防止 Activity 重建时产生
+     * WindowLeaked，并让调用方的 OnDismissListener 得以正常触发以释放定时器/轮询。
+     */
+    private static void bindAutoDismissOnDestroy(Dialog dialog, View header, Context context) {
+        LifecycleOwner owner = findLifecycleOwner(context);
+        if (owner == null) {
+            return;
+        }
+        Lifecycle lifecycle = owner.getLifecycle();
+        if (lifecycle.getCurrentState() == Lifecycle.State.DESTROYED) {
+            return;
+        }
+        WeakReference<Dialog> dialogRef = new WeakReference<>(dialog);
+        LifecycleEventObserver observer = (source, event) -> {
+            if (event != Lifecycle.Event.ON_DESTROY) {
+                return;
+            }
+            Dialog target = dialogRef.get();
+            if (target != null && target.isShowing()) {
+                try {
+                    target.dismiss();
+                } catch (IllegalArgumentException ignored) {
+                    // 宿主窗口已分离时安全忽略
+                }
+            }
+        };
+        lifecycle.addObserver(observer);
+        header.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                lifecycle.removeObserver(observer);
+            }
+        });
+    }
+
+    @Nullable
+    static LifecycleOwner findLifecycleOwner(@Nullable Context context) {
+        Context current = context;
+        while (current instanceof ContextWrapper) {
+            if (current instanceof LifecycleOwner) {
+                return (LifecycleOwner) current;
+            }
+            Context next = ((ContextWrapper) current).getBaseContext();
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        return current instanceof LifecycleOwner ? (LifecycleOwner) current : null;
     }
 
     private static View inflateHeader(

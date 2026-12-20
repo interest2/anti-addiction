@@ -235,7 +235,15 @@ public final class ChallengeQuestionProvider {
         return new Question(question, String.valueOf(ArithmeticUtils.getMathAnswer(question)));
     }
 
+    private static final java.util.Set<String> IN_FLIGHT_FETCH_KEYS =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private void fetchLatestChallenge(ChallengeType type, int reasoningLevel) {
+        String fetchKey = type.name() + ":" + reasoningLevel;
+        if (!IN_FLIGHT_FETCH_KEYS.add(fetchKey)) {
+            Log.d(TAG, type.getDisplayName() + "正在拉取中，跳过重复请求");
+            return;
+        }
         Log.d(TAG, "开始获取最新" + type.getDisplayName());
         new Thread(() -> {
             try {
@@ -243,6 +251,8 @@ public final class ChallengeQuestionProvider {
                 cacheRemoteQuestion(type, reasoningLevel, remoteChallenge);
             } catch (Exception e) {
                 Log.e(TAG, "获取" + type.getDisplayName() + "时发生异常", e);
+            } finally {
+                IN_FLIGHT_FETCH_KEYS.remove(fetchKey);
             }
         }).start();
     }
@@ -254,6 +264,10 @@ public final class ChallengeQuestionProvider {
             return;
         }
         JSONObject jsonResponse = new JSONObject(remoteChallenge);
+        if (jsonResponse.isNull("question") || jsonResponse.isNull("answer")) {
+            Log.w(TAG, "获取" + type.getDisplayName() + "响应缺少 question 或 answer");
+            return;
+        }
         Question question = new Question(
                 jsonResponse.getString("question"),
                 jsonResponse.getString("answer"));

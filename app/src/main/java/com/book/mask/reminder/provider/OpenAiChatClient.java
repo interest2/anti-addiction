@@ -109,7 +109,7 @@ public final class OpenAiChatClient {
             if (message == null) {
                 throw new OpenAiChatException("响应缺少 choices[0].message");
             }
-            String text = message.optString("content", "");
+            String text = extractMessageContent(message);
             if (text.trim().isEmpty()) {
                 throw new OpenAiChatException("响应 content 为空");
             }
@@ -138,6 +138,31 @@ public final class OpenAiChatClient {
             return true;
         }
         return false;
+    }
+
+    private static String extractMessageContent(JSONObject message) {
+        if (message == null || message.isNull("content")) {
+            return "";
+        }
+        Object raw = message.opt("content");
+        if (raw instanceof String) {
+            return (String) raw;
+        }
+        if (raw instanceof JSONArray) {
+            JSONArray parts = (JSONArray) raw;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) {
+                JSONObject part = parts.optJSONObject(i);
+                if (part != null && !part.isNull("text")) {
+                    Object partText = part.opt("text");
+                    if (partText instanceof String) {
+                        sb.append((String) partText);
+                    }
+                }
+            }
+            return sb.toString();
+        }
+        return "";
     }
 
     private static String preview(String body) {

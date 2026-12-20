@@ -26,6 +26,9 @@ public class ChallengeManager {
         default void onWechatQuizFreeCloseRequested() {
             onAnswerCorrect();
         }
+
+        default void onAnswerTransitionStarted() {
+        }
     }
 
     public interface WindowFocusUpdater {
@@ -70,6 +73,13 @@ public class ChallengeManager {
             public void onCancel() {
                 handleCancelInternal();
             }
+
+            @Override
+            public void onAnswerTransitionStarted() {
+                if (listener != null) {
+                    listener.onAnswerTransitionStarted();
+                }
+            }
         });
     }
 
@@ -89,14 +99,28 @@ public class ChallengeManager {
         return challengeActive;
     }
 
+    public boolean isTransitioningAnswer() {
+        return challengeActive && textSession.isTransitioningAnswer();
+    }
+
+    public void setRerollWaitHint(String hintText) {
+        textSession.setRerollWaitHint(hintText);
+    }
+
+    /** 当前答题界面展示的是否为算术题；推理 / 应用题（含混合题的非算术分支）返回 false。 */
+    public boolean isCurrentArithmeticChallenge() {
+        return challengeActive && textSession.isCurrentArithmetic();
+    }
+
     public void showChallenge() {
+        boolean wasAlreadyActive = challengeActive;
         ChallengeType selectedType = questionProvider.selectType();
         if (!textSession.show(selectedType)) {
             Log.w(TAG, "文本答题界面展示失败");
             return;
         }
         challengeActive = true;
-        if (accessibilityService != null) {
+        if (!wasAlreadyActive && accessibilityService != null) {
             accessibilityService.onChallengeStart();
         }
         Log.d(TAG, "显示答题验证界面");

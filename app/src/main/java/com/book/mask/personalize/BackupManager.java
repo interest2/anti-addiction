@@ -506,6 +506,12 @@ public class BackupManager {
                 Log.w(TAG, "恢复激活的 Provider 失败", e);
             }
         }
+        // 导入导致 endpoint 变更并清除了旧密钥且未提供新密钥时，确保不保留无密钥的激活态
+        ReminderProviderConfig finalActive = providerStore.getActiveConfig();
+        if (!finalActive.isOfficial()
+                && !new ProviderSecretStore(context).hasApiKey(finalActive.getProfileId())) {
+            providerStore.activateOfficial();
+        }
 
         // 目标/日期等可能已变化，标记让首页倒计时与激励文案重新计算
         Share.MOTIVATE_CHANGE = true;
@@ -573,7 +579,24 @@ public class BackupManager {
     private void importReminderProvider(JsonObject provider, ImportResult result) {
         if (has(provider, "profiles")) {
             try {
+                Map<String, String> previousEndpointsById = new LinkedHashMap<>();
+                for (ReminderProviderConfig existing : providerStore.getProfiles()) {
+                    previousEndpointsById.put(
+                            existing.getProfileId(),
+                            normalizeEndpoint(existing.getEndpointUrl()));
+                }
                 int merged = providerStore.restoreProfiles(provider.get("profiles").getAsString());
+                if (merged > 0) {
+                    ProviderSecretStore secretStore = new ProviderSecretStore(context);
+                    for (ReminderProviderConfig current : providerStore.getProfiles()) {
+                        String previousEndpoint = previousEndpointsById.get(current.getProfileId());
+                        String currentEndpoint = normalizeEndpoint(current.getEndpointUrl());
+                        if (previousEndpoint == null || !previousEndpoint.equals(currentEndpoint)) {
+                            // 新增或 endpoint 变更时移除旧密钥，防止无密钥备份把本机密钥发往新地址
+                            secretStore.deleteApiKey(current.getProfileId());
+                        }
+                    }
+                }
                 result.imported += merged;
             } catch (Exception e) {
                 result.skipped++;
@@ -588,6 +611,10 @@ public class BackupManager {
                 result.skipped++;
             }
         }
+    }
+
+    private static String normalizeEndpoint(String endpointUrl) {
+        return endpointUrl == null ? "" : endpointUrl.trim();
     }
 
     /** 解析 {@code {ownerKey: [模型名...]}} 为去空串的 Map。 */
@@ -622,16 +649,20 @@ public class BackupManager {
             for (Map.Entry<String, JsonElement> entry : provider.entrySet()) {
                 String profileId = entry.getKey();
                 try {
-                    if (providerStore.getProfile(profileId) == null) {
+                    ReminderProviderConfig profile = providerStore.getProfile(profileId);
+                    if (profile == null) {
                         result.skipped++;
                         continue;
                     }
-                    String apiKey = entry.getValue().getAsString();
-                    if (apiKey == null || apiKey.isEmpty()) {
+                    String apiKey = entry.getValue().isJsonNull()
+                            ? null
+                            : entry.getValue().getAsString();
+                    if (com.book.mask.reminder.config.ReminderProviderConfigValidator
+                            .validate(profile, apiKey) != null) {
                         result.skipped++;
                         continue;
                     }
-                    secretStore.saveApiKey(profileId, apiKey);
+                    secretStore.saveApiKey(profileId, apiKey.trim());
                     result.imported++;
                 } catch (Exception e) {
                     Log.w(TAG, "恢复 Provider 密钥失败: " + profileId, e);

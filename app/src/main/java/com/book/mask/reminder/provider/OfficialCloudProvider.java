@@ -65,7 +65,9 @@ public final class OfficialCloudProvider implements ReminderProvider {
             if (status != 0) {
                 return invalidResponse("服务端返回失败 status=" + status, responseBody);
             }
-            String text = ReminderTextPolicy.normalize(responseJson.optString("data", ""));
+            Object rawData = responseJson.isNull("data") ? null : responseJson.opt("data");
+            String text = ReminderTextPolicy.normalize(
+                    rawData instanceof String ? (String) rawData : "");
             return text == null
                     ? invalidResponse("返回 data 为空", responseBody)
                     : ProviderResult.success(text);

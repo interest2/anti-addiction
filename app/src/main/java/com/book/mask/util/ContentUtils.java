@@ -124,12 +124,16 @@ public class ContentUtils {
         if (jsonResponse.has("status")) {
             int status = jsonResponse.getInt("status");
             if (status == 0) {
-                String text = jsonResponse.optString("data", "");
+                Object rawData = jsonResponse.isNull("data") ? null : jsonResponse.opt("data");
+                String text = rawData instanceof String ? (String) rawData : "";
                 if (!text.isEmpty()) {
                     return text;
                 }
             } else {
-                String msg = jsonResponse.optString("msg", "未知错误");
+                Object rawMsg = jsonResponse.isNull("msg") ? null : jsonResponse.opt("msg");
+                String msg = (rawMsg instanceof String && !((String) rawMsg).isEmpty())
+                        ? (String) rawMsg
+                        : "未知错误";
                 Log.w(TAG, "服务器返回错误状态: " + status + ", 消息: " + msg);
             }
         } else {
