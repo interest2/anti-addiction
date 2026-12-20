@@ -799,10 +799,6 @@ public class FloatingWindowManager {
         int maskBgColor = ContextCompat.getColor(themedContext, R.color.bg_floating_mask);
         floatingView.setBackgroundColor(maskBgColor);
 
-        TextView titleText = floatingView.findViewById(R.id.tv_title);
-        if (titleText != null) {
-            titleText.setTextColor(ContextCompat.getColor(themedContext, R.color.text_floating_muted));
-        }
         TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
         if (delayHint != null) {
             delayHint.setBackground(

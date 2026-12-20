@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.book.mask.constant.Const;
+import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.ui.AppThemeManager;
 import com.book.mask.util.DateUtils;
 
@@ -79,5 +80,11 @@ public class FloatingWindowTypographyLogicTest {
         assertEquals(0xFFE8EAED, AppThemeManager.adaptMottoColor(true, 0xFF000000));
         assertEquals(0xFF7986CB, AppThemeManager.adaptMottoColor(true, 0xFF3F51B5));
         assertEquals(0xFFF44336, AppThemeManager.adaptMottoColor(true, 0xFFF44336));
+    }
+
+    @Test
+    public void defaultStrictReminderStyle_usesRedAnd26Sp() {
+        assertEquals(26, AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_SIZE);
+        assertEquals(0xFFF44336, AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_COLOR);
     }
 }

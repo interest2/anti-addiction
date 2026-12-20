@@ -461,24 +461,6 @@ public class ScheduleManager {
         return "当前为非防沉迷时段（下次生效：" + formatBoundaryTime(nowMillis, nextBoundary) + "）";
     }
 
-    public String formatHomeScheduleSummary(long nowMillis) {
-        if (!isEffectiveScheduleModeEnabled()) {
-            return "全天生效";
-        }
-        boolean active = isAntiAddictionActiveAt(nowMillis);
-        long nextBoundary = getNextBoundaryMillis(nowMillis);
-        if (active) {
-            if (nextBoundary <= 0) {
-                return "覆盖整周";
-            }
-            return "管控至" + formatBoundaryTime(nowMillis, nextBoundary);
-        }
-        if (nextBoundary <= 0) {
-            return "暂无有效时段";
-        }
-        return formatBoundaryTime(nowMillis, nextBoundary) + " 恢复";
-    }
-
     public static String formatDurationChinese(int totalMinutes) {
         int safe = Math.max(0, totalMinutes);
         int hours = safe / 60;

@@ -203,7 +203,6 @@ public class SettingsDialogManager {
                 dialogView.findViewById(R.id.tv_relaxed_tier_large_remaining),
                 dialogView.findViewById(R.id.tv_relaxed_tier_short_remaining),
                 null,
-                null,
                 dialogView.findViewById(R.id.btn_start_relaxed_leisure_time),
                 dialogView.findViewById(R.id.tv_relaxed_leisure_countdown),
                 dialogView.findViewById(R.id.tv_relaxed_leisure_remaining_count));
@@ -214,7 +213,6 @@ public class SettingsDialogManager {
                 null,
                 null,
                 dialogView.findViewById(R.id.rb_strict_tier),
-                dialogView.findViewById(R.id.tv_strict_remaining),
                 dialogView.findViewById(R.id.btn_start_strict_leisure_time),
                 dialogView.findViewById(R.id.tv_strict_leisure_countdown),
                 dialogView.findViewById(R.id.tv_strict_leisure_remaining_count));
@@ -361,7 +359,7 @@ public class SettingsDialogManager {
         });
     }
 
-    /** 刷新宽松版两个档位的余额并同步单选框勾选与置灰状态，返回今日剩余总次数。 */
+    /** 刷新宽松版两个档位的约束提示并同步单选框勾选与置灰状态，返回今日剩余总次数。 */
     private int refreshRelaxedTiers(LeisureModeViews views) {
         int largeRemaining = leisureTimeManager.getLeisureLargeRemainingCountToday();
         int shortRemaining = leisureTimeManager.getLeisureShortRemainingCountToday();
@@ -370,12 +368,14 @@ public class SettingsDialogManager {
         boolean largeAvailable = largeRemaining > 0;
         boolean shortAvailable = shortRemaining > 0;
 
-        views.tierLargeRemainingText.setText("余" + largeRemaining + "次");
-        views.tierShortRemainingText.setText("余" + shortRemaining + "次");
+        String largeHint = leisureTimeManager.getRelaxedTierConstraintHintToday(
+                LeisureTimeManager.LeisureTier.LARGE);
+        String shortHint = leisureTimeManager.getRelaxedTierConstraintHintToday(
+                LeisureTimeManager.LeisureTier.SHORT);
+        bindRelaxedTierHint(views.tierLargeRemainingText, largeHint, largeAvailable);
+        bindRelaxedTierHint(views.tierShortRemainingText, shortHint, shortAvailable);
         views.tierLargeRadio.setEnabled(largeAvailable);
-        views.tierLargeRemainingText.setEnabled(largeAvailable);
         views.tierShortRadio.setEnabled(shortAvailable);
-        views.tierShortRemainingText.setEnabled(shortAvailable);
 
         if (!largeAvailable || !shortAvailable) {
             views.tierLargeRadio.setChecked(largeAvailable);
@@ -388,6 +388,12 @@ public class SettingsDialogManager {
             views.tierShortRadio.setChecked(!largeSelected);
         }
         return totalRemaining;
+    }
+
+    private void bindRelaxedTierHint(TextView hintView, String hint, boolean tierAvailable) {
+        hintView.setText(hint);
+        hintView.setEnabled(tierAvailable);
+        hintView.setVisibility(hint.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     /** 两个档位的时长可修改，选项文字随之刷新。 */
@@ -569,10 +575,8 @@ public class SettingsDialogManager {
             boolean strictAvailable = remaining > 0;
             views.remainingCountText.setText(
                     "今日剩余 " + remaining + "/" + dailyLimit + " 次");
-            views.strictRemainingText.setText("余" + remaining + "次");
             views.strictTierRadio.setEnabled(strictAvailable);
             views.strictTierRadio.setChecked(strictAvailable);
-            views.strictRemainingText.setEnabled(strictAvailable);
         }
 
         updateLeisureCountdown(views);
@@ -626,14 +630,13 @@ public class SettingsDialogManager {
 
     private static class LeisureModeViews {
         private final LeisureTimeManager.LeisureMode mode;
-        // 宽松版：档位单选（大档默认 25 分钟 / 小档默认 20 分钟）+ 右侧剩余次数
+        // 宽松版：档位单选（大档默认 25 分钟 / 小档默认 20 分钟）+ 右侧约束提示
         private final RadioButton tierLargeRadio;
         private final RadioButton tierShortRadio;
         private final TextView tierLargeRemainingText;
         private final TextView tierShortRemainingText;
-        // 严格版：固定时长选项 + 右侧剩余次数
+        // 严格版：固定时长选项
         private final RadioButton strictTierRadio;
-        private final TextView strictRemainingText;
         private final ToggleButton startButton;
         private final TextView countdownText;
         private final TextView remainingCountText;
@@ -645,7 +648,6 @@ public class SettingsDialogManager {
                 TextView tierLargeRemainingText,
                 TextView tierShortRemainingText,
                 RadioButton strictTierRadio,
-                TextView strictRemainingText,
                 ToggleButton startButton,
                 TextView countdownText,
                 TextView remainingCountText) {
@@ -655,7 +657,6 @@ public class SettingsDialogManager {
             this.tierLargeRemainingText = tierLargeRemainingText;
             this.tierShortRemainingText = tierShortRemainingText;
             this.strictTierRadio = strictTierRadio;
-            this.strictRemainingText = strictRemainingText;
             this.startButton = startButton;
             this.countdownText = countdownText;
             this.remainingCountText = remainingCountText;
@@ -1907,12 +1908,11 @@ public class SettingsDialogManager {
     }
 
     /**
-     * 座右铭字体颜色候选（8 种常见颜色，墨灰为默认）
+     * 座右铭字体颜色候选（7 种常见颜色，红色为默认）
      */
     private static final int[] STRICT_REMINDER_FONT_COLORS = {
-            AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_COLOR, // 墨灰（默认）
             0xFF000000, // 黑色
-            0xFFF44336, // 红色
+            AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_COLOR, // 红色（默认）
             0xFF399C3F, // 绿色
             0xFFE91E63, // 粉色
             0xFF9C27B0, // 紫色

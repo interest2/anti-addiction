@@ -50,7 +50,6 @@ public class MainActivity extends AppCompatActivity {
     private static final int REQUEST_OVERLAY_PERMISSION = 1001;
     private static final int REQUEST_ACCESSIBILITY_PERMISSION = 1003;
     private static final int REQUEST_BACKGROUND_PERMISSION = 1004;
-    private static final int REQUEST_APP_DETAILS_SETTINGS = 1005;
     private static final String STATE_PENDING_PERMISSION_REQUEST = "pending_permission_request";
     private static final String STATE_AUTO_OVERLAY_GUIDED = "auto_overlay_guided";
     private static final String STATE_AUTO_ACCESSIBILITY_GUIDED = "auto_accessibility_guided";
@@ -390,13 +389,6 @@ public class MainActivity extends AppCompatActivity {
 
     public void reviewBackgroundPermission() {
         openPermissionSettings(backgroundSettingsIntent(), REQUEST_BACKGROUND_PERMISSION);
-    }
-
-    public void openAppDetailsSettings() {
-        Intent intent = new Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", getPackageName(), null));
-        openPermissionSettings(intent, REQUEST_APP_DETAILS_SETTINGS);
     }
 
     private HomeNav resolveActiveHomeNav() {

@@ -116,6 +116,100 @@ public class LeisureTimeManagerTest {
         assertRemaining(shortQuota, 2, 0, false, 0, 0, 0, 0);
     }
 
+    @Test
+    public void constraintHints_zeroAndShortSchedule_hideHints() {
+        LeisureTimeManager.DailyLeisureQuota zeroQuota =
+                LeisureTimeManager.computeDailyQuota(true, 0);
+        assertHints(zeroQuota, 0, 0, false, 0, "", "");
+
+        LeisureTimeManager.DailyLeisureQuota shortQuota =
+                LeisureTimeManager.computeDailyQuota(true, 6 * 60);
+        // 1~8h 共享 1 次：未用和已用完均不显示多余约束提示
+        assertHints(shortQuota, 0, 0, false, 0, "", "");
+        assertHints(shortQuota, 1, 0, false, 0, "", "");
+        assertHints(shortQuota, 0, 1, false, 0, "", "");
+    }
+
+    @Test
+    public void constraintHints_mediumSchedule_showOnlyStricterTierConstraints() {
+        LeisureTimeManager.DailyLeisureQuota mediumQuota =
+                LeisureTimeManager.computeDailyQuota(true, 16 * 60);
+        // 2/2 未使用：大档无额外限制，小档受单档上限约束显示「最多1次」
+        assertHints(mediumQuota, 0, 0, false, 0, "", "最多1次");
+        // 用掉 1 次大档 -> 剩 1/2，两档均可用完剩余池
+        assertHints(mediumQuota, 1, 0, false, 0, "", "");
+        // 用掉 1 次小档 -> 剩 1/2，小档已达单档上限
+        assertHints(mediumQuota, 0, 1, false, 0, "", "已达上限");
+        // 用完 2/2 -> 总池耗尽不再展示单档提示
+        assertHints(mediumQuota, 2, 0, false, 0, "", "");
+        assertHints(mediumQuota, 1, 1, false, 0, "", "");
+    }
+
+    @Test
+    public void constraintHints_allDayAndLongSchedule_showCapsAndReachedState() {
+        LeisureTimeManager.DailyLeisureQuota allDay =
+                LeisureTimeManager.computeDailyQuota(false, 0);
+        LeisureTimeManager.DailyLeisureQuota longQuota =
+                LeisureTimeManager.computeDailyQuota(true, 18 * 60);
+
+        for (LeisureTimeManager.DailyLeisureQuota quota :
+                new LeisureTimeManager.DailyLeisureQuota[] { allDay, longQuota }) {
+            assertHints(quota, 0, 0, false, 0, "最多2次", "最多1次");
+            assertHints(quota, 1, 0, false, 0, "最多2次", "最多1次");
+            assertHints(quota, 2, 0, false, 0, "已达上限", "");
+            assertHints(quota, 0, 1, false, 0, "", "已达上限");
+        }
+    }
+
+    @Test
+    public void constraintHints_eveningCap_distinguishesEveningBlockFromCapReached() {
+        LeisureTimeManager.DailyLeisureQuota mediumQuota =
+                LeisureTimeManager.computeDailyQuota(true, 16 * 60);
+        // 晚间大档未达单档上限 -> 显示「晚间禁用」
+        assertHints(mediumQuota, 0, 0, true, 0, "晚间禁用", "");
+
+        LeisureTimeManager.DailyLeisureQuota allDay =
+                LeisureTimeManager.computeDailyQuota(false, 0);
+        // 晚间大档日间已达单档上限 -> 显示「已达上限」
+        assertHints(allDay, 2, 0, true, 0, "已达上限", "");
+        // 晚间总额度耗尽 -> 两档均隐藏提示
+        assertHints(mediumQuota, 0, 1, true, 1, "", "");
+    }
+
+    private static void assertHints(
+            LeisureTimeManager.DailyLeisureQuota quota,
+            int largeUsed,
+            int shortUsed,
+            boolean inEveningCap,
+            int postEightPmShortUsed,
+            String expectedLargeHint,
+            String expectedShortHint) {
+        int totalRemaining = LeisureTimeManager.computeTotalRelaxedRemaining(
+                quota, largeUsed, shortUsed, inEveningCap, postEightPmShortUsed);
+        int largeRemaining = LeisureTimeManager.computeLargeRemaining(
+                quota, largeUsed, shortUsed, inEveningCap);
+        int shortRemaining = LeisureTimeManager.computeShortRemaining(
+                quota, largeUsed, shortUsed, inEveningCap, postEightPmShortUsed);
+        assertEquals(
+                expectedLargeHint,
+                LeisureTimeManager.resolveRelaxedTierConstraintHint(
+                        totalRemaining,
+                        largeRemaining,
+                        quota.relaxedLargeLimit,
+                        largeUsed,
+                        true,
+                        inEveningCap));
+        assertEquals(
+                expectedShortHint,
+                LeisureTimeManager.resolveRelaxedTierConstraintHint(
+                        totalRemaining,
+                        shortRemaining,
+                        quota.relaxedShortLimit,
+                        shortUsed,
+                        false,
+                        inEveningCap));
+    }
+
     private static void assertQuota(
             LeisureTimeManager.DailyLeisureQuota quota,
             int expectedTotal,

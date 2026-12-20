@@ -306,7 +306,7 @@ public class GoalNav extends Fragment {
             tvGoalCountdown.setText(countdownText);
             tvGoalCountdown.setTextColor(ContextCompat.getColor(
                     requireContext(),
-                    daysRemaining < 0 ? R.color.status_warning : R.color.brand_primary));
+                    R.color.status_danger));
             tvGoalCountdown.setVisibility(View.VISIBLE);
         }
 

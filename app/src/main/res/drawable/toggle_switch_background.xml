@@ -1,55 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 适配 42x30dp ToggleButton：内缩后视觉轨道 36x20dp，保留充足触控范围 -->
+    <!-- 适配 36x20dp 卡片 ToggleButton，触控热区由 TouchDelegate 扩展 -->
     <item android:state_checked="true">
-        <inset
-            android:insetLeft="3dp"
-            android:insetTop="5dp"
-            android:insetRight="3dp"
-            android:insetBottom="5dp">
-            <layer-list>
-                <item>
-                    <shape android:shape="rectangle">
-                        <solid android:color="@color/toggle_track_on" />
-                        <corners android:radius="10dp" />
-                    </shape>
-                </item>
-                <item
-                    android:width="15dp"
-                    android:height="15dp"
-                    android:end="2.5dp"
-                    android:gravity="end|center_vertical">
-                    <shape android:shape="oval">
-                        <solid android:color="@color/toggle_thumb_on" />
-                    </shape>
-                </item>
-            </layer-list>
-        </inset>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/toggle_track_on" />
+                    <corners android:radius="10dp" />
+                </shape>
+            </item>
+            <item
+                android:width="15dp"
+                android:height="15dp"
+                android:end="2.5dp"
+                android:gravity="end|center_vertical">
+                <shape android:shape="oval">
+                    <solid android:color="@color/toggle_thumb_on" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 
     <item android:state_checked="false">
-        <inset
-            android:insetLeft="3dp"
-            android:insetTop="5dp"
-            android:insetRight="3dp"
-            android:insetBottom="5dp">
-            <layer-list>
-                <item>
-                    <shape android:shape="rectangle">
-                        <solid android:color="@color/toggle_card_track_off" />
-                        <corners android:radius="10dp" />
-                    </shape>
-                </item>
-                <item
-                    android:width="15dp"
-                    android:height="15dp"
-                    android:start="2.5dp"
-                    android:gravity="start|center_vertical">
-                    <shape android:shape="oval">
-                        <solid android:color="@color/toggle_large_thumb_off" />
-                    </shape>
-                </item>
-            </layer-list>
-        </inset>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/toggle_card_track_off" />
+                    <corners android:radius="10dp" />
+                </shape>
+            </item>
+            <item
+                android:width="15dp"
+                android:height="15dp"
+                android:start="2.5dp"
+                android:gravity="start|center_vertical">
+                <shape android:shape="oval">
+                    <solid android:color="@color/toggle_large_thumb_off" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>

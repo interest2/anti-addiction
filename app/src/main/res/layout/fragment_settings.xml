@@ -53,15 +53,15 @@
                     android:paddingEnd="18dp">
 
                     <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_menu_update" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="18dp"
+                        android:layout_marginStart="14dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -70,7 +70,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/version_update"
                             android:textColor="@color/text_primary"
-                            android:textSize="18sp" />
+                            android:textSize="17sp" />
 
                         <TextView
                             android:id="@+id/iv_version_update_red_dot"
@@ -104,7 +104,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginStart="66dp"
+                    android:layout_marginStart="56dp"
                     android:background="@color/divider_row" />
 
                 <LinearLayout
@@ -120,19 +120,19 @@
                     android:paddingEnd="18dp">
 
                     <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_menu_export" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="18dp"
+                        android:layout_marginStart="14dp"
                         android:layout_weight="1"
                         android:text="@string/export_backup"
                         android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
+                        android:textSize="17sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -146,7 +146,7 @@
                     android:id="@+id/divider_appreciate_bottom"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginStart="66dp"
+                    android:layout_marginStart="56dp"
                     android:background="@color/divider_row"
                     android:visibility="gone" />
 
@@ -164,19 +164,19 @@
                     android:visibility="gone">
 
                     <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_menu_appreciate" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="18dp"
+                        android:layout_marginStart="14dp"
                         android:layout_weight="1"
                         android:text="@string/appreciate_support"
                         android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
+                        android:textSize="17sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -217,19 +217,19 @@
                     android:paddingEnd="18dp">
 
                     <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_menu_wrench" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="18dp"
+                        android:layout_marginStart="14dp"
                         android:layout_weight="1"
                         android:text="@string/install_troubleshooting"
                         android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
+                        android:textSize="17sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -243,7 +243,7 @@
                     android:id="@+id/divider_appreciate_top"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginStart="66dp"
+                    android:layout_marginStart="56dp"
                     android:background="@color/divider_row" />
 
                 <LinearLayout
@@ -259,19 +259,19 @@
                     android:paddingEnd="18dp">
 
                     <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_menu_floating" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="18dp"
+                        android:layout_marginStart="14dp"
                         android:layout_weight="1"
                         android:text="@string/sentinel_window_settings"
                         android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
+                        android:textSize="17sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -284,7 +284,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginStart="66dp"
+                    android:layout_marginStart="56dp"
                     android:background="@color/divider_row" />
 
                 <LinearLayout
@@ -300,19 +300,19 @@
                     android:paddingEnd="18dp">
 
                     <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_menu_help" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="18dp"
+                        android:layout_marginStart="14dp"
                         android:layout_weight="1"
                         android:text="@string/special_details"
                         android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
+                        android:textSize="17sp" />
 
                     <ImageView
                         android:layout_width="20dp"

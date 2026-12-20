@@ -69,7 +69,6 @@
     <color name="provider_status_error">#F28B82</color>
     <color name="status_danger">#EF5350</color>
     <color name="status_warning">#FFB74D</color>
-    <color name="status_dot_active">#66BB6A</color>
 
     <!-- 选项标签与答题记录表格 -->
     <color name="option_chip_bg">#2D323B</color>

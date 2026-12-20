@@ -31,11 +31,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginBottom="8dp"
-            android:fontFamily="sans-serif-medium"
+            android:layout_marginBottom="10dp"
             android:text="警示语"
-            android:textColor="@color/text_secondary"
-            android:textSize="14sp" />
+            android:textColor="@color/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
@@ -68,21 +68,23 @@
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="5dp"
                             android:layout_weight="1"
                             android:text="目标"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp" />
+                            android:textSize="17sp" />
 
                         <TextView
                             android:id="@+id/tv_goal_countdown"
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
+                            android:layout_marginStart="5dp"
+                            android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
                             android:fontFeatureSettings="tnum"
-                            android:gravity="end"
-                            android:textColor="@color/brand_primary"
-                            android:textSize="13sp"
+                            android:gravity="start"
+                            android:textColor="@color/status_danger"
+                            android:textSize="17sp"
                             android:visibility="gone" />
 
                     </LinearLayout>
@@ -118,7 +120,7 @@
                                 android:maxLines="1"
                                 android:text="设定目标"
                                 android:textColor="@color/text_secondary"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
 
                             <ImageView
                                 android:id="@+id/iv_tag_setting_chevron"
@@ -155,7 +157,7 @@
                                 android:maxLines="1"
                                 android:text="目标日期"
                                 android:textColor="@color/text_secondary"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
 
                             <ImageView
                                 android:id="@+id/iv_target_date_chevron"
@@ -194,7 +196,7 @@
                         android:layout_height="wrap_content"
                         android:text="警示语来源"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:textSize="17sp" />
 
                     <TextView
                         android:id="@+id/tv_global_hint_source_value"
@@ -207,7 +209,7 @@
                         android:gravity="start"
                         android:maxLines="1"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -241,7 +243,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/reminder_provider_settings"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:textSize="17sp" />
 
                     <TextView
                         android:id="@+id/tv_reminder_provider_value"
@@ -254,7 +256,7 @@
                         android:gravity="start"
                         android:maxLines="1"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -287,7 +289,7 @@
                         android:layout_height="wrap_content"
                         android:text="风格"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:textSize="17sp" />
 
                     <TextView
                         android:id="@+id/tv_reminder_style_value"
@@ -300,7 +302,7 @@
                         android:gravity="start"
                         android:maxLines="1"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -333,7 +335,7 @@
                         android:layout_height="wrap_content"
                         android:text="座右铭"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:textSize="17sp" />
 
                     <TextView
                         android:id="@+id/tv_floating_strict_reminder_value"
@@ -346,7 +348,7 @@
                         android:gravity="start"
                         android:maxLines="1"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -364,12 +366,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="8dp"
-            android:fontFamily="sans-serif-medium"
+            android:layout_marginTop="24dp"
+            android:layout_marginBottom="10dp"
             android:text="答题"
-            android:textColor="@color/text_secondary"
-            android:textSize="14sp" />
+            android:textColor="@color/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
@@ -401,7 +403,7 @@
                         android:layout_height="wrap_content"
                         android:text="题目类型"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:textSize="17sp" />
 
                     <TextView
                         android:id="@+id/tv_challenge_type_value"
@@ -414,7 +416,7 @@
                         android:gravity="start"
                         android:maxLines="1"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -447,7 +449,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/challenge_show_delay"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:textSize="17sp" />
 
                     <TextView
                         android:id="@+id/tv_challenge_show_delay_value"
@@ -461,7 +463,7 @@
                         android:gravity="start"
                         android:maxLines="1"
                         android:textColor="@color/text_tertiary"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <ImageView
                         android:layout_width="20dp"
@@ -496,7 +498,7 @@
                         android:layout_weight="1"
                         android:text="答题记录"
                         android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:textSize="17sp" />
 
                     <ImageView
                         android:layout_width="20dp"

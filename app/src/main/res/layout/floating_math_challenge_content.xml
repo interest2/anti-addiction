@@ -15,10 +15,10 @@
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="12dp"
         android:fontFamily="sans-serif-medium"
-        android:letterSpacing="0.14"
+        android:letterSpacing="0.08"
         android:text="脑力锻炼"
         android:textColor="@color/text_floating_muted"
-        android:textSize="13sp" />
+        android:textSize="18sp" />
 
     <ScrollView
         android:id="@+id/sv_math_question"

@@ -31,8 +31,8 @@ public class AppSettingsManager {
     static final String KEY_FLOATING_STRICT_REMINDER_FONT_COLOR = "floating_strict_reminder_font_color";
 
     // 座右铭默认字号与默认字体颜色（与布局 floating_window_layout.xml 中 tv_strict_reminder 一致）
-    public static final int DEFAULT_STRICT_REMINDER_FONT_SIZE = 16;
-    public static final int DEFAULT_STRICT_REMINDER_FONT_COLOR = 0xFF5C5852;
+    public static final int DEFAULT_STRICT_REMINDER_FONT_SIZE = 26;
+    public static final int DEFAULT_STRICT_REMINDER_FONT_COLOR = 0xFFF44336;
 
     // 个人目标标签列表
     private static final String[] MOTIVATION_TAGS = {
@@ -86,9 +86,6 @@ public class AppSettingsManager {
 
     // 首页权限卡片是否折叠隐藏
     static final String KEY_PERMISSION_CARD_COLLAPSED = "permission_card_collapsed";
-    // 本机手动保活权限确认状态（不随备份导出，确保换机/重装后重新提示）
-    static final String KEY_BACKGROUND_RUN_CONFIRMED = "perm_background_run_confirmed";
-    static final String KEY_AUTO_START_CONFIRMED = "perm_auto_start_confirmed";
 
     // 防冻结哨兵窗模式（0=仅省电模式开启，1=常驻开启[默认]，2=关闭）
     static final String KEY_SENTINEL_WINDOW_MODE = "sentinel_window_mode";
@@ -184,38 +181,6 @@ public class AppSettingsManager {
      */
     public boolean isPermissionCardCollapsed() {
         return mmkv.getBoolean(KEY_PERMISSION_CARD_COLLAPSED, false);
-    }
-
-    /**
-     * 是否已由用户确认设置「允许后台活动」。
-     */
-    public boolean isBackgroundRunConfirmed() {
-        return mmkv.getBoolean(KEY_BACKGROUND_RUN_CONFIRMED, false);
-    }
-
-    public void setBackgroundRunConfirmed(boolean confirmed) {
-        mmkv.putBoolean(KEY_BACKGROUND_RUN_CONFIRMED, confirmed).commit();
-    }
-
-    /**
-     * 是否已由用户确认设置「开机自启」。
-     */
-    public boolean isAutoStartConfirmed() {
-        return mmkv.getBoolean(KEY_AUTO_START_CONFIRMED, false);
-    }
-
-    public void setAutoStartConfirmed(boolean confirmed) {
-        mmkv.putBoolean(KEY_AUTO_START_CONFIRMED, confirmed).commit();
-    }
-
-    public boolean areManualKeepAlivePermissionsConfirmed() {
-        return isBackgroundRunConfirmed() && isAutoStartConfirmed();
-    }
-
-    public void confirmAllManualKeepAlivePermissions() {
-        mmkv.putBoolean(KEY_BACKGROUND_RUN_CONFIRMED, true)
-                .putBoolean(KEY_AUTO_START_CONFIRMED, true)
-                .commit();
     }
 
     // ===== 防冻结哨兵窗配置 =====

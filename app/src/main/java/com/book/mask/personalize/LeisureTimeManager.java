@@ -341,6 +341,58 @@ public class LeisureTimeManager {
     }
 
     /**
+     * 返回宽松版某档位右侧的约束提示文案；无额外限制或总池已用尽时返回空字符串。
+     */
+    public String getRelaxedTierConstraintHintToday(LeisureTier tier) {
+        if (tier == null) {
+            return "";
+        }
+        long now = System.currentTimeMillis();
+        DailyLeisureQuota quota = getDailyQuota(now);
+        String quotaDate = DateUtils.getQuotaDate(now);
+        boolean inEveningCap = DateUtils.isInEveningQuotaCapWindow(now);
+        int largeUsed = getLargeUsedCountOn(quotaDate);
+        int shortUsed = getShortUsedCountOn(quotaDate);
+        int postUsed = (inEveningCap && isEightPmSettledOn(quotaDate))
+                ? mmkv.getInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, 0) : 0;
+        int totalRemaining = computeTotalRelaxedRemaining(
+                quota, largeUsed, shortUsed, inEveningCap, postUsed);
+        boolean isLargeTier = tier == LeisureTier.LARGE;
+        int tierRemaining = isLargeTier
+                ? computeLargeRemaining(quota, largeUsed, shortUsed, inEveningCap)
+                : computeShortRemaining(quota, largeUsed, shortUsed, inEveningCap, postUsed);
+        int tierLimit = isLargeTier ? quota.relaxedLargeLimit : quota.relaxedShortLimit;
+        int tierUsed = isLargeTier ? largeUsed : shortUsed;
+        return resolveRelaxedTierConstraintHint(
+                totalRemaining, tierRemaining, tierLimit, tierUsed, isLargeTier, inEveningCap);
+    }
+
+    static String resolveRelaxedTierConstraintHint(
+            int totalRemaining,
+            int tierRemaining,
+            int tierLimit,
+            int tierUsed,
+            boolean isLargeTier,
+            boolean inEveningCap) {
+        if (totalRemaining <= 0) {
+            return "";
+        }
+        if (tierRemaining <= 0) {
+            if (tierLimit > 0 && tierUsed >= tierLimit) {
+                return "已达上限";
+            }
+            if (isLargeTier && inEveningCap) {
+                return "晚间禁用";
+            }
+            return "已达上限";
+        }
+        if (tierRemaining < totalRemaining) {
+            return "最多" + tierLimit + "次";
+        }
+        return "";
+    }
+
+    /**
      * 晚间（20:00 ~ 次日 03:00）的宽松休闲额度实时结算（非破坏性，不覆写日间已用次数）。
      * 只要当日配额允许宽松休闲且结算时尚有余额，就保留「小档 1 次」；大档在晚间窗口内不可用。
      *
