@@ -19,6 +19,10 @@ public class RelaxManager {
     private static final long CLOCK_ROLLBACK_TOLERANCE_MS = 5_000L;
     public static final int MIN_VALID_INTERVAL_SECONDS = 30;
     public static final int MAX_VALID_INTERVAL_SECONDS = 1800;
+    public static final int MIN_RECORDED_CLOSE_INTERVAL_SECONDS = 1;
+    public static final int MAX_RECORDED_CLOSE_INTERVAL_SECONDS = Math.max(
+            MAX_VALID_INTERVAL_SECONDS,
+            LeisureTimeManager.LeisureTier.LARGE.getMaxMinutes() * 60);
 
     // 每个APP独立的设置键名前缀
     private static final String KEY_DEFAULT_SHOW_INTERVAL = "default_show_interval";
@@ -158,6 +162,16 @@ public class RelaxManager {
         return (seconds >= MIN_VALID_INTERVAL_SECONDS && seconds <= MAX_VALID_INTERVAL_SECONDS)
                 ? seconds
                 : getMaxStrictInterval();
+    }
+
+    static int sanitizeRecordedCloseIntervalSeconds(int seconds) {
+        if (seconds < MIN_RECORDED_CLOSE_INTERVAL_SECONDS) {
+            return 0;
+        }
+        if (seconds > MAX_RECORDED_CLOSE_INTERVAL_SECONDS) {
+            return getMaxStrictInterval();
+        }
+        return seconds;
     }
 
     /**
@@ -437,8 +451,9 @@ public class RelaxManager {
     public void recordAppCloseTime(CustomApp app, int intervalSeconds, boolean resetRelaxedOnExpire) {
         Log.d(TAG, "recordAppCloseTime:" + intervalSeconds);
         String packageName = app == null ? null : app.getPackageName();
-        if (packageName == null) return;
+        if (packageName == null || intervalSeconds <= 0) return;
 
+        int recordedSeconds = Math.min(intervalSeconds, MAX_RECORDED_CLOSE_INTERVAL_SECONDS);
         settlePendingStrictReset(packageName);
         String timeKey = KEY_LAST_CLOSE_TIME + packageName;
         String intervalKey = KEY_LAST_CLOSE_INTERVAL + packageName;
@@ -446,9 +461,9 @@ public class RelaxManager {
         long currentTime = System.currentTimeMillis();
         /* 立即将仍处于宽松档的后续解禁时长切回严格档最长时长，消除延迟标记窗口 */
         mmkv.putLong(timeKey, currentTime)
-            .putInt(intervalKey, intervalSeconds)
+            .putInt(intervalKey, recordedSeconds)
             .putBoolean(resetRelaxedKey, false);
-        if (resetRelaxedOnExpire && isRelaxedInterval(intervalSeconds)) {
+        if (resetRelaxedOnExpire && isRelaxedInterval(recordedSeconds)) {
             int storedInterval = mmkv.getInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval());
             if (isRelaxedInterval(storedInterval)) {
                 mmkv.putInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval())
@@ -456,7 +471,7 @@ public class RelaxManager {
             }
         }
         mmkv.commit();
-        android.util.Log.d("SettingsManager", "记录APP " + packageName + " 关闭时间: " + formatTime(currentTime) + ", 使用间隔: " + intervalSeconds + "秒");
+        android.util.Log.d("SettingsManager", "记录APP " + packageName + " 关闭时间: " + formatTime(currentTime) + ", 使用间隔: " + recordedSeconds + "秒");
     }
 
     /**
@@ -503,7 +518,7 @@ public class RelaxManager {
      */
     public int getAppLastCloseInterval(CustomApp app) {
         String key = KEY_LAST_CLOSE_INTERVAL + app.getPackageName();
-        return sanitizeIntervalSeconds(mmkv.getInt(key, getMaxStrictInterval()));
+        return sanitizeRecordedCloseIntervalSeconds(mmkv.getInt(key, getMaxStrictInterval()));
     }
 
     /**
@@ -552,7 +567,7 @@ public class RelaxManager {
         if (intervalSeconds <= 0) {
             return -1;
         }
-        long intervalMs = Math.min(intervalSeconds, MAX_VALID_INTERVAL_SECONDS) * 1000L;
+        long intervalMs = Math.min(intervalSeconds, MAX_RECORDED_CLOSE_INTERVAL_SECONDS) * 1000L;
         long currentTime = System.currentTimeMillis();
         if (currentTime < lastCloseTime - CLOCK_ROLLBACK_TOLERANCE_MS) {
             // 系统时间明显回拨（或先调快解禁再回调），立即作废本次解禁记录

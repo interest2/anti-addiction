@@ -300,12 +300,15 @@ public class FloatService extends AccessibilityService
             }
         }
 
-        // 首次触发按完整时长计时；全局解禁期间关闭其他 APP 时沿用剩余时间
-        int leisureSeconds = (int) (leisureTimeManager
-                .getLeisureTimeRemainingMillis(leisureMode) / 1000);
-        if (leisureSeconds <= 0) {
+        // 首次触发按完整时长计时；全局解禁期间关闭其他 APP 时沿用剩余时间（向上取整到秒，避免早于全局截止时刻约 1 秒到期或末秒落回 0）
+        long remainingMillis =
+                leisureTimeManager.getLeisureTimeRemainingMillis(leisureMode);
+        if (remainingMillis <= 0L) {
             return false;
         }
+        int leisureSeconds = (int) Math.min(
+                RelaxManager.MAX_RECORDED_CLOSE_INTERVAL_SECONDS,
+                (remainingMillis + 999L) / 1000L);
         logInfoOfLeisure(currentActiveApp, leisureMode, leisureSeconds);
 
         // 休闲时刻不消耗该 APP 的宽松次数

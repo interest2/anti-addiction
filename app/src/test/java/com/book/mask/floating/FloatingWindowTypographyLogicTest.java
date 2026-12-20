@@ -87,4 +87,28 @@ public class FloatingWindowTypographyLogicTest {
         assertEquals(26, AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_SIZE);
         assertEquals(0xFFF44336, AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_COLOR);
     }
+
+    @Test
+    public void leisureModeVisibility_showsStrictReminderOnlyOutsideLeisureMode() {
+        assertFalse(FloatingWindowManager.shouldShowLeisureReminder(false, false));
+        assertTrue(FloatingWindowManager.shouldShowStrictReminder(false, false));
+
+        assertTrue(FloatingWindowManager.shouldShowLeisureReminder(true, false));
+        assertFalse(FloatingWindowManager.shouldShowStrictReminder(true, false));
+
+        assertTrue(FloatingWindowManager.shouldShowLeisureReminder(false, true));
+        assertFalse(FloatingWindowManager.shouldShowStrictReminder(false, true));
+
+        assertTrue(FloatingWindowManager.shouldShowLeisureReminder(true, true));
+        assertFalse(FloatingWindowManager.shouldShowStrictReminder(true, true));
+    }
+
+    @Test
+    public void leisureFirstCloseDelay_appliesOnlyToArmedFirstApp() {
+        assertEquals(5, FloatingWindowManager.LEISURE_FIRST_CLOSE_DELAY_SECONDS);
+        assertFalse(FloatingWindowManager.shouldRequireLeisureCloseDelay(false, false));
+        assertTrue(FloatingWindowManager.shouldRequireLeisureCloseDelay(true, false));
+        assertFalse(FloatingWindowManager.shouldRequireLeisureCloseDelay(false, true));
+        assertFalse(FloatingWindowManager.shouldRequireLeisureCloseDelay(true, true));
+    }
 }

@@ -42,6 +42,7 @@ public class FloatingWindowManager {
                     | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
     private static final int CHALLENGE_WINDOW_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+    static final int LEISURE_FIRST_CLOSE_DELAY_SECONDS = 5;
     
     private Context context;
     private final FloatService accessibilityService;
@@ -65,6 +66,8 @@ public class FloatingWindowManager {
     private WechatUnblockCloseState wechatUnblockCloseState = WechatUnblockCloseState.IDLE;
     private Runnable challengeShowDelayRunnable;
     private ChallengeCloseDelayState challengeCloseDelayState = ChallengeCloseDelayState.IDLE;
+    private Runnable leisureCloseDelayRunnable;
+    private LeisureCloseDelayState leisureCloseDelayState = LeisureCloseDelayState.IDLE;
 
     private enum WechatUnblockCloseState {
         IDLE,
@@ -73,6 +76,12 @@ public class FloatingWindowManager {
     }
 
     private enum ChallengeCloseDelayState {
+        IDLE,
+        WAITING,
+        READY
+    }
+
+    private enum LeisureCloseDelayState {
         IDLE,
         WAITING,
         READY
@@ -226,21 +235,26 @@ public class FloatingWindowManager {
                         && CustomAppManager.WECHAT_PACKAGE.equals(
                                 currentWindowApp.getPackageName())
                         && currentWindowApp.isGlobalBlock();
-                if (leisureTimeManager.isAnyLeisureTimeActive()
-                        && listener != null
-                        && listener.onLeisureTimeCloseRequested(null)) {
-                    Log.d(TAG, "休闲解禁期间免答题关闭悬浮窗");
-                } else if (leisureTimeManager.isLeisureTimeArmed(
-                                LeisureTimeManager.LeisureMode.RELAXED)
-                        && listener != null
-                        && listener.onLeisureTimeCloseRequested(
-                                leisureTimeManager.getSelectedRelaxedTier())) {
-                    Log.d(TAG, "宽松休闲待触发，按设置档位免答题关闭悬浮窗");
-                } else if (leisureTimeManager.isLeisureTimeArmed()
-                        && listener != null
-                        && listener.onLeisureTimeCloseRequested(null)) {
-                    Log.d(TAG, "使用休闲时刻免答题关闭悬浮窗");
-                } else if (wechatChallengeRequired) {
+                boolean leisureActive = leisureTimeManager != null
+                        && leisureTimeManager.isAnyLeisureTimeActive();
+                boolean leisureArmed = leisureTimeManager != null
+                        && leisureTimeManager.isLeisureTimeArmed();
+                if (leisureActive) {
+                    cancelPendingLeisureClose();
+                    if (listener != null && listener.onLeisureTimeCloseRequested(null)) {
+                        Log.d(TAG, "休闲解禁期间免答题关闭悬浮窗");
+                        return;
+                    }
+                } else if (shouldRequireLeisureCloseDelay(leisureArmed, leisureActive)) {
+                    if (handleArmedLeisureCloseRequest()) {
+                        return;
+                    }
+                    updateFloatingWindowContent(currentWindowApp);
+                } else {
+                    cancelPendingLeisureClose();
+                }
+
+                if (wechatChallengeRequired) {
                     Log.d(TAG, "微信已开启答题解锁，触发答题验证流程");
                     handleChallengeCloseRequest();
                 } else if (currentWindowApp != null
@@ -279,6 +293,7 @@ public class FloatingWindowManager {
     public void hideFloatingWindow() {
         cancelWechatUnblockClose();
         cancelPendingChallengeShow();
+        cancelPendingLeisureClose();
         systemUiRecoveryApp = null;
         if (isFloatingWindowVisible) {
             Log.d(TAG, "开始隐藏悬浮窗");
@@ -329,6 +344,7 @@ public class FloatingWindowManager {
         }
         cancelWechatUnblockClose();
         cancelPendingChallengeShow();
+        cancelPendingLeisureClose();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
         String currentPackage = currentWindowApp == null ? null : currentWindowApp.getPackageName();
@@ -355,6 +371,7 @@ public class FloatingWindowManager {
         }
         cancelWechatUnblockClose();
         cancelPendingChallengeShow();
+        cancelPendingLeisureClose();
 
         String targetPackage = targetApp == null ? null : targetApp.getPackageName();
         if (targetPackage == null) {
@@ -601,6 +618,7 @@ public class FloatingWindowManager {
             }
             cancelWechatUnblockClose();
             cancelPendingChallengeShow();
+            cancelPendingLeisureClose();
             systemUiRecoveryApp = null;
             if (!suspendAttachedWindow(WindowSuspensionState.Reason.SYSTEM_UI)) {
                 CustomApp recoveryApp = currentWindowApp;
@@ -637,6 +655,12 @@ public class FloatingWindowManager {
      */
     public void updateFloatingWindowContent(CustomApp currentActiveApp) {
         if (floatingView == null) return;
+
+        boolean leisureArmed = leisureTimeManager != null && leisureTimeManager.isLeisureTimeArmed();
+        boolean leisureActive = leisureTimeManager != null && leisureTimeManager.isAnyLeisureTimeActive();
+        if (!shouldRequireLeisureCloseDelay(leisureArmed, leisureActive)) {
+            cancelPendingLeisureClose();
+        }
 
         Context themedContext = AppThemeManager.wrapThemedContext(context);
         refreshGoalCountdown(themedContext);
@@ -748,9 +772,19 @@ public class FloatingWindowManager {
         if (floatingView == null) return;
 
         View strictReminderLayout = floatingView.findViewById(R.id.strict_reminder_layout);
-        TextView strictReminderText = floatingView.findViewById(R.id.tv_strict_reminder);
+        if (strictReminderLayout == null) {
+            return;
+        }
 
-        if (strictReminderLayout != null && strictReminderText != null) {
+        boolean leisureArmed = leisureTimeManager != null && leisureTimeManager.isLeisureTimeArmed();
+        boolean leisureActive = leisureTimeManager != null && leisureTimeManager.isAnyLeisureTimeActive();
+        if (!shouldShowStrictReminder(leisureArmed, leisureActive)) {
+            strictReminderLayout.setVisibility(View.GONE);
+            return;
+        }
+
+        TextView strictReminderText = floatingView.findViewById(R.id.tv_strict_reminder);
+        if (strictReminderText != null) {
             String strictReminder = appSettingsManager.getFloatingStrictReminder();
             boolean customStyle = appSettingsManager.hasCustomStrictReminderStyle();
             int fontSize = appSettingsManager.getFloatingStrictReminderFontSize();
@@ -775,8 +809,21 @@ public class FloatingWindowManager {
 
     private boolean shouldShowLeisureReminder() {
         return leisureTimeManager != null
-                && (leisureTimeManager.isLeisureTimeArmed()
-                        || leisureTimeManager.isAnyLeisureTimeActive());
+                && shouldShowLeisureReminder(
+                        leisureTimeManager.isLeisureTimeArmed(),
+                        leisureTimeManager.isAnyLeisureTimeActive());
+    }
+
+    static boolean shouldShowLeisureReminder(boolean leisureArmed, boolean leisureActive) {
+        return leisureArmed || leisureActive;
+    }
+
+    static boolean shouldShowStrictReminder(boolean leisureArmed, boolean leisureActive) {
+        return !shouldShowLeisureReminder(leisureArmed, leisureActive);
+    }
+
+    static boolean shouldRequireLeisureCloseDelay(boolean leisureArmed, boolean leisureActive) {
+        return leisureArmed && !leisureActive;
     }
 
     /**
@@ -1058,6 +1105,96 @@ public class FloatingWindowManager {
             closeButton.setEnabled(true);
             closeButton.setAlpha(1.0f);
         }
+    }
+
+    /**
+     * 免答题待触发（首个 APP 关闭悬浮窗）时采用固定 5 秒二次关闭机制：
+     * 首次点击禁用关闭按钮并提示等待 5 秒，到期后恢复按钮可点击（提示文字保持不变），
+     * 再次点击后正式激活免答题并关闭悬浮窗。
+     *
+     * @return true 表示本次点击已由免答题关闭流程消费；false 表示最终激活失败，需回退常规关闭流程
+     */
+    private boolean handleArmedLeisureCloseRequest() {
+        if (leisureCloseDelayState == LeisureCloseDelayState.WAITING) {
+            return true;
+        }
+        if (leisureCloseDelayState == LeisureCloseDelayState.READY) {
+            cancelPendingLeisureClose();
+            return dispatchArmedLeisureClose();
+        }
+        if (floatingView == null) {
+            return dispatchArmedLeisureClose();
+        }
+        if (challengeManager != null && challengeManager.isChallengeActive()) {
+            challengeManager.hideChallenge();
+        }
+        cancelPendingChallengeShow();
+
+        leisureCloseDelayState = LeisureCloseDelayState.WAITING;
+        Button closeButton = floatingView.findViewById(R.id.btn_close);
+        if (closeButton != null) {
+            closeButton.setEnabled(false);
+            closeButton.setAlpha(0.45f);
+        }
+        TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
+        if (delayHint != null) {
+            delayHint.setText(context.getString(
+                    R.string.close_delay_wait_hint, LEISURE_FIRST_CLOSE_DELAY_SECONDS));
+            delayHint.setVisibility(View.VISIBLE);
+        }
+
+        leisureCloseDelayRunnable = () -> {
+            leisureCloseDelayRunnable = null;
+            if (!isFloatingWindowVisible
+                    || floatingView == null
+                    || windowSuspensionState.isSuspended()
+                    || leisureTimeManager == null
+                    || !shouldRequireLeisureCloseDelay(
+                            leisureTimeManager.isLeisureTimeArmed(),
+                            leisureTimeManager.isAnyLeisureTimeActive())) {
+                cancelPendingLeisureClose();
+                return;
+            }
+            leisureCloseDelayState = LeisureCloseDelayState.READY;
+            Button readyCloseButton = floatingView.findViewById(R.id.btn_close);
+            if (readyCloseButton != null) {
+                readyCloseButton.setEnabled(true);
+                readyCloseButton.setAlpha(1.0f);
+            }
+        };
+        handler.postDelayed(leisureCloseDelayRunnable, LEISURE_FIRST_CLOSE_DELAY_SECONDS * 1000L);
+        return true;
+    }
+
+    private boolean dispatchArmedLeisureClose() {
+        if (listener == null || leisureTimeManager == null) {
+            return false;
+        }
+        if (leisureTimeManager.isLeisureTimeArmed(LeisureTimeManager.LeisureMode.RELAXED)
+                && listener.onLeisureTimeCloseRequested(
+                        leisureTimeManager.getSelectedRelaxedTier())) {
+            Log.d(TAG, "宽松休闲待触发，按设置档位免答题关闭悬浮窗");
+            return true;
+        }
+        if (leisureTimeManager.isLeisureTimeArmed()
+                && listener.onLeisureTimeCloseRequested(null)) {
+            Log.d(TAG, "使用休闲时刻免答题关闭悬浮窗");
+            return true;
+        }
+        return false;
+    }
+
+    private void cancelPendingLeisureClose() {
+        if (leisureCloseDelayRunnable == null
+                && leisureCloseDelayState == LeisureCloseDelayState.IDLE) {
+            return;
+        }
+        if (leisureCloseDelayRunnable != null) {
+            handler.removeCallbacks(leisureCloseDelayRunnable);
+            leisureCloseDelayRunnable = null;
+        }
+        leisureCloseDelayState = LeisureCloseDelayState.IDLE;
+        resetChallengeDelayUi();
     }
 
     public boolean isFloatingWindowVisible() {
