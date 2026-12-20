@@ -2,6 +2,8 @@ package com.book.mask.ui;
 
 import android.os.Bundle;
 import android.text.InputFilter;
+import android.text.TextPaint;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,9 +28,15 @@ import com.book.mask.util.DateUtils;
 
 public class GoalNav extends Fragment {
 
+    private static final float GOAL_TEXT_SIZE_LARGE_SP = 17f;
+    private static final float GOAL_TEXT_SIZE_COMPACT_SP = 16f;
+    private static final int GOAL_NORMAL_PADDING_END_DP = 18;
+    private static final int GOAL_COMPACT_PADDING_END_DP = 10;
+
     private RelaxManager relaxManager;
     private AppSettingsManager appSettingsManager;
     private SettingsDialogManager settingsDialogManager;
+    private View goalSectionContainer;
     private TextView tvGoalCountdown;
     private TextView tvReminderStyleValue;
     private TextView tvReminderProviderValue;
@@ -47,6 +55,12 @@ public class GoalNav extends Fragment {
         settingsDialogManager = new SettingsDialogManager(requireContext(), relaxManager);
 
         // 初始化控件
+        goalSectionContainer = view.findViewById(R.id.goal_section_container);
+        goalSectionContainer.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if ((right - left) != (oldRight - oldLeft)) {
+                applyGoalTextSizes();
+            }
+        });
         tvGoalCountdown = view.findViewById(R.id.tv_goal_countdown);
         tvReminderStyleValue = view.findViewById(R.id.tv_reminder_style_value);
         tvReminderProviderValue = view.findViewById(R.id.tv_reminder_provider_value);
@@ -279,10 +293,88 @@ public class GoalNav extends Fragment {
             tvGoalCountdown.setVisibility(View.VISIBLE);
         }
 
+        adjustGoalTextSizes();
+
         // 答题类型
         tvChallengeTypeValue.setText(settingsDialogManager.getChallengeType().getDisplayName());
         updateChallengeShowDelayValue();
         updateReminderValues();
+    }
+
+    private void adjustGoalTextSizes() {
+        if (goalSectionContainer == null) {
+            return;
+        }
+        if (goalSectionContainer.getWidth() <= 0) {
+            goalSectionContainer.post(this::applyGoalTextSizes);
+            return;
+        }
+        applyGoalTextSizes();
+    }
+
+    private void applyGoalTextSizes() {
+        if (!isAdded() || goalSectionContainer == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int normalPaddingEndPx = Math.round(GOAL_NORMAL_PADDING_END_DP * density);
+        int compactPaddingEndPx = Math.round(GOAL_COMPACT_PADDING_END_DP * density);
+
+        int availableWidth = goalSectionContainer.getWidth()
+                - goalSectionContainer.getPaddingStart()
+                - normalPaddingEndPx;
+        if (availableWidth <= 0) {
+            return;
+        }
+
+        CharSequence tagText = btnTagSetting.getText();
+        CharSequence dateText = btnTargetDateSetting.getText();
+
+        float largeSizePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                GOAL_TEXT_SIZE_LARGE_SP,
+                getResources().getDisplayMetrics());
+
+        TextPaint tagPaint = new TextPaint(btnTagSetting.getPaint());
+        tagPaint.setTextSize(largeSizePx);
+        float tagWidthAtLarge = tagPaint.measureText(tagText, 0, tagText.length())
+                + btnTagSetting.getPaddingStart()
+                + btnTagSetting.getPaddingEnd();
+
+        TextPaint datePaint = btnTargetDateSetting.getPaint();
+        float dateWidth = datePaint.measureText(dateText, 0, dateText.length())
+                + btnTargetDateSetting.getPaddingStart()
+                + btnTargetDateSetting.getPaddingEnd();
+
+        int gap = 0;
+        ViewGroup.LayoutParams tagLp = btnTagSetting.getLayoutParams();
+        if (tagLp instanceof ViewGroup.MarginLayoutParams) {
+            gap = ((ViewGroup.MarginLayoutParams) tagLp).getMarginEnd();
+        }
+
+        boolean willOverflow = Math.ceil(tagWidthAtLarge + gap + dateWidth) > availableWidth;
+        float targetSizeSp = willOverflow ? GOAL_TEXT_SIZE_COMPACT_SP : GOAL_TEXT_SIZE_LARGE_SP;
+        int targetPaddingEndPx = willOverflow ? compactPaddingEndPx : normalPaddingEndPx;
+
+        applyTextSizeIfChanged(btnTagSetting, targetSizeSp);
+        applyTextSizeIfChanged(tvGoalCountdown, targetSizeSp);
+        if (goalSectionContainer.getPaddingEnd() != targetPaddingEndPx) {
+            goalSectionContainer.setPaddingRelative(
+                    goalSectionContainer.getPaddingStart(),
+                    goalSectionContainer.getPaddingTop(),
+                    targetPaddingEndPx,
+                    goalSectionContainer.getPaddingBottom());
+        }
+    }
+
+    private void applyTextSizeIfChanged(TextView textView, float sizeSp) {
+        float targetSizePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                sizeSp,
+                getResources().getDisplayMetrics());
+        if (Math.abs(textView.getTextSize() - targetSizePx) > 0.5f) {
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        }
     }
 
     private void updateChallengeShowDelayValue() {
