@@ -90,9 +90,6 @@ public class AppSettingsManager {
     static final String KEY_OPTIONAL_PERMISSIONS_VIEWED = "optional_permissions_viewed";
     static final String KEY_BACKGROUND_RUN_HINT_VIEWED = "background_run_hint_viewed";
 
-    // 已忽略的远端更新版本号（用于压制「版本更新」红点提示）
-    static final String KEY_IGNORED_UPDATE_VERSION = "ignored_update_version";
-
     // 防冻结哨兵窗模式（0=仅省电模式开启，1=常驻开启[默认]，2=关闭）
     static final String KEY_SENTINEL_WINDOW_MODE = "sentinel_window_mode";
     static final String KEY_SENTINEL_DEFAULT_ALWAYS_MIGRATED = "sentinel_default_always_migrated";
@@ -215,21 +212,6 @@ public class AppSettingsManager {
      */
     public boolean isBackgroundRunHintViewed() {
         return mmkv.getBoolean(KEY_BACKGROUND_RUN_HINT_VIEWED, false);
-    }
-
-    /**
-     * 记录用户已忽略的远端更新版本号
-     */
-    public void setIgnoredUpdateVersion(String version) {
-        String normalized = version == null ? "" : version.trim();
-        mmkv.putString(KEY_IGNORED_UPDATE_VERSION, normalized).commit();
-    }
-
-    /**
-     * 获取用户已忽略的远端更新版本号（未忽略时返回空串）
-     */
-    public String getIgnoredUpdateVersion() {
-        return mmkv.getString(KEY_IGNORED_UPDATE_VERSION, "");
     }
 
     // ===== 防冻结哨兵窗配置 =====
