@@ -274,21 +274,22 @@ public class AppCardAdapter extends RecyclerView.Adapter<AppCardAdapter.AppCardV
             if (toggleMonitor == null) {
                 return;
             }
-            View parent = (View) toggleMonitor.getParent();
-            if (parent == null) {
+            View cardContent = itemView.findViewById(R.id.layout_card_content);
+            View topRow = (View) toggleMonitor.getParent();
+            if (cardContent == null || topRow == null) {
                 return;
             }
-            parent.post(() -> {
+            cardContent.post(() -> {
                 Rect rect = new Rect();
                 toggleMonitor.getHitRect(rect);
+                rect.offset(topRow.getLeft(), topRow.getTop());
                 float density = itemView.getResources().getDisplayMetrics().density;
-                int padLeft = Math.round(4 * density);
-                int padOther = Math.round(6 * density);
-                rect.left -= padLeft;
-                rect.top -= padOther;
-                rect.right += padOther;
-                rect.bottom += padOther;
-                parent.setTouchDelegate(new TouchDelegate(rect, toggleMonitor));
+                int expand = Math.round(8 * density);
+                rect.left -= expand;
+                rect.top -= expand;
+                rect.right += expand;
+                rect.bottom += expand;
+                cardContent.setTouchDelegate(new TouchDelegate(rect, toggleMonitor));
             });
         }
 

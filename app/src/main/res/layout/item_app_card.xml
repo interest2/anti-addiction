@@ -3,9 +3,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="5dp"
-    android:layout_marginEnd="5dp"
-    android:layout_marginBottom="10dp"
+    android:layout_marginStart="6dp"
+    android:layout_marginEnd="6dp"
+    android:layout_marginBottom="12dp"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?android:attr/selectableItemBackground"
@@ -14,12 +14,13 @@
     app:cardElevation="0dp">
 
     <LinearLayout
+        android:id="@+id/layout_card_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="10dp"
+        android:paddingStart="14dp"
         android:paddingTop="11dp"
-        android:paddingEnd="6dp"
+        android:paddingEnd="10dp"
         android:paddingBottom="12dp">
 
         <LinearLayout
@@ -30,32 +31,22 @@
 
             <ImageView
                 android:id="@+id/iv_app_icon"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:background="@drawable/bg_app_icon_frame"
                 android:clipToOutline="true"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter" />
 
-            <TextView
-                android:id="@+id/tv_app_name"
+            <Space
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="7dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center_vertical|start"
-                android:maxLines="1"
-                android:text="APP 名称"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
             <ToggleButton
                 android:id="@+id/toggle_monitor"
                 android:layout_width="42dp"
-                android:layout_height="32dp"
+                android:layout_height="30dp"
                 android:background="@drawable/toggle_switch_background"
                 android:checked="false"
                 android:minWidth="0dp"
@@ -67,10 +58,24 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/tv_app_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="4dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center_vertical|start"
+            android:maxLines="1"
+            android:text="APP 名称"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/tv_app_status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="35dp"
             android:layout_marginTop="2dp"
             android:layout_marginEnd="4dp"
             android:ellipsize="end"

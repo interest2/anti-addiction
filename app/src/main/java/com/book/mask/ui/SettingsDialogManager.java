@@ -190,7 +190,7 @@ public class SettingsDialogManager {
     }
 
     /**
-     * 显示免答题设置对话框，并绑定调用方生命周期以实现 60 秒自动关闭（含离开后返回本 APP）。
+     * 显示免答题设置对话框，并绑定调用方生命周期以实现 5 分钟自动关闭（含离开后返回本 APP）。
      */
     public void showLeisureTimeDialog(@Nullable LifecycleOwner lifecycleOwner) {
         View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_leisure_time, null);
@@ -203,6 +203,7 @@ public class SettingsDialogManager {
                 dialogView.findViewById(R.id.tv_relaxed_tier_large_remaining),
                 dialogView.findViewById(R.id.tv_relaxed_tier_short_remaining),
                 null,
+                null,
                 dialogView.findViewById(R.id.btn_start_relaxed_leisure_time),
                 dialogView.findViewById(R.id.tv_relaxed_leisure_countdown),
                 dialogView.findViewById(R.id.tv_relaxed_leisure_remaining_count));
@@ -212,6 +213,7 @@ public class SettingsDialogManager {
                 null,
                 null,
                 null,
+                dialogView.findViewById(R.id.rb_strict_tier),
                 dialogView.findViewById(R.id.tv_strict_remaining),
                 dialogView.findViewById(R.id.btn_start_strict_leisure_time),
                 dialogView.findViewById(R.id.tv_strict_leisure_countdown),
@@ -261,7 +263,7 @@ public class SettingsDialogManager {
 
         Handler stateHandler = new Handler(Looper.getMainLooper());
         Lifecycle lifecycle = lifecycleOwner != null ? lifecycleOwner.getLifecycle() : null;
-        // elapsedRealtime 计入后台与休眠时间，离开本 APP 再返回也按同一个 60 秒截止时间关闭。
+        // elapsedRealtime 计入后台与休眠时间，离开本 APP 再返回也按同一个 5 分钟截止时间关闭。
         long dismissAtMs = SystemClock.elapsedRealtime() + Const.LEISURE_DIALOG_AUTO_DISMISS_MS;
         Runnable refreshLeisureState = new Runnable() {
             @Override
@@ -359,18 +361,25 @@ public class SettingsDialogManager {
         });
     }
 
-    /** 刷新宽松版两个档位的余额并同步单选框勾选状态，返回今日剩余总次数。 */
+    /** 刷新宽松版两个档位的余额并同步单选框勾选与置灰状态，返回今日剩余总次数。 */
     private int refreshRelaxedTiers(LeisureModeViews views) {
         int largeRemaining = leisureTimeManager.getLeisureLargeRemainingCountToday();
         int shortRemaining = leisureTimeManager.getLeisureShortRemainingCountToday();
+        int totalRemaining = leisureTimeManager.getLeisureRemainingCountToday(
+                LeisureTimeManager.LeisureMode.RELAXED);
+        boolean largeAvailable = largeRemaining > 0;
+        boolean shortAvailable = shortRemaining > 0;
+
         views.tierLargeRemainingText.setText("余" + largeRemaining + "次");
         views.tierShortRemainingText.setText("余" + shortRemaining + "次");
-        views.tierLargeRadio.setEnabled(largeRemaining > 0);
-        views.tierShortRadio.setEnabled(shortRemaining > 0);
+        views.tierLargeRadio.setEnabled(largeAvailable);
+        views.tierLargeRemainingText.setEnabled(largeAvailable);
+        views.tierShortRadio.setEnabled(shortAvailable);
+        views.tierShortRemainingText.setEnabled(shortAvailable);
 
-        if (largeRemaining == 0 || shortRemaining == 0) {
-            views.tierLargeRadio.setChecked(largeRemaining > 0);
-            views.tierShortRadio.setChecked(shortRemaining > 0);
+        if (!largeAvailable || !shortAvailable) {
+            views.tierLargeRadio.setChecked(largeAvailable);
+            views.tierShortRadio.setChecked(shortAvailable);
         } else if (!views.tierLargeRadio.isChecked() && !views.tierShortRadio.isChecked()) {
             // 初次打开或前一日用尽后跨日恢复时，按已选/默认档位自动恢复勾选态
             boolean largeSelected = leisureTimeManager.getSelectedRelaxedTier()
@@ -378,7 +387,7 @@ public class SettingsDialogManager {
             views.tierLargeRadio.setChecked(largeSelected);
             views.tierShortRadio.setChecked(!largeSelected);
         }
-        return largeRemaining + shortRemaining;
+        return totalRemaining;
     }
 
     /** 两个档位的时长可修改，选项文字随之刷新。 */
@@ -557,9 +566,13 @@ public class SettingsDialogManager {
                     "今日剩余 " + remaining + "/" + dailyLimit + " 次");
         } else {
             int remaining = leisureTimeManager.getLeisureRemainingCountToday(views.mode);
+            boolean strictAvailable = remaining > 0;
             views.remainingCountText.setText(
                     "今日剩余 " + remaining + "/" + dailyLimit + " 次");
             views.strictRemainingText.setText("余" + remaining + "次");
+            views.strictTierRadio.setEnabled(strictAvailable);
+            views.strictTierRadio.setChecked(strictAvailable);
+            views.strictRemainingText.setEnabled(strictAvailable);
         }
 
         updateLeisureCountdown(views);
@@ -619,6 +632,7 @@ public class SettingsDialogManager {
         private final TextView tierLargeRemainingText;
         private final TextView tierShortRemainingText;
         // 严格版：固定时长选项 + 右侧剩余次数
+        private final RadioButton strictTierRadio;
         private final TextView strictRemainingText;
         private final ToggleButton startButton;
         private final TextView countdownText;
@@ -630,6 +644,7 @@ public class SettingsDialogManager {
                 RadioButton tierShortRadio,
                 TextView tierLargeRemainingText,
                 TextView tierShortRemainingText,
+                RadioButton strictTierRadio,
                 TextView strictRemainingText,
                 ToggleButton startButton,
                 TextView countdownText,
@@ -639,6 +654,7 @@ public class SettingsDialogManager {
             this.tierShortRadio = tierShortRadio;
             this.tierLargeRemainingText = tierLargeRemainingText;
             this.tierShortRemainingText = tierShortRemainingText;
+            this.strictTierRadio = strictTierRadio;
             this.strictRemainingText = strictRemainingText;
             this.startButton = startButton;
             this.countdownText = countdownText;
@@ -1747,9 +1763,6 @@ public class SettingsDialogManager {
      * 显示悬浮窗额外显示日常提醒设置对话框
      */
     public void showFloatingStrictReminderDialog(Runnable onSettingChanged) {
-        // 记录用户点击了设置按钮
-        appSettingsManager.setFloatingStrictReminderSettingsClicked(true);
-        
         // 创建自定义布局
         android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
         layout.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -1894,11 +1907,12 @@ public class SettingsDialogManager {
     }
 
     /**
-     * 座右铭字体颜色候选（7 种常见颜色，红色为默认）
+     * 座右铭字体颜色候选（8 种常见颜色，墨灰为默认）
      */
     private static final int[] STRICT_REMINDER_FONT_COLORS = {
+            AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_COLOR, // 墨灰（默认）
             0xFF000000, // 黑色
-            AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_COLOR, // 红色（默认）
+            0xFFF44336, // 红色
             0xFF399C3F, // 绿色
             0xFFE91E63, // 粉色
             0xFF9C27B0, // 紫色

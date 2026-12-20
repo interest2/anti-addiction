@@ -476,7 +476,7 @@ public class ScheduleManager {
         if (nextBoundary <= 0) {
             return "暂无有效时段";
         }
-        return formatBoundaryTime(nowMillis, nextBoundary) + " 恢复管控";
+        return formatBoundaryTime(nowMillis, nextBoundary) + " 恢复";
     }
 
     public static String formatDurationChinese(int totalMinutes) {

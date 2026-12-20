@@ -127,6 +127,10 @@ public class ChallengeManager {
         }
     }
 
+    public void onThemeChanged() {
+        textSession.onThemeChanged();
+    }
+
     /** 永久移除悬浮窗时释放答题会话持有的资源。 */
     public void destroy() {
         boolean wasActive = challengeActive;

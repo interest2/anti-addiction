@@ -21,8 +21,8 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="20dp"
             android:gravity="center"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="专注"
             android:textColor="@color/text_title"
             android:textSize="24sp"
@@ -32,8 +32,8 @@
             android:id="@+id/card_home_status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="20dp"
-            android:layout_marginEnd="20dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
             app:cardBackgroundColor="@color/bg_card"
             app:cardCornerRadius="20dp"
             app:cardElevation="0dp"
@@ -90,7 +90,7 @@
                             android:layout_marginTop="3dp"
                             android:ellipsize="end"
                             android:fontFeatureSettings="tnum"
-                            android:maxLines="1"
+                            android:maxLines="2"
                             android:text="正在读取权限与监测配置"
                             android:textColor="@color/text_secondary"
                             android:textSize="13sp" />
@@ -130,7 +130,7 @@
                         <LinearLayout
                             android:id="@+id/row_status_schedule"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -161,7 +161,7 @@
                         <LinearLayout
                             android:id="@+id/row_perm_overlay"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -191,7 +191,7 @@
                         <LinearLayout
                             android:id="@+id/row_perm_accessibility"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -221,7 +221,7 @@
                         <LinearLayout
                             android:id="@+id/row_perm_background"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -239,18 +239,19 @@
                                 android:textSize="14sp" />
 
                             <TextView
+                                android:id="@+id/tv_perm_background_state"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="查看说明 ›"
-                                android:textColor="@color/text_link"
+                                android:text="必设 · 去设置 ›"
+                                android:textColor="@color/status_warning"
                                 android:textSize="13sp" />
 
                         </LinearLayout>
 
                         <LinearLayout
-                            android:id="@+id/row_perm_optional"
+                            android:id="@+id/row_perm_autostart"
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:background="?attr/selectableItemBackground"
                             android:clickable="true"
                             android:focusable="true"
@@ -263,18 +264,67 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="可选权限"
+                                android:text="开机自启"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp" />
 
                             <TextView
+                                android:id="@+id/tv_perm_autostart_state"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="自启与电池优化 ›"
+                                android:text="重要 · 去设置 ›"
+                                android:textColor="@color/status_warning"
+                                android:textSize="13sp" />
+
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/row_perm_battery_opt"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="18dp"
+                            android:paddingEnd="16dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="忽略电池优化（可选）"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/tv_perm_battery_opt_state"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="检查中"
                                 android:textColor="@color/text_link"
                                 android:textSize="13sp" />
 
                         </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_confirm_manual_permissions"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="18dp"
+                            android:layout_marginTop="4dp"
+                            android:layout_marginEnd="16dp"
+                            android:layout_marginBottom="4dp"
+                            android:insetTop="4dp"
+                            android:insetBottom="4dp"
+                            android:minHeight="44dp"
+                            android:text="我已开启后台与自启，收起"
+                            android:textAllCaps="false"
+                            android:textSize="13sp"
+                            android:visibility="gone"
+                            app:cornerRadius="12dp" />
 
                     </LinearLayout>
 
@@ -289,11 +339,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
-            android:layout_marginBottom="6dp"
+            android:layout_marginBottom="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="22dp"
-            android:paddingEnd="14dp">
+            android:paddingStart="18dp"
+            android:paddingEnd="10dp">
 
             <TextView
                 android:id="@+id/tv_apps_subtitle"
@@ -332,8 +382,8 @@
             android:clipChildren="false"
             android:clipToPadding="false"
             android:nestedScrollingEnabled="false"
-            android:paddingStart="15dp"
-            android:paddingEnd="15dp" />
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp" />
 
     </LinearLayout>
 

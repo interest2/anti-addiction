@@ -1,18 +1,16 @@
 package com.book.mask.floating;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.TextView;
 import android.os.Handler;
 import android.os.SystemClock;
-import android.text.TextUtils;
 
 import androidx.core.content.ContextCompat;
 
@@ -220,11 +218,6 @@ public class FloatingWindowManager {
                 }
             });
             
-            View topInfoLayout = floatingView.findViewById(R.id.top_info_layout);
-            if (topInfoLayout != null) {
-                ChallengeTypeQuickSwitchDialog.attach(themedContext, topInfoLayout);
-            }
-
             Button closeButton = floatingView.findViewById(R.id.btn_close);
             closeButton.setOnClickListener(v -> {
                 Log.d(TAG, "用户点击关闭按钮");
@@ -289,7 +282,6 @@ public class FloatingWindowManager {
         systemUiRecoveryApp = null;
         if (isFloatingWindowVisible) {
             Log.d(TAG, "开始隐藏悬浮窗");
-            ChallengeTypeQuickSwitchDialog.dismissIfShowing();
 
             // 永久移除窗口，同时释放答题会话持有的资源。
             if (challengeManager != null) {
@@ -459,7 +451,6 @@ public class FloatingWindowManager {
     }
 
     private boolean suspendAttachedWindow(WindowSuspensionState.Reason reason) {
-        ChallengeTypeQuickSwitchDialog.dismissIfShowing();
         boolean shouldApplyPhysicalHide = windowSuspensionState.suspend(reason);
         if (!shouldApplyPhysicalHide) {
             return true;
@@ -646,7 +637,10 @@ public class FloatingWindowManager {
      */
     public void updateFloatingWindowContent(CustomApp currentActiveApp) {
         if (floatingView == null) return;
-        
+
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
+        refreshGoalCountdown(themedContext);
+
         TextView contentText = floatingView.findViewById(R.id.tv_content);
         TextView unlockDurationText = floatingView.findViewById(R.id.tv_unlock_duration_hint);
         if (unlockDurationText != null) {
@@ -664,7 +658,7 @@ public class FloatingWindowManager {
             } else if (currentActiveApp != null) {
                 String packageName = currentActiveApp.getPackageName();
                 String source = appSettingsManager.getAppHintSource(packageName);
-    
+
                 // 自定义来源
                 if (Const.CUSTOM_HINT_SOURCE.equals(source)) {
                     dynamicText = appSettingsManager.getAppHintCustomText(packageName);
@@ -678,24 +672,35 @@ public class FloatingWindowManager {
                     }
                 }
             }
-    
-            // 显示动态文字和时间间隔信息
-            CharSequence content = dynamicText;
+
             if (relaxManager != null) {
                 refreshUnlockDurationHint(currentActiveApp);
-
-                // 添加日期前缀（含目标内容与颜色，用 TextUtils.concat 保留 span）
-                String targetDateStr = appSettingsManager.getTargetCompletionDate();
-                CharSequence datePrefix = DateUtils.hintDate(targetDateStr, appSettingsManager.getMotivationTag());
-                content = TextUtils.concat(datePrefix, content);
-
-                contentText.setText(content);
-                contentText.setVisibility(content.length() == 0 ? View.GONE : View.VISIBLE);
             }
+            contentText.setText(dynamicText);
+            contentText.setVisibility(dynamicText == null || dynamicText.isEmpty() ? View.GONE : View.VISIBLE);
         }
-        
+
         // 更新日常提醒显示
         updateStrictReminderDisplay();
+    }
+
+    private void refreshGoalCountdown(Context themedContext) {
+        if (floatingView == null) {
+            return;
+        }
+        TextView goalText = floatingView.findViewById(R.id.tv_goal_countdown);
+        if (goalText == null) {
+            return;
+        }
+        goalText.setTextColor(ContextCompat.getColor(themedContext, R.color.text_floating_secondary));
+        String targetDateStr = appSettingsManager.getTargetCompletionDate();
+        CharSequence goalHint = DateUtils.buildFloatingGoalHint(
+                targetDateStr,
+                appSettingsManager.getMotivationTag(),
+                ContextCompat.getColor(themedContext, R.color.text_floating_goal_normal),
+                ContextCompat.getColor(themedContext, R.color.text_floating_goal_urgent));
+        goalText.setText(goalHint);
+        goalText.setVisibility(goalHint.length() == 0 ? View.GONE : View.VISIBLE);
     }
 
     /**
@@ -729,46 +734,34 @@ public class FloatingWindowManager {
     }
     
     /**
-     * 更新日常提醒显示
+     * 更新日常提醒（座右铭）显示
      */
     private void updateStrictReminderDisplay() {
         if (floatingView == null) return;
-        
-        android.view.View strictReminderLayout = floatingView.findViewById(R.id.strict_reminder_layout);
-        android.widget.TextView strictReminderText = floatingView.findViewById(R.id.tv_strict_reminder);
-        android.widget.TextView strictReminderHint = floatingView.findViewById(R.id.tv_strict_reminder_hint);
-        
-        if (strictReminderLayout != null && strictReminderText != null && strictReminderHint != null) {
+
+        View strictReminderLayout = floatingView.findViewById(R.id.strict_reminder_layout);
+        TextView strictReminderText = floatingView.findViewById(R.id.tv_strict_reminder);
+
+        if (strictReminderLayout != null && strictReminderText != null) {
             String strictReminder = appSettingsManager.getFloatingStrictReminder();
-            boolean hasClickedSettings = appSettingsManager.getFloatingStrictReminderSettingsClicked();
+            boolean customStyle = appSettingsManager.hasCustomStrictReminderStyle();
             int fontSize = appSettingsManager.getFloatingStrictReminderFontSize();
             int rawFontColor = appSettingsManager.getFloatingStrictReminderFontColor();
             Context themedContext = AppThemeManager.wrapThemedContext(context);
             int fontColor = AppThemeManager.adaptMottoColorForTheme(themedContext, rawFontColor);
 
-            // 应用自定义字体大小
+            // 应用字体大小、颜色（深色模式下仅在渲染层适配过暗颜色）与默认/自定义字重
             strictReminderText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fontSize);
-            // 应用自定义字体颜色（深色模式下仅在渲染层适配过暗颜色）
             strictReminderText.setTextColor(fontColor);
-            
-            // 如果用户没有设置过提醒文字，显示默认文字
-            if (strictReminder.isEmpty()) {
-                strictReminderText.setText(Const.DEFAULT_STRICT_REMINDER);
-                strictReminderLayout.setVisibility(android.view.View.VISIBLE);
-                
-                // 如果用户没有点击过设置按钮，显示小字提示
-                if (!hasClickedSettings) {
-                    strictReminderHint.setVisibility(android.view.View.VISIBLE);
-                } else {
-                    // 用户点击过设置按钮，只隐藏小字提示
-                    strictReminderHint.setVisibility(android.view.View.GONE);
-                }
-            } else {
-                // 用户设置了自定义提醒文字
-                strictReminderText.setText(strictReminder);
-                strictReminderHint.setVisibility(android.view.View.GONE);
-                strictReminderLayout.setVisibility(android.view.View.VISIBLE);
-            }
+            strictReminderText.setTypeface(
+                    customStyle
+                            ? Typeface.DEFAULT_BOLD
+                            : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+
+            // 未自定义文案时展示默认落款
+            strictReminderText.setText(
+                    strictReminder.isEmpty() ? Const.DEFAULT_STRICT_REMINDER : strictReminder);
+            strictReminderLayout.setVisibility(View.VISIBLE);
         }
     }
 
@@ -806,49 +799,36 @@ public class FloatingWindowManager {
         int maskBgColor = ContextCompat.getColor(themedContext, R.color.bg_floating_mask);
         floatingView.setBackgroundColor(maskBgColor);
 
-        View topInfoLayout = floatingView.findViewById(R.id.top_info_layout);
-        if (topInfoLayout != null) {
-            topInfoLayout.setBackground(
-                    ContextCompat.getDrawable(themedContext, R.drawable.floating_window_bg));
+        TextView titleText = floatingView.findViewById(R.id.tv_title);
+        if (titleText != null) {
+            titleText.setTextColor(ContextCompat.getColor(themedContext, R.color.text_floating_muted));
         }
-        View mathChallengeLayout = floatingView.findViewById(R.id.math_challenge_layout);
-        if (mathChallengeLayout != null) {
-            mathChallengeLayout.setBackground(
-                    ContextCompat.getDrawable(themedContext, R.drawable.floating_window_bg));
+        TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
+        if (delayHint != null) {
+            delayHint.setBackground(
+                    ContextCompat.getDrawable(themedContext, R.drawable.bg_floating_delay_pill));
+            delayHint.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_floating_delay_pill));
         }
-        View strictReminderLayout = floatingView.findViewById(R.id.strict_reminder_layout);
-        if (strictReminderLayout != null) {
-            strictReminderLayout.setBackgroundColor(maskBgColor);
+        refreshGoalCountdown(themedContext);
+        TextView contentText = floatingView.findViewById(R.id.tv_content);
+        if (contentText != null) {
+            contentText.setTextColor(ContextCompat.getColor(themedContext, R.color.text_floating_primary));
         }
-        TextView strictReminderHint = floatingView.findViewById(R.id.tv_strict_reminder_hint);
-        if (strictReminderHint != null) {
-            strictReminderHint.setTextColor(
-                    ContextCompat.getColor(themedContext, R.color.floating_motto_hint));
+        View mottoDivider = floatingView.findViewById(R.id.divider_strict_reminder);
+        if (mottoDivider != null) {
+            mottoDivider.setBackgroundColor(
+                    ContextCompat.getColor(themedContext, R.color.divider_floating_motto));
         }
-        EditText answerEdit = floatingView.findViewById(R.id.et_math_answer);
-        if (answerEdit != null) {
-            answerEdit.setBackgroundColor(
-                    ContextCompat.getColor(themedContext, R.color.bg_floating_input));
-            answerEdit.setTextColor(
-                    ContextCompat.getColor(themedContext, R.color.text_floating_input));
-            answerEdit.setHintTextColor(
-                    ContextCompat.getColor(themedContext, R.color.text_tertiary));
-        }
-        Button submitButton = floatingView.findViewById(R.id.btn_submit_answer);
-        if (submitButton != null) {
-            submitButton.setBackgroundTintList(ColorStateList.valueOf(
-                    ContextCompat.getColor(themedContext, R.color.btn_green)));
-            submitButton.setTextColor(
-                    ContextCompat.getColor(themedContext, R.color.btn_on_colored));
-        }
-        Button cancelButton = floatingView.findViewById(R.id.btn_cancel_close);
-        if (cancelButton != null) {
-            cancelButton.setBackgroundTintList(ColorStateList.valueOf(
-                    ContextCompat.getColor(themedContext, R.color.btn_neutral)));
-            cancelButton.setTextColor(
-                    ContextCompat.getColor(themedContext, R.color.btn_on_colored));
+        TextView unlockDurationText = floatingView.findViewById(R.id.tv_unlock_duration_hint);
+        if (unlockDurationText != null) {
+            unlockDurationText.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_floating_muted));
         }
         updateStrictReminderDisplay();
+        if (challengeManager != null) {
+            challengeManager.onThemeChanged();
+        }
     }
 
     public void onHintSourceChanged() {
@@ -942,7 +922,6 @@ public class FloatingWindowManager {
         TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
         if (delayHint != null) {
             delayHint.setText(context.getString(R.string.close_delay_wait_hint, delaySeconds));
-            delayHint.setTextColor(0xFFFFD54F);
             delayHint.setVisibility(View.VISIBLE);
         }
 
@@ -977,7 +956,6 @@ public class FloatingWindowManager {
             TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
             if (delayHint != null) {
                 delayHint.setText("");
-                delayHint.setTextColor(0xFFFFD54F);
                 delayHint.setVisibility(View.GONE);
             }
             Button closeButton = floatingView.findViewById(R.id.btn_close);
@@ -1022,7 +1000,6 @@ public class FloatingWindowManager {
         TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
         if (delayHint != null) {
             delayHint.setText(context.getString(R.string.close_delay_wait_hint, delaySeconds));
-            delayHint.setTextColor(0xFFFFD54F);
             delayHint.setVisibility(View.VISIBLE);
         }
 
@@ -1070,7 +1047,6 @@ public class FloatingWindowManager {
         TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
         if (delayHint != null) {
             delayHint.setText("");
-            delayHint.setTextColor(0xFFFFD54F);
             delayHint.setVisibility(View.GONE);
         }
         Button closeButton = floatingView.findViewById(R.id.btn_close);

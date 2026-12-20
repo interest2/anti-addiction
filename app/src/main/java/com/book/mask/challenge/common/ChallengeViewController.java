@@ -26,9 +26,12 @@ import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
+
 import com.book.mask.R;
 import com.book.mask.config.ChallengeType;
 import com.book.mask.constant.Const;
+import com.book.mask.ui.AppThemeManager;
 
 import java.util.Locale;
 
@@ -44,7 +47,8 @@ final class ChallengeViewController {
     private static final int KEYBOARD_CHALLENGE_GAP_DP = 8;
     private static final int MIN_QUESTION_HEIGHT_DP = 72;
     private static final int MAX_QUESTION_HEIGHT_DP = 300;
-    private static final int CHALLENGE_TOP_MARGIN_DP = 16;
+    private static final int CHALLENGE_TOP_MARGIN_DP = 62;
+    private static final int CHALLENGE_HORIZONTAL_MARGIN_DP = 16;
 
     interface Callbacks {
         void onSubmit(String answer);
@@ -64,6 +68,8 @@ final class ChallengeViewController {
     private TextView challengeTitle;
     private TextView questionText;
     private EditText answerEdit;
+    private Button submitButton;
+    private Button cancelButton;
     private TextView resultText;
     private ScrollView questionScrollView;
     private View closeButton;
@@ -149,26 +155,30 @@ final class ChallengeViewController {
     }
 
     void showEmptyAnswer() {
-        showResult("⚠️ 请输入答案", 0xFFFF5722);
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
+        showResult("⚠️ 请输入答案", ContextCompat.getColor(themedContext, R.color.status_danger));
     }
 
     /** 题目展示后过早点确定：仅提示等待，不进入校验。 */
     void showWaitHint() {
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
         showResult(
                 String.format(Locale.US, "请等待%d秒再作答", Const.MIN_ANSWER_DELAY_MS / 1000),
-                0xFFFF9800);
+                ContextCompat.getColor(themedContext, R.color.status_warning));
     }
 
     void showCorrectAnswer() {
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
         showResult(
                 "✅ 答案正确！",
-                context.getColor(android.R.color.holo_green_light));
+                ContextCompat.getColor(themedContext, R.color.provider_status_success));
     }
 
     void showWrongAnswer() {
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
         showResult(
                 "❌ 答案错误，切到下一题",
-                context.getColor(android.R.color.holo_red_light));
+                ContextCompat.getColor(themedContext, R.color.status_danger));
         answerEdit.setText("");
     }
 
@@ -261,8 +271,8 @@ final class ChallengeViewController {
         questionScrollView = floatingView.findViewById(R.id.sv_math_question);
         closeButton = floatingView.findViewById(R.id.btn_close);
         topInfoLayout = floatingView.findViewById(R.id.top_info_layout);
-        Button submitButton = floatingView.findViewById(R.id.btn_submit_answer);
-        Button cancelButton = floatingView.findViewById(R.id.btn_cancel_close);
+        submitButton = floatingView.findViewById(R.id.btn_submit_answer);
+        cancelButton = floatingView.findViewById(R.id.btn_cancel_close);
         if (challengeLayout == null
                 || questionText == null
                 || answerEdit == null
@@ -274,6 +284,10 @@ final class ChallengeViewController {
             Log.e(TAG, "答题布局懒加载失败");
             return false;
         }
+
+        // 清除 Material 默认按钮着色，确保自定义圆角主按钮与轻量文字取消按钮生效
+        submitButton.setBackgroundTintList(null);
+        cancelButton.setBackgroundTintList(null);
 
         configureQuestionSelection();
         submitButton.setOnClickListener(
@@ -301,7 +315,41 @@ final class ChallengeViewController {
         });
 
         initialized = true;
+        onThemeChanged();
         return true;
+    }
+
+    void onThemeChanged() {
+        if (!initialized) {
+            return;
+        }
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
+        challengeLayout.setBackground(
+                ContextCompat.getDrawable(themedContext, R.drawable.floating_window_bg));
+        if (challengeTitle != null) {
+            challengeTitle.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_floating_muted));
+        }
+        questionText.setTextColor(
+                ContextCompat.getColor(themedContext, R.color.text_floating_primary));
+        answerEdit.setBackground(
+                ContextCompat.getDrawable(themedContext, R.drawable.bg_floating_challenge_input));
+        answerEdit.setTextColor(
+                ContextCompat.getColor(themedContext, R.color.text_floating_input));
+        answerEdit.setHintTextColor(
+                ContextCompat.getColor(themedContext, R.color.text_tertiary));
+        if (submitButton != null) {
+            submitButton.setBackgroundTintList(null);
+            submitButton.setBackground(
+                    ContextCompat.getDrawable(themedContext, R.drawable.bg_floating_submit_btn));
+            submitButton.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.brand_on_primary));
+        }
+        if (cancelButton != null) {
+            cancelButton.setBackgroundTintList(null);
+            cancelButton.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_floating_muted));
+        }
     }
 
     private void hideTopInfo() {
@@ -367,26 +415,26 @@ final class ChallengeViewController {
                 ? null
                 : (LinearLayout.LayoutParams) questionScrollView.getLayoutParams();
 
-        challengeLayout.setBackgroundResource(R.drawable.floating_window_bg);
+        Context themedContext = AppThemeManager.wrapThemedContext(context);
+        challengeLayout.setBackground(
+                ContextCompat.getDrawable(themedContext, R.drawable.floating_window_bg));
         if (challengeTitle != null) {
-            challengeTitle.setTextColor(0xFFFFFFFF);
+            challengeTitle.setTextColor(
+                    ContextCompat.getColor(themedContext, R.color.text_floating_muted));
         }
-        questionText.setTextColor(0xFFFFFFFF);
-        questionText.setTypeface(null, Typeface.NORMAL);
-        int fontSize = type == ChallengeType.MIXED || type == ChallengeType.REASONING ? 16 : 20;
+        questionText.setTextColor(
+                ContextCompat.getColor(themedContext, R.color.text_floating_primary));
+        boolean isLongQuestion = type == ChallengeType.MIXED || type == ChallengeType.REASONING;
+        questionText.setTypeface(
+                isLongQuestion ? Typeface.DEFAULT : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        int fontSize = isLongQuestion ? 16 : 24;
         questionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize);
 
-        if (shown) {
-            challengeParams.removeRule(RelativeLayout.BELOW);
-            challengeParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-            challengeParams.topMargin = dpToPx(CHALLENGE_TOP_MARGIN_DP);
-        } else {
-            challengeParams.removeRule(RelativeLayout.ALIGN_PARENT_TOP);
-            challengeParams.addRule(RelativeLayout.BELOW, R.id.top_info_layout);
-            challengeParams.topMargin = dpToPx(10);
-        }
-        challengeParams.leftMargin = 0;
-        challengeParams.rightMargin = 0;
+        challengeParams.removeRule(RelativeLayout.BELOW);
+        challengeParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        challengeParams.topMargin = dpToPx(CHALLENGE_TOP_MARGIN_DP);
+        challengeParams.leftMargin = dpToPx(CHALLENGE_HORIZONTAL_MARGIN_DP);
+        challengeParams.rightMargin = dpToPx(CHALLENGE_HORIZONTAL_MARGIN_DP);
         if (scrollParams != null) {
             scrollParams.height = LinearLayout.LayoutParams.WRAP_CONTENT;
         }

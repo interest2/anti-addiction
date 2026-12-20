@@ -35,6 +35,7 @@
     <color name="text_primary">#E6E9EE</color>
     <color name="text_secondary">#A7AFB9</color>
     <color name="text_tertiary">#858E9B</color>
+    <color name="text_disabled">#5C6470</color>
     <color name="text_link">#78B6F5</color>
 
     <!-- 图标层级 -->
@@ -88,9 +89,19 @@
     <color name="record_result_fail_bg">#3C2226</color>
 
     <!-- 悬浮窗资源 -->
-    <color name="bg_floating_mask">#1A1D22</color>
-    <color name="bg_floating_card">#EB262A31</color>
-    <color name="bg_floating_input">#2B3038</color>
-    <color name="text_floating_input">#F0F2F5</color>
-    <color name="floating_motto_hint">#66BB6A</color>
+    <color name="bg_floating_mask">#181B20</color>
+    <color name="bg_floating_card">#222730</color>
+    <color name="border_floating_card">#363D49</color>
+    <color name="bg_floating_input">#1A1E24</color>
+    <color name="border_floating_input">#3E4654</color>
+    <color name="text_floating_input">#ECEFF4</color>
+    <color name="text_floating_primary">#ECEFF4</color>
+    <color name="text_floating_secondary">#9AA2AE</color>
+    <color name="text_floating_muted">#8D95A2</color>
+    <color name="divider_floating_motto">#2E343E</color>
+    <color name="bg_floating_delay_pill">#3B2F18</color>
+    <color name="border_floating_delay_pill">#6B5322</color>
+    <color name="text_floating_delay_pill">#FCD34D</color>
+    <color name="text_floating_goal_normal">#78B3F5</color>
+    <color name="text_floating_goal_urgent">#F28B82</color>
 </resources>

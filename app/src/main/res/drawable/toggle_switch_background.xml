@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 适配 42x32dp ToggleButton：内缩后视觉轨道 36x20dp，保留充足触控范围 -->
+    <!-- 适配 42x30dp ToggleButton：内缩后视觉轨道 36x20dp，保留充足触控范围 -->
     <item android:state_checked="true">
         <inset
             android:insetLeft="3dp"
-            android:insetTop="6dp"
+            android:insetTop="5dp"
             android:insetRight="3dp"
-            android:insetBottom="6dp">
+            android:insetBottom="5dp">
             <layer-list>
                 <item>
                     <shape android:shape="rectangle">
@@ -30,9 +30,9 @@
     <item android:state_checked="false">
         <inset
             android:insetLeft="3dp"
-            android:insetTop="6dp"
+            android:insetTop="5dp"
             android:insetRight="3dp"
-            android:insetBottom="6dp">
+            android:insetBottom="5dp">
             <layer-list>
                 <item>
                     <shape android:shape="rectangle">

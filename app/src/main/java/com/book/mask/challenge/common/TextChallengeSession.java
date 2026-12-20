@@ -121,6 +121,10 @@ final class TextChallengeSession implements ChallengeSession {
         viewController.onWindowResumed();
     }
 
+    void onThemeChanged() {
+        viewController.onThemeChanged();
+    }
+
     private void handleCancel() {
         Log.d(TAG, "用户取消关闭");
         if (callbacks != null) {

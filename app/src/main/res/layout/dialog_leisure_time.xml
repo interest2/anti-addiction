@@ -123,14 +123,16 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp" />
+                        android:textColor="@color/leisure_tier_text_color"
+                        android:textSize="13sp"
+                        app:buttonTint="@color/leisure_radio_button_tint"
+                        app:useMaterialThemeColors="false" />
 
                     <TextView
                         android:id="@+id/tv_relaxed_tier_large_remaining"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="@color/leisure_tier_subtext_color"
                         android:textSize="13sp" />
 
                 </LinearLayout>
@@ -147,14 +149,16 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp" />
+                        android:textColor="@color/leisure_tier_text_color"
+                        android:textSize="13sp"
+                        app:buttonTint="@color/leisure_radio_button_tint"
+                        app:useMaterialThemeColors="false" />
 
                     <TextView
                         android:id="@+id/tv_relaxed_tier_short_remaining"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="@color/leisure_tier_subtext_color"
                         android:textSize="13sp" />
 
                 </LinearLayout>
@@ -247,6 +251,7 @@
                 android:orientation="horizontal">
 
                 <RadioButton
+                    android:id="@+id/rb_strict_tier"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -254,14 +259,16 @@
                     android:clickable="false"
                     android:focusable="false"
                     android:text="2分钟"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                    android:textColor="@color/leisure_tier_text_color"
+                    android:textSize="13sp"
+                    app:buttonTint="@color/leisure_radio_button_tint"
+                    app:useMaterialThemeColors="false" />
 
                 <TextView
                     android:id="@+id/tv_strict_remaining"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="@color/leisure_tier_subtext_color"
                     android:textSize="13sp" />
 
             </LinearLayout>

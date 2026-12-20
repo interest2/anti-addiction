@@ -5,19 +5,12 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Typeface;
-import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.text.TextPaint;
 import android.text.method.LinkMovementMethod;
-import android.text.style.ClickableSpan;
 import android.text.style.URLSpan;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
-import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
@@ -64,7 +57,6 @@ import com.book.mask.util.ArithmeticUtils;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.android.material.snackbar.Snackbar;
-import com.google.android.material.color.MaterialColors;
 
 import java.util.List;
 import java.util.function.IntConsumer;
@@ -102,8 +94,14 @@ public class HomeNav extends Fragment implements
     private View rowPermAccessibility;
     private TextView tvPermAccessibilityState;
     private View rowPermBackground;
-    private View rowPermOptional;
+    private TextView tvPermBackgroundState;
+    private View rowPermAutoStart;
+    private TextView tvPermAutoStartState;
+    private View rowPermBatteryOpt;
+    private TextView tvPermBatteryOptState;
+    private Button btnConfirmManualPermissions;
     private boolean userExpandedStatusCard = false;
+    private boolean sessionCollapsedUnconfirmedCard = false;
     private Boolean lastRenderedAccessibilityDisconnected = null;
     private int lastRenderedLeisureSeconds = -1;
     private String lastRenderedScheduleSummary = null;
@@ -160,11 +158,22 @@ public class HomeNav extends Fragment implements
         rowPermAccessibility = view.findViewById(R.id.row_perm_accessibility);
         tvPermAccessibilityState = view.findViewById(R.id.tv_perm_accessibility_state);
         rowPermBackground = view.findViewById(R.id.row_perm_background);
-        rowPermOptional = view.findViewById(R.id.row_perm_optional);
+        tvPermBackgroundState = view.findViewById(R.id.tv_perm_background_state);
+        rowPermAutoStart = view.findViewById(R.id.row_perm_autostart);
+        tvPermAutoStartState = view.findViewById(R.id.tv_perm_autostart_state);
+        rowPermBatteryOpt = view.findViewById(R.id.row_perm_battery_opt);
+        tvPermBatteryOptState = view.findViewById(R.id.tv_perm_battery_opt_state);
+        btnConfirmManualPermissions = view.findViewById(R.id.btn_confirm_manual_permissions);
 
         if (statusHeaderView != null) {
             statusHeaderView.setOnClickListener(v -> {
                 if (!isRequiredPermissionsHealthy()) {
+                    return;
+                }
+                if (appSettingsManager != null
+                        && !appSettingsManager.areManualKeepAlivePermissionsConfirmed()) {
+                    sessionCollapsedUnconfirmedCard = !sessionCollapsedUnconfirmedCard;
+                    applyStatusDetailsVisibility(true, !sessionCollapsedUnconfirmedCard, true);
                     return;
                 }
                 userExpandedStatusCard = !userExpandedStatusCard;
@@ -181,8 +190,18 @@ public class HomeNav extends Fragment implements
         if (rowPermBackground != null) {
             rowPermBackground.setOnClickListener(v -> showBackgroundRunDialog());
         }
-        if (rowPermOptional != null) {
-            rowPermOptional.setOnClickListener(v -> showOptionalPermissionsDialog());
+        if (rowPermAutoStart != null) {
+            rowPermAutoStart.setOnClickListener(v -> showAutoStartDialog());
+        }
+        if (btnConfirmManualPermissions != null) {
+            btnConfirmManualPermissions.setOnClickListener(v -> {
+                if (appSettingsManager != null) {
+                    appSettingsManager.confirmAllManualKeepAlivePermissions();
+                }
+                userExpandedStatusCard = false;
+                sessionCollapsedUnconfirmedCard = false;
+                refreshPermissionStatus();
+            });
         }
 
         refreshPermissionStatus();
@@ -273,7 +292,13 @@ public class HomeNav extends Fragment implements
         boolean overlayAllowed = PermissionStatus.canDrawOverlays(context);
         boolean accessibilityEnabled = PermissionStatus.isAccessibilityServiceEnabled(context);
         boolean accessibilityDisconnected = isAccessibilityServiceDisconnected(accessibilityEnabled);
-        boolean permissionsHealthy = overlayAllowed && accessibilityEnabled && !accessibilityDisconnected;
+        boolean coreHealthy = overlayAllowed && accessibilityEnabled && !accessibilityDisconnected;
+        boolean backgroundConfirmed = appSettingsManager != null
+                && appSettingsManager.isBackgroundRunConfirmed();
+        boolean autoStartConfirmed = appSettingsManager != null
+                && appSettingsManager.isAutoStartConfirmed();
+        boolean manualConfirmed = backgroundConfirmed && autoStartConfirmed;
+        boolean batteryOptIgnored = PermissionStatus.isBackgroundRunningAllowed(context);
 
         String scheduleSummary = scheduleManager != null
                 ? scheduleManager.formatHomeScheduleSummary(now)
@@ -296,9 +321,12 @@ public class HomeNav extends Fragment implements
         int colorDotActive = ContextCompat.getColor(context, R.color.status_dot_active);
         int colorDanger = ContextCompat.getColor(context, R.color.status_danger);
         int colorWarning = ContextCompat.getColor(context, R.color.status_warning);
+        int colorSecondary = ContextCompat.getColor(context, R.color.text_secondary);
+        int colorLink = ContextCompat.getColor(context, R.color.text_link);
 
-        if (!permissionsHealthy) {
+        if (!coreHealthy) {
             userExpandedStatusCard = false;
+            sessionCollapsedUnconfirmedCard = false;
             setStatusDotColor(colorDanger);
             if (!overlayAllowed && !accessibilityEnabled) {
                 statusTitleView.setText("权限待开启");
@@ -311,9 +339,43 @@ public class HomeNav extends Fragment implements
                 statusSummaryView.setText("请在下方开启以检测目标应用");
             } else {
                 statusTitleView.setText("无障碍服务未连接");
-                statusSummaryView.setText("请在下方重新开启无障碍服务");
+                statusSummaryView.setText("多因后台受限被系统断开，请重开并检查后台设置");
+            }
+            if (rowStatusSchedule != null) {
+                rowStatusSchedule.setVisibility(View.GONE);
+            }
+            if (btnConfirmManualPermissions != null) {
+                btnConfirmManualPermissions.setVisibility(View.GONE);
             }
             applyStatusDetailsVisibility(false, true, false);
+        } else if (!manualConfirmed) {
+            setStatusDotColor(colorWarning);
+            if (!backgroundConfirmed && !autoStartConfirmed) {
+                statusTitleView.setText("请确认后台与自启权限");
+                statusSummaryView.setText("未开启后台活动易被系统清理导致失效");
+                if (btnConfirmManualPermissions != null) {
+                    btnConfirmManualPermissions.setText("我已开启后台与自启，收起");
+                }
+            } else if (!backgroundConfirmed) {
+                statusTitleView.setText("请确认允许后台活动");
+                statusSummaryView.setText("避免切后台或锁屏后防沉迷服务被冻结");
+                if (btnConfirmManualPermissions != null) {
+                    btnConfirmManualPermissions.setText("我已开启允许后台活动，收起");
+                }
+            } else {
+                statusTitleView.setText("请确认开机自启权限");
+                statusSummaryView.setText("重启手机或系统清理后可自动恢复保护");
+                if (btnConfirmManualPermissions != null) {
+                    btnConfirmManualPermissions.setText("我已开启开机自启，收起");
+                }
+            }
+            if (rowStatusSchedule != null) {
+                rowStatusSchedule.setVisibility(View.GONE);
+            }
+            if (btnConfirmManualPermissions != null) {
+                btnConfirmManualPermissions.setVisibility(View.VISIBLE);
+            }
+            applyStatusDetailsVisibility(true, !sessionCollapsedUnconfirmedCard, false);
         } else {
             if (!scheduleActive) {
                 setStatusDotColor(colorWarning);
@@ -332,6 +394,12 @@ public class HomeNav extends Fragment implements
                 setStatusDotColor(colorDotActive);
                 statusTitleView.setText("防沉迷保护中");
                 statusSummaryView.setText("已开启 " + enabledAppCount + " 个应用 · " + scheduleSummary);
+            }
+            if (rowStatusSchedule != null) {
+                rowStatusSchedule.setVisibility(View.VISIBLE);
+            }
+            if (btnConfirmManualPermissions != null) {
+                btnConfirmManualPermissions.setVisibility(View.GONE);
             }
             applyStatusDetailsVisibility(true, userExpandedStatusCard, false);
         }
@@ -381,74 +449,33 @@ public class HomeNav extends Fragment implements
                     colorSuccess,
                     null);
         }
-    }
 
-    private void showOptionalPermissionsDialog() {
-        if (!isAdded()) {
-            return;
+        if (tvPermBackgroundState != null) {
+            tvPermBackgroundState.setText(backgroundConfirmed ? "已确认 · 查看 ›" : "必设 · 去设置 ›");
+            tvPermBackgroundState.setTextColor(backgroundConfirmed ? colorSecondary : colorWarning);
         }
-        android.app.AlertDialog[] dialogHolder = new android.app.AlertDialog[1];
-
-        SpannableStringBuilder message = new SpannableStringBuilder();
-        appendPlainPermissionHint(
-                message,
-                "1.开机自启",
-                "建议加上，请自行设置");
-        message.append('\n').append("2.忽略电池优化设置").append("：");
-        int hintStart = message.length();
-        message.append("点击开启");
-        int hintColor = ContextCompat.getColor(requireContext(), R.color.brand_primary);
-        message.setSpan(new ClickableSpan() {
-            @Override
-            public void onClick(@NonNull View widget) {
-                if (dialogHolder[0] != null) {
-                    dialogHolder[0].dismiss();
-                }
-                if (getActivity() instanceof MainActivity) {
-                    ((MainActivity) getActivity()).reviewBackgroundPermission();
-                }
-            }
-
-            @Override
-            public void updateDrawState(@NonNull TextPaint drawState) {
-                drawState.setColor(hintColor);
-                drawState.setUnderlineText(false);
-            }
-        }, hintStart, message.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        // 去掉首行多余的换行
-        if (message.length() > 0 && message.charAt(0) == '\n') {
-            message.delete(0, 1);
+        if (tvPermAutoStartState != null) {
+            tvPermAutoStartState.setText(autoStartConfirmed ? "已确认 · 查看 ›" : "重要 · 去设置 ›");
+            tvPermAutoStartState.setTextColor(autoStartConfirmed ? colorSecondary : colorWarning);
         }
-
-        TextView messageView = new TextView(requireContext());
-        int padding = (int) (20 * getResources().getDisplayMetrics().density);
-        messageView.setPadding(padding, padding, padding, padding);
-        messageView.setTextSize(16);
-        messageView.setLineSpacing(0, 1.3f);
-        messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
-        messageView.setLinkTextColor(ContextCompat.getColor(requireContext(), R.color.text_link));
-        messageView.setText(message);
-        messageView.setMovementMethod(LinkMovementMethod.getInstance());
-        messageView.setHighlightColor(android.graphics.Color.TRANSPARENT);
-
-        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
-                .setView(messageView);
-        dialogHolder[0] = DialogHeaderHelper.createClosable(builder, "可选权限");
-        dialogHolder[0].show();
-        dialogHolder[0].setCanceledOnTouchOutside(true);
-    }
-
-    private void appendPlainPermissionHint(
-            SpannableStringBuilder text,
-            String label,
-            String hint) {
-        text.append('\n').append(label).append("：").append(hint);
+        bindPermissionRow(
+                rowPermBatteryOpt,
+                tvPermBatteryOptState,
+                batteryOptIgnored ? "已开启" : "去开启 ›",
+                batteryOptIgnored ? colorSuccess : colorLink,
+                batteryOptIgnored ? null : v -> {
+                    if (getActivity() instanceof MainActivity) {
+                        ((MainActivity) getActivity()).reviewBackgroundPermission();
+                    }
+                });
     }
 
     private void showBackgroundRunDialog() {
         if (!isAdded()) {
             return;
         }
+        boolean confirmed = appSettingsManager != null
+                && appSettingsManager.isBackgroundRunConfirmed();
         String linkText = getString(R.string.blog_link_text);
         SpannableStringBuilder message = new SpannableStringBuilder()
                 .append("1、该权限很重要，不设置可能导致无障碍也异常；\n")
@@ -469,11 +496,74 @@ public class HomeNav extends Fragment implements
                 message.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
+        showPermissionGuideDialog(
+                "允许后台活动",
+                message,
+                confirmed,
+                () -> {
+                    if (appSettingsManager != null) {
+                        appSettingsManager.setBackgroundRunConfirmed(true);
+                        if (appSettingsManager.areManualKeepAlivePermissionsConfirmed()) {
+                            userExpandedStatusCard = false;
+                            sessionCollapsedUnconfirmedCard = false;
+                        }
+                    }
+                    refreshPermissionStatus();
+                });
+    }
+
+    private void showAutoStartDialog() {
+        if (!isAdded()) {
+            return;
+        }
+        boolean confirmed = appSettingsManager != null
+                && appSettingsManager.isAutoStartConfirmed();
+        String linkText = getString(R.string.blog_link_text);
+        SpannableStringBuilder message = new SpannableStringBuilder()
+                .append("1、开启后，手机重启或系统深度清理时才能自动恢复防沉迷服务；\n")
+                .append("2、可在应用详情页或手机管家「自启动管理」中开启，也可参考");
+        int linkStart = message.length();
+        message.append(linkText)
+                .append("；\n");
+        int noteStart = message.length();
+        message.append("3、部分系统升级或卸载重装后可能重置该开关，届时请重新检查");
+        message.setSpan(
+                new URLSpan(getString(R.string.install_troubleshooting_url)),
+                linkStart,
+                linkStart + linkText.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        message.setSpan(
+                new ForegroundColorSpan(ContextCompat.getColor(requireContext(), R.color.text_tertiary)),
+                noteStart,
+                message.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+        showPermissionGuideDialog(
+                "开机自启",
+                message,
+                confirmed,
+                () -> {
+                    if (appSettingsManager != null) {
+                        appSettingsManager.setAutoStartConfirmed(true);
+                        if (appSettingsManager.areManualKeepAlivePermissionsConfirmed()) {
+                            userExpandedStatusCard = false;
+                            sessionCollapsedUnconfirmedCard = false;
+                        }
+                    }
+                    refreshPermissionStatus();
+                });
+    }
+
+    private void showPermissionGuideDialog(
+            String title,
+            CharSequence message,
+            boolean alreadyConfirmed,
+            Runnable onConfirm) {
         TextView messageView = new TextView(requireContext());
         int padding = (int) (20 * getResources().getDisplayMetrics().density);
         messageView.setPadding(padding, padding, padding, padding);
-        messageView.setTextSize(16);
-        messageView.setLineSpacing(0, 1.3f);
+        messageView.setTextSize(15);
+        messageView.setLineSpacing(0, 1.35f);
         messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
         messageView.setLinkTextColor(ContextCompat.getColor(requireContext(), R.color.text_link));
         messageView.setText(message);
@@ -481,8 +571,20 @@ public class HomeNav extends Fragment implements
         messageView.setLinksClickable(true);
 
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
-                .setView(messageView);
-        DialogHeaderHelper.createClosable(builder, "允许后台活动").show();
+                .setView(messageView)
+                .setNegativeButton("去应用详情", (dialog, which) -> {
+                    if (getActivity() instanceof MainActivity) {
+                        ((MainActivity) getActivity()).openAppDetailsSettings();
+                    }
+                })
+                .setPositiveButton(alreadyConfirmed ? "知道了" : "我已设置", (dialog, which) -> {
+                    if (!alreadyConfirmed && onConfirm != null) {
+                        onConfirm.run();
+                    }
+                });
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, title);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
     }
 
     private void showAddAppDialog() {
@@ -1968,7 +2070,12 @@ public class HomeNav extends Fragment implements
         rowPermAccessibility = null;
         tvPermAccessibilityState = null;
         rowPermBackground = null;
-        rowPermOptional = null;
+        tvPermBackgroundState = null;
+        rowPermAutoStart = null;
+        tvPermAutoStartState = null;
+        rowPermBatteryOpt = null;
+        tvPermBatteryOptState = null;
+        btnConfirmManualPermissions = null;
         lastRenderedAccessibilityDisconnected = null;
         lastRenderedLeisureSeconds = -1;
         lastRenderedScheduleSummary = null;

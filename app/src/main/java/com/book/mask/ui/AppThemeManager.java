@@ -16,6 +16,8 @@ import com.book.mask.lifecycle.PowerSaveModeDetector;
  */
 public final class AppThemeManager {
 
+    private static final int MOTTO_COLOR_DEFAULT_INK = 0xFF5C5852;
+    private static final int MOTTO_COLOR_DEFAULT_INK_DARK_ADAPTED = 0xFF9AA2AE;
     private static final int MOTTO_COLOR_BLACK = 0xFF000000;
     private static final int MOTTO_COLOR_BLACK_DARK_ADAPTED = 0xFFE8EAED;
     private static final int MOTTO_COLOR_INDIGO = 0xFF3F51B5;
@@ -80,8 +82,18 @@ public final class AppThemeManager {
      * 深色模式下仅在渲染层把过暗的座右铭预设色映射为高可读浅色，不改动持久化原始值。
      */
     public static int adaptMottoColorForTheme(Context context, int rawColor) {
-        if (!isDarkThemeActive(context)) {
+        return adaptMottoColor(isDarkThemeActive(context), rawColor);
+    }
+
+    /**
+     * 纯计算重载：按深浅色状态适配过暗座右铭预设色（无 Android 依赖，便于单元测试）。
+     */
+    public static int adaptMottoColor(boolean darkTheme, int rawColor) {
+        if (!darkTheme) {
             return rawColor;
+        }
+        if (rawColor == MOTTO_COLOR_DEFAULT_INK) {
+            return MOTTO_COLOR_DEFAULT_INK_DARK_ADAPTED;
         }
         if (rawColor == MOTTO_COLOR_BLACK) {
             return MOTTO_COLOR_BLACK_DARK_ADAPTED;

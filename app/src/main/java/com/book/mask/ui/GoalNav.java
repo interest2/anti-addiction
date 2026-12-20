@@ -1,12 +1,13 @@
 package com.book.mask.ui;
 
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -37,7 +38,9 @@ public class GoalNav extends Fragment {
     private TextView tvFloatingStrictReminderValue;
     private TextView tvChallengeTypeValue;
     private TextView tvChallengeShowDelayValue;
-    private Button btnTagSetting, btnTargetDateSetting;
+    private View btnTagSetting, btnTargetDateSetting;
+    private TextView tvTagSetting, tvTargetDateSetting;
+    private ImageView ivTagSettingChevron, ivTargetDateChevron;
 
     @Nullable
     @Override
@@ -57,13 +60,16 @@ public class GoalNav extends Fragment {
         tvChallengeShowDelayValue = view.findViewById(R.id.tv_challenge_show_delay_value);
         btnTagSetting = view.findViewById(R.id.btn_tag_setting);
         btnTargetDateSetting = view.findViewById(R.id.btn_target_date_setting);
+        tvTagSetting = view.findViewById(R.id.tv_tag_setting);
+        tvTargetDateSetting = view.findViewById(R.id.tv_target_date_setting);
+        ivTagSettingChevron = view.findViewById(R.id.iv_tag_setting_chevron);
+        ivTargetDateChevron = view.findViewById(R.id.iv_target_date_chevron);
 
         // 设置按钮点击事件
         btnTagSetting.setOnClickListener(v ->
                 settingsDialogManager.showTagSettingDialog(this::onMotivationTagChanged));
-        btnTargetDateSetting.setOnClickListener(v -> {
-            settingsDialogManager.showTargetDateSettingDialog(this::updateGoalInfo);
-        });
+        btnTargetDateSetting.setOnClickListener(v ->
+                settingsDialogManager.showTargetDateSettingDialog(this::onTargetDateChanged));
 
         View reminderProviderRow = view.findViewById(R.id.btn_reminder_provider);
         View reminderProviderDivider = view.findViewById(R.id.divider_reminder_provider);
@@ -149,6 +155,11 @@ public class GoalNav extends Fragment {
     }
 
     private void onMotivationTagChanged() {
+        updateGoalInfo();
+        FloatService.notifyReminderContentChanged();
+    }
+
+    private void onTargetDateChanged() {
         updateGoalInfo();
         FloatService.notifyReminderContentChanged();
     }
@@ -247,15 +258,58 @@ public class GoalNav extends Fragment {
                 : strictReminder);
     }
 
+    private void applyGoalChipStyle(
+            View chipContainer,
+            TextView labelView,
+            ImageView chevronView,
+            String text,
+            boolean configured) {
+        chipContainer.setBackgroundResource(
+                configured ? R.drawable.bg_goal_chip_filled : R.drawable.bg_goal_chip_empty);
+        labelView.setText(text);
+        labelView.setTextColor(ContextCompat.getColor(
+                requireContext(),
+                configured ? R.color.brand_on_primary_container : R.color.text_secondary));
+        chevronView.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(
+                requireContext(),
+                configured ? R.color.brand_primary : R.color.icon_chevron)));
+    }
+
     private void updateGoalInfo() {
         // 目标标签
         String tag = appSettingsManager.getMotivationTag();
-        btnTagSetting.setText(tag == null || tag.isEmpty() ? "目标标签设置" : tag);
+        boolean hasTag = tag != null && !tag.isEmpty() && !Const.TARGET_TO_BE_SET.equals(tag);
+        applyGoalChipStyle(
+                btnTagSetting,
+                tvTagSetting,
+                ivTagSettingChevron,
+                hasTag ? tag : "设定目标",
+                hasTag);
+
         // 目标日期
         String date = appSettingsManager.getTargetCompletionDate();
-        btnTargetDateSetting.setText((date == null || date.isEmpty() || "待设置".equals(date)) ? "目标日期" : date);
+        boolean hasDate = date != null && !date.isEmpty() && !Const.TARGET_TO_BE_SET.equals(date);
+        applyGoalChipStyle(
+                btnTargetDateSetting,
+                tvTargetDateSetting,
+                ivTargetDateChevron,
+                hasDate ? date : "目标日期",
+                hasDate);
+
         // 倒计时
-        tvGoalCountdown.setText(DateUtils.countdownDate(date));
+        Integer daysRemaining = DateUtils.getDaysRemaining(date);
+        String countdownText = DateUtils.countdownDate(date);
+        if (daysRemaining == null || countdownText.isEmpty()) {
+            tvGoalCountdown.setText("");
+            tvGoalCountdown.setVisibility(View.GONE);
+        } else {
+            tvGoalCountdown.setText(countdownText);
+            tvGoalCountdown.setTextColor(ContextCompat.getColor(
+                    requireContext(),
+                    daysRemaining < 0 ? R.color.status_warning : R.color.brand_primary));
+            tvGoalCountdown.setVisibility(View.VISIBLE);
+        }
+
         // 答题类型
         tvChallengeTypeValue.setText(settingsDialogManager.getChallengeType().getDisplayName());
         updateChallengeShowDelayValue();

@@ -1,9 +1,10 @@
 package com.book.mask.util;
 
-import android.graphics.Color;
+import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.Log;
 
 import com.book.mask.constant.Const;
@@ -22,10 +23,6 @@ public class DateUtils {
     /** 晚间宽松额度收敛起始时刻（20 点，持续至次日 {@link #DAILY_QUOTA_RESET_HOUR} 点前）。 */
     public static final int EVENING_QUOTA_CAP_START_HOUR = 20;
 
-    // 日期前缀着色：目标剩余天数
-    private static final int COLOR_ORANGE_RED = Color.parseColor("#FF5722");  // 橙红色：X 天 >= 10 时数字颜色
-    private static final int COLOR_BRIGHT_RED = Color.parseColor("#FF1744");  // 鲜红色：X 天 < 10 时数字颜色（更紧急）
-    private static final int COLOR_LIGHT_PURPLE = Color.parseColor("#EAD2EE"); // 浅紫色：其余文字颜色
     private static final int GOAL_TEXT_MAX_LENGTH = 6;                        // 目标内容最多展示 6 个字，超出用…省略
 
     /**
@@ -135,51 +132,80 @@ public class DateUtils {
     }
 
     /**
-     * 生成悬浮窗日期前缀（带颜色）：
-     * 目标替换为实际目标内容（超 6 字省略）；剩余天数 X 默认橙红，X<10 时鲜红；其余文字浅紫。
+     * 悬浮窗独立目标倒计时文案分段结构（纯 Java，便于单元测试）。
      */
-    public static CharSequence hintDate(String targetDateStr, String motivationTag) {
-        Integer daysRemaining = getDaysRemaining(targetDateStr);
+    public static final class FloatingGoalParts {
+        public final String prefix;
+        public final String dayNumber;
+        public final String suffix;
+        public final boolean urgent;
+
+        public FloatingGoalParts(String prefix, String dayNumber, String suffix, boolean urgent) {
+            this.prefix = prefix;
+            this.dayNumber = dayNumber;
+            this.suffix = suffix;
+            this.urgent = urgent;
+        }
+
+        public String fullText() {
+            return dayNumber == null ? prefix : prefix + dayNumber + suffix;
+        }
+    }
+
+    /**
+     * 按剩余天数与目标名计算悬浮窗目标倒计时文案及紧急标记（无 Android UI 依赖）。
+     */
+    public static FloatingGoalParts resolveFloatingGoalParts(Integer daysRemaining, String motivationTag) {
         if (daysRemaining == null) {
+            return null;
+        }
+        String goalText = formatGoalText(motivationTag);
+        if (daysRemaining > 0) {
+            return new FloatingGoalParts(
+                    "距离" + goalText + "还有 ",
+                    String.valueOf(daysRemaining),
+                    " 天",
+                    daysRemaining < 10);
+        }
+        if (daysRemaining == 0) {
+            return new FloatingGoalParts("今天是" + goalText + "的完成日期", null, "", true);
+        }
+        return new FloatingGoalParts(
+                goalText + "已过期 ",
+                String.valueOf(Math.abs(daysRemaining)),
+                " 天",
+                true);
+    }
+
+    /**
+     * 生成悬浮窗独立目标倒计时文字（仅高亮天数数字或到期当日文案，其余文字继承控件主题色）。
+     */
+    public static CharSequence buildFloatingGoalHint(
+            String targetDateStr, String motivationTag, int normalDaysColor, int urgentDaysColor) {
+        Integer daysRemaining = getDaysRemaining(targetDateStr);
+        FloatingGoalParts parts = resolveFloatingGoalParts(daysRemaining, motivationTag);
+        if (parts == null) {
             return "";
         }
 
-        String goalText = formatGoalText(motivationTag);
-
-        String prefix;
-        Integer dayValue = null;
-        if (daysRemaining > 0) {
-            dayValue = daysRemaining;
-            prefix = "距离" + goalText + "只剩 ";
-        } else if (daysRemaining == 0) {
-            prefix = "今天是" + goalText + "的完成日期！";
-        } else {
-            dayValue = Math.abs(daysRemaining);
-            prefix = goalText + "已过期 ";
-        }
-
-        String full;
-        int dayStart = -1;
-        int dayEnd = -1;
-        if (dayValue != null) {
-            String dayText = String.valueOf(dayValue);
-            full = prefix + dayText + " 天！\n";
-            dayStart = prefix.length();
-            dayEnd = dayStart + dayText.length();
-        } else {
-            full = prefix + "\n";
-        }
-
+        String full = parts.fullText();
         SpannableString spannable = new SpannableString(full);
-        spannable.setSpan(new ForegroundColorSpan(COLOR_LIGHT_PURPLE), 0, full.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if (dayValue != null) {
-            int dayColor = dayValue < 10 ? COLOR_BRIGHT_RED : COLOR_ORANGE_RED;
-            spannable.setSpan(new ForegroundColorSpan(dayColor), dayStart, dayEnd,
+        int highlightColor = parts.urgent ? urgentDaysColor : normalDaysColor;
+        if (parts.dayNumber != null) {
+            int dayStart = parts.prefix.length();
+            int dayEnd = dayStart + parts.dayNumber.length();
+            spannable.setSpan(new ForegroundColorSpan(highlightColor), dayStart, dayEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            spannable.setSpan(new StyleSpan(Typeface.BOLD), dayStart, dayEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else {
+            spannable.setSpan(new ForegroundColorSpan(highlightColor), 0, full.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            spannable.setSpan(new StyleSpan(Typeface.BOLD), 0, full.length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
 
-        Log.d(TAG, "日期提示: " + full.trim());
+        Log.d(TAG, "日期提示: " + full);
         return spannable;
     }
 
@@ -195,11 +221,22 @@ public class DateUtils {
 
     public static String countdownDate(String targetDateStr) {
         Integer daysRemaining = getDaysRemaining(targetDateStr);
-        return daysRemaining == null ? "只剩 -- 天" : "只剩 " + daysRemaining + " 天";
+        if (daysRemaining == null) {
+            return "";
+        }
+        if (daysRemaining > 0) {
+            return "还剩 " + daysRemaining + " 天";
+        }
+        if (daysRemaining == 0) {
+            return "今天到期";
+        }
+        return "已过期 " + Math.abs(daysRemaining) + " 天";
     }
 
-    private static Integer getDaysRemaining(String targetDateStr) {
-        if (Const.TARGET_TO_BE_SET.equals(targetDateStr) || targetDateStr.isEmpty()) {
+    public static Integer getDaysRemaining(String targetDateStr) {
+        if (targetDateStr == null
+                || targetDateStr.isEmpty()
+                || Const.TARGET_TO_BE_SET.equals(targetDateStr)) {
             return null;
         }
 
@@ -224,7 +261,7 @@ public class DateUtils {
             targetCalendar.set(Calendar.MILLISECOND, 0);
 
             long timeDiff = targetCalendar.getTimeInMillis() - today.getTimeInMillis();
-            return (int) (timeDiff / (24 * 60 * 60 * 1000));
+            return (int) Math.round(timeDiff / (24.0 * 60 * 60 * 1000));
         } catch (Exception e) {
             Log.e(TAG, "计算剩余天数失败", e);
             return null;
