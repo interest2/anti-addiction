@@ -125,7 +125,17 @@ public class ContentUtils {
             int status = jsonResponse.getInt("status");
             if (status == 0) {
                 Object rawData = jsonResponse.isNull("data") ? null : jsonResponse.opt("data");
-                String text = rawData instanceof String ? (String) rawData : "";
+                // /challenge 的 data 是嵌套 JSON 对象（{question, answer}），需按 JSON 文本透传；
+                // 仅接受字符串会导致远程题永远解析失败，推理题一直复用同一道缓存题。
+                String text;
+                if (rawData instanceof String) {
+                    text = (String) rawData;
+                } else if (rawData instanceof org.json.JSONObject
+                        || rawData instanceof org.json.JSONArray) {
+                    text = rawData.toString();
+                } else {
+                    text = "";
+                }
                 if (!text.isEmpty()) {
                     return text;
                 }
