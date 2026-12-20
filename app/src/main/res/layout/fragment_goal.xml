@@ -76,7 +76,7 @@
                         android:fontFeatureSettings="tnum"
                         android:gravity="start"
                         android:textColor="@color/status_danger"
-                        android:textSize="17sp"
+                        android:textSize="15sp"
                         android:visibility="gone"
                         app:layout_constraintStart_toStartOf="@id/btn_target_date_setting"
                         app:layout_constraintEnd_toEndOf="@id/btn_target_date_setting"
