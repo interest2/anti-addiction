@@ -24,10 +24,10 @@ public class FloatingWindowTypographyLogicTest {
     public void resolveFloatingGoalParts_formatsNormalDays() {
         DateUtils.FloatingGoalParts parts = DateUtils.resolveFloatingGoalParts(128, "考研");
         assertNotNull(parts);
-        assertEquals("距离考研还有 ", parts.prefix);
+        assertEquals("距离「考研」还有 ", parts.prefix);
         assertEquals("128", parts.dayNumber);
         assertEquals(" 天", parts.suffix);
-        assertEquals("距离考研还有 128 天", parts.fullText());
+        assertEquals("距离「考研」还有 128 天", parts.fullText());
         assertFalse(parts.urgent);
     }
 
@@ -35,7 +35,7 @@ public class FloatingWindowTypographyLogicTest {
     public void resolveFloatingGoalParts_marksUrgentWhenLessThanTenDays() {
         DateUtils.FloatingGoalParts parts = DateUtils.resolveFloatingGoalParts(6, "考研");
         assertNotNull(parts);
-        assertEquals("距离考研还有 6 天", parts.fullText());
+        assertEquals("距离「考研」还有 6 天", parts.fullText());
         assertTrue(parts.urgent);
     }
 
@@ -63,11 +63,11 @@ public class FloatingWindowTypographyLogicTest {
     public void resolveFloatingGoalParts_truncatesLongGoalAndFallbacksUnset() {
         DateUtils.FloatingGoalParts truncated = DateUtils.resolveFloatingGoalParts(15, "今年一定顺利上岸");
         assertNotNull(truncated);
-        assertEquals("距离今年一定顺利…还有 15 天", truncated.fullText());
+        assertEquals("距离「今年一定顺利…」还有 15 天", truncated.fullText());
 
         DateUtils.FloatingGoalParts fallback = DateUtils.resolveFloatingGoalParts(15, Const.TARGET_TO_BE_SET);
         assertNotNull(fallback);
-        assertEquals("距离目标还有 15 天", fallback.fullText());
+        assertEquals("距离「目标」还有 15 天", fallback.fullText());
     }
 
     @Test

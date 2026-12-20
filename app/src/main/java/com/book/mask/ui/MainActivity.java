@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.MotionEvent;
 import android.view.View;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
@@ -389,6 +390,17 @@ public class MainActivity extends AppCompatActivity {
 
     public void reviewBackgroundPermission() {
         openPermissionSettings(backgroundSettingsIntent(), REQUEST_BACKGROUND_PERMISSION);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        HomeNav activeHomeNav = (homeNav != null && homeNav.isAdded())
+                ? homeNav
+                : resolveActiveHomeNav();
+        if (activeHomeNav != null && activeHomeNav.consumeAppConfigBackgroundTouch(event)) {
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     private HomeNav resolveActiveHomeNav() {

@@ -86,6 +86,9 @@ public class AppSettingsManager {
 
     // 首页权限卡片是否折叠隐藏
     static final String KEY_PERMISSION_CARD_COLLAPSED = "permission_card_collapsed";
+    // 首页权限卡片内两个「待查看」入口是否已被用户点击过（点击后固定显示为「查看」）
+    static final String KEY_OPTIONAL_PERMISSIONS_VIEWED = "optional_permissions_viewed";
+    static final String KEY_BACKGROUND_RUN_HINT_VIEWED = "background_run_hint_viewed";
 
     // 防冻结哨兵窗模式（0=仅省电模式开启，1=常驻开启[默认]，2=关闭）
     static final String KEY_SENTINEL_WINDOW_MODE = "sentinel_window_mode";
@@ -181,6 +184,34 @@ public class AppSettingsManager {
      */
     public boolean isPermissionCardCollapsed() {
         return mmkv.getBoolean(KEY_PERMISSION_CARD_COLLAPSED, false);
+    }
+
+    /**
+     * 标记首页「可选权限」入口是否已被点击查看过
+     */
+    public void setOptionalPermissionsViewed(boolean viewed) {
+        mmkv.putBoolean(KEY_OPTIONAL_PERMISSIONS_VIEWED, viewed).commit();
+    }
+
+    /**
+     * 获取首页「可选权限」入口是否已被点击查看过（默认未查看）
+     */
+    public boolean isOptionalPermissionsViewed() {
+        return mmkv.getBoolean(KEY_OPTIONAL_PERMISSIONS_VIEWED, false);
+    }
+
+    /**
+     * 标记首页「允许后台活动」入口是否已被点击查看过
+     */
+    public void setBackgroundRunHintViewed(boolean viewed) {
+        mmkv.putBoolean(KEY_BACKGROUND_RUN_HINT_VIEWED, viewed).commit();
+    }
+
+    /**
+     * 获取首页「允许后台活动」入口是否已被点击查看过（默认未查看）
+     */
+    public boolean isBackgroundRunHintViewed() {
+        return mmkv.getBoolean(KEY_BACKGROUND_RUN_HINT_VIEWED, false);
     }
 
     // ===== 防冻结哨兵窗配置 =====

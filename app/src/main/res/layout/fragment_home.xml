@@ -42,7 +42,8 @@
 
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_height="wrap_content"
+                android:foreground="@drawable/fg_home_card_outline">
 
                 <LinearLayout
                     android:id="@+id/ll_permission_expanded"
@@ -50,36 +51,36 @@
                     android:layout_height="wrap_content"
                     android:baselineAligned="false"
                     android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingTop="14dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="14dp">
+                    android:paddingStart="15dp"
+                    android:paddingTop="13dp"
+                    android:paddingEnd="13dp"
+                    android:paddingBottom="13dp">
 
                     <TextView
                         android:id="@+id/tv_description"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="3"
+                        android:layout_weight="13"
                         android:lineSpacingExtra="2dp"
                         android:text="正在检查权限状态"
                         android:textAlignment="viewStart"
                         android:textColor="@color/text_primary"
-                        android:textSize="15.5sp" />
+                        android:textSize="14.5sp" />
 
                     <TextView
                         android:id="@+id/tv_optional_permissions"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="2"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="9"
                         android:lineSpacingExtra="2dp"
                         android:textAlignment="viewStart"
                         android:textColor="@color/text_primary"
-                        android:textSize="15.5sp" />
+                        android:textSize="14.5sp" />
 
                 </LinearLayout>
 
-                <!-- 隐藏按钮：绝对定位覆盖在卡片右下角，不撑高卡片 -->
+                <!-- 收起按钮：绝对定位覆盖在卡片右下角，不撑高卡片 -->
                 <TextView
                     android:id="@+id/tv_hide_permissions"
                     android:layout_width="wrap_content"
@@ -94,7 +95,7 @@
                     android:paddingTop="4dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="4dp"
-                    android:text="隐藏"
+                    android:text="收起"
                     android:textColor="@color/text_secondary"
                     android:textSize="14sp" />
 
@@ -106,10 +107,10 @@
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
-                    android:paddingStart="18dp"
-                    android:paddingTop="11dp"
-                    android:paddingEnd="18dp"
-                    android:paddingBottom="11dp"
+                    android:paddingStart="17dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="17dp"
+                    android:paddingBottom="10dp"
                     android:text="查看权限状态"
                     android:textColor="@color/text_primary"
                     android:textSize="15.5sp"
@@ -188,8 +189,8 @@
             android:clipChildren="false"
             android:clipToPadding="false"
             android:nestedScrollingEnabled="false"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp" />
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp" />
 
     </LinearLayout>
 

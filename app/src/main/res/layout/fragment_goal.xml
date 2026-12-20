@@ -50,128 +50,95 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <LinearLayout
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
                     android:paddingStart="20dp"
                     android:paddingTop="13dp"
                     android:paddingEnd="18dp"
                     android:paddingBottom="13dp">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <TextView
+                        android:id="@+id/tv_goal_title"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:text="目标"
+                        android:textColor="@color/text_primary"
+                        android:textSize="17sp"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
 
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="5dp"
-                            android:layout_weight="1"
-                            android:text="目标"
-                            android:textColor="@color/text_primary"
-                            android:textSize="17sp" />
+                    <TextView
+                        android:id="@+id/tv_goal_countdown"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="start"
+                        android:textColor="@color/status_danger"
+                        android:textSize="17sp"
+                        android:visibility="gone"
+                        app:layout_constraintStart_toStartOf="@id/btn_target_date_setting"
+                        app:layout_constraintEnd_toEndOf="@id/btn_target_date_setting"
+                        app:layout_constraintTop_toTopOf="parent" />
 
-                        <TextView
-                            android:id="@+id/tv_goal_countdown"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:fontFeatureSettings="tnum"
-                            android:gravity="start"
-                            android:textColor="@color/status_danger"
-                            android:textSize="17sp"
-                            android:visibility="gone" />
+                    <androidx.constraintlayout.widget.Barrier
+                        android:id="@+id/goal_header_bottom"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:barrierDirection="bottom"
+                        app:constraint_referenced_ids="tv_goal_title,tv_goal_countdown" />
 
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <TextView
+                        android:id="@+id/btn_tag_setting"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginEnd="10dp"
+                        android:background="@drawable/bg_goal_chip_empty"
+                        android:clickable="true"
+                        android:ellipsize="end"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="start|center_vertical"
+                        android:maxLines="1"
+                        android:minHeight="38dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="设定目标"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="15sp"
+                        app:layout_constrainedWidth="true"
+                        app:layout_constraintHorizontal_bias="0"
+                        app:layout_constraintHorizontal_chainStyle="packed"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintEnd_toStartOf="@id/btn_target_date_setting"
+                        app:layout_constraintTop_toBottomOf="@id/goal_header_bottom" />
 
-                        <LinearLayout
-                            android:id="@+id/btn_tag_setting"
-                            android:layout_width="0dp"
-                            android:layout_height="38dp"
-                            android:layout_marginEnd="5dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_goal_chip_empty"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="10dp">
+                    <TextView
+                        android:id="@+id/btn_target_date_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_goal_chip_empty"
+                        android:clickable="true"
+                        android:ellipsize="end"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:minHeight="38dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="目标日期"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="15sp"
+                        app:layout_constraintStart_toEndOf="@id/btn_tag_setting"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/goal_header_bottom" />
 
-                            <TextView
-                                android:id="@+id/tv_tag_setting"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:ellipsize="end"
-                                android:fontFamily="sans-serif-medium"
-                                android:maxLines="1"
-                                android:text="设定目标"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="15sp" />
-
-                            <ImageView
-                                android:id="@+id/iv_tag_setting_chevron"
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:layout_marginStart="4dp"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_menu_chevron" />
-
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/btn_target_date_setting"
-                            android:layout_width="0dp"
-                            android:layout_height="38dp"
-                            android:layout_marginStart="5dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_goal_chip_empty"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="10dp">
-
-                            <TextView
-                                android:id="@+id/tv_target_date_setting"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:ellipsize="end"
-                                android:fontFamily="sans-serif-medium"
-                                android:fontFeatureSettings="tnum"
-                                android:maxLines="1"
-                                android:text="目标日期"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="15sp" />
-
-                            <ImageView
-                                android:id="@+id/iv_target_date_chevron"
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:layout_marginStart="4dp"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_menu_chevron" />
-
-                        </LinearLayout>
-
-                    </LinearLayout>
-
-                </LinearLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
 
                 <View
                     android:layout_width="match_parent"

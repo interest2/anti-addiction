@@ -56,13 +56,14 @@
 
             <TextView
                 android:id="@+id/tv_goal_countdown"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:gravity="center"
+                android:layout_marginTop="2dp"
+                android:gravity="start"
                 android:letterSpacing="0.02"
+                android:maxLines="1"
                 android:textColor="@color/text_floating_secondary"
-                android:textSize="15sp"
+                android:textSize="17sp"
                 android:visibility="gone" />
 
             <TextView
@@ -83,18 +84,18 @@
                 android:id="@+id/tv_unlock_duration_hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="20dp"
                 android:gravity="end"
                 android:text="下次解禁 1 分钟"
                 android:textColor="@color/text_floating_muted"
-                android:textSize="12sp" />
+                android:textSize="14sp" />
 
             <!-- 座右铭落款区域（已移除修改路径引导小字） -->
             <LinearLayout
                 android:id="@+id/strict_reminder_layout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="43dp"
+                android:layout_marginTop="33dp"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
                 android:visibility="visible">
@@ -123,16 +124,15 @@
 
     </ScrollView>
 
-    <!-- 数学题验证区域：内部控件首次使用时再加载，顶部下移至右上角关闭按钮下方 -->
+    <!-- 数学题验证区域：内部控件首次使用时再加载，顶部标题行与右上角关闭按钮水平齐平 -->
     <FrameLayout
         android:id="@+id/math_challenge_layout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentTop="true"
         android:layout_marginStart="16dp"
-        android:layout_marginTop="62dp"
+        android:layout_marginTop="14dp"
         android:layout_marginEnd="16dp"
-        android:background="@drawable/floating_window_bg"
         android:visibility="gone">
 
         <ViewStub
@@ -143,7 +143,7 @@
 
     </FrameLayout>
 
-    <!-- 关闭按钮 - 右上角（保持原有位置、配色、固定文案与二次点击机制） -->
+    <!-- 关闭按钮 - 右上角（保持原有位置、固定文案与二次点击机制；低调描边胶囊样式） -->
     <Button
         android:id="@+id/btn_close"
         android:layout_width="wrap_content"
@@ -152,13 +152,21 @@
         android:layout_alignParentEnd="true"
         android:layout_marginTop="14dp"
         android:layout_marginEnd="12dp"
-        android:backgroundTint="#FF6B6B"
+        android:background="@drawable/bg_floating_close_button"
+        android:backgroundTint="@null"
+        android:elevation="0dp"
         android:gravity="center"
+        android:letterSpacing="0.1"
         android:minWidth="0dp"
-        android:paddingStart="13dp"
-        android:paddingEnd="13dp"
+        android:minHeight="0dp"
+        android:paddingStart="14dp"
+        android:paddingTop="0dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="0dp"
+        android:stateListAnimator="@null"
         android:text="关闭"
-        android:textColor="#FFFFFF"
+        android:textAllCaps="false"
+        android:textColor="@color/text_floating_close"
         android:textSize="12sp" />
 
 </RelativeLayout>

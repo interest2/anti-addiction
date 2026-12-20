@@ -103,4 +103,8 @@
     <color name="text_floating_delay_pill">#FCD34D</color>
     <color name="text_floating_goal_normal">#78B3F5</color>
     <color name="text_floating_goal_urgent">#F28B82</color>
+    <color name="text_floating_close">#9AA2AE</color>
+    <color name="bg_floating_close">#242932</color>
+    <color name="border_floating_close">#323945</color>
+    <color name="bg_floating_close_pressed">#2C323C</color>
 </resources>

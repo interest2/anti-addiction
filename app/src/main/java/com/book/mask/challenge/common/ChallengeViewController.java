@@ -44,10 +44,9 @@ final class ChallengeViewController {
     private static final long KEYBOARD_DELAY_MILLIS = 300L;
     private static final long FOCUS_CHECK_INTERVAL_MILLIS = 1000L;
     private static final int KEYBOARD_VISIBILITY_THRESHOLD_DP = 100;
-    private static final int KEYBOARD_CHALLENGE_GAP_DP = 8;
+    private static final int KEYBOARD_CHALLENGE_GAP_DP = 6;
     private static final int MIN_QUESTION_HEIGHT_DP = 72;
-    private static final int MAX_QUESTION_HEIGHT_DP = 300;
-    private static final int CHALLENGE_TOP_MARGIN_DP = 62;
+    private static final int CHALLENGE_TOP_MARGIN_DP = 14;
     private static final int CHALLENGE_HORIZONTAL_MARGIN_DP = 16;
 
     interface Callbacks {
@@ -65,6 +64,7 @@ final class ChallengeViewController {
     private final Callbacks callbacks;
 
     private View challengeLayout;
+    private View challengeCard;
     private TextView challengeTitle;
     private TextView questionText;
     private EditText answerEdit;
@@ -264,6 +264,7 @@ final class ChallengeViewController {
         }
 
         challengeLayout = floatingView.findViewById(R.id.math_challenge_layout);
+        challengeCard = floatingView.findViewById(R.id.challenge_card_container);
         challengeTitle = floatingView.findViewById(R.id.tv_challenge_title);
         questionText = floatingView.findViewById(R.id.tv_math_question);
         answerEdit = floatingView.findViewById(R.id.et_math_answer);
@@ -274,6 +275,7 @@ final class ChallengeViewController {
         submitButton = floatingView.findViewById(R.id.btn_submit_answer);
         cancelButton = floatingView.findViewById(R.id.btn_cancel_close);
         if (challengeLayout == null
+                || challengeCard == null
                 || questionText == null
                 || answerEdit == null
                 || resultText == null
@@ -324,7 +326,7 @@ final class ChallengeViewController {
             return;
         }
         Context themedContext = AppThemeManager.wrapThemedContext(context);
-        challengeLayout.setBackground(
+        challengeCard.setBackground(
                 ContextCompat.getDrawable(themedContext, R.drawable.floating_window_bg));
         if (challengeTitle != null) {
             challengeTitle.setTextColor(
@@ -405,6 +407,9 @@ final class ChallengeViewController {
             ChallengeQuestionProvider.Question question) {
         applyQuestionStyle(type);
         questionText.setText(question.getContent());
+        if (questionScrollView != null) {
+            questionScrollView.scrollTo(0, 0);
+        }
     }
 
     /** 算术题大字居中；推理 / 混合题题干较长，用小字号并左对齐。 */
@@ -416,7 +421,7 @@ final class ChallengeViewController {
                 : (LinearLayout.LayoutParams) questionScrollView.getLayoutParams();
 
         Context themedContext = AppThemeManager.wrapThemedContext(context);
-        challengeLayout.setBackground(
+        challengeCard.setBackground(
                 ContextCompat.getDrawable(themedContext, R.drawable.floating_window_bg));
         if (challengeTitle != null) {
             challengeTitle.setTextColor(
@@ -506,9 +511,12 @@ final class ChallengeViewController {
                         - challengeLayout.getTop()
                         - dpToPx(KEYBOARD_CHALLENGE_GAP_DP)
                         - fixedChallengeHeight);
-        int preferredQuestionHeight = Math.min(
-                dpToPx(MAX_QUESTION_HEIGHT_DP),
-                Math.max(questionScrollView.getHeight(), questionText.getMeasuredHeight()));
+        int contentHeight = questionText.getMeasuredHeight()
+                + questionScrollView.getPaddingTop()
+                + questionScrollView.getPaddingBottom();
+        int preferredQuestionHeight = contentHeight > 0
+                ? contentHeight
+                : questionScrollView.getHeight();
         int minimumQuestionHeight = Math.min(
                 preferredQuestionHeight,
                 dpToPx(MIN_QUESTION_HEIGHT_DP));

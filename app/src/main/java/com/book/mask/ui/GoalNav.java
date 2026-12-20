@@ -1,13 +1,11 @@
 package com.book.mask.ui;
 
-import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -38,9 +36,7 @@ public class GoalNav extends Fragment {
     private TextView tvFloatingStrictReminderValue;
     private TextView tvChallengeTypeValue;
     private TextView tvChallengeShowDelayValue;
-    private View btnTagSetting, btnTargetDateSetting;
-    private TextView tvTagSetting, tvTargetDateSetting;
-    private ImageView ivTagSettingChevron, ivTargetDateChevron;
+    private TextView btnTagSetting, btnTargetDateSetting;
 
     @Nullable
     @Override
@@ -60,10 +56,6 @@ public class GoalNav extends Fragment {
         tvChallengeShowDelayValue = view.findViewById(R.id.tv_challenge_show_delay_value);
         btnTagSetting = view.findViewById(R.id.btn_tag_setting);
         btnTargetDateSetting = view.findViewById(R.id.btn_target_date_setting);
-        tvTagSetting = view.findViewById(R.id.tv_tag_setting);
-        tvTargetDateSetting = view.findViewById(R.id.tv_target_date_setting);
-        ivTagSettingChevron = view.findViewById(R.id.iv_tag_setting_chevron);
-        ivTargetDateChevron = view.findViewById(R.id.iv_target_date_chevron);
 
         // 设置按钮点击事件
         btnTagSetting.setOnClickListener(v ->
@@ -258,43 +250,20 @@ public class GoalNav extends Fragment {
                 : strictReminder);
     }
 
-    private void applyGoalChipStyle(
-            View chipContainer,
-            TextView labelView,
-            ImageView chevronView,
-            String text,
-            boolean configured) {
-        chipContainer.setBackgroundResource(
+    private void bindGoalChip(TextView chip, String value, String placeholder) {
+        boolean configured = value != null && !value.isEmpty() && !Const.TARGET_TO_BE_SET.equals(value);
+        chip.setBackgroundResource(
                 configured ? R.drawable.bg_goal_chip_filled : R.drawable.bg_goal_chip_empty);
-        labelView.setText(text);
-        labelView.setTextColor(ContextCompat.getColor(
+        chip.setText(configured ? value : placeholder);
+        chip.setTextColor(ContextCompat.getColor(
                 requireContext(),
-                configured ? R.color.brand_on_primary_container : R.color.text_secondary));
-        chevronView.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(
-                requireContext(),
-                configured ? R.color.brand_primary : R.color.icon_chevron)));
+                configured ? R.color.status_danger : R.color.text_secondary));
     }
 
     private void updateGoalInfo() {
-        // 目标标签
-        String tag = appSettingsManager.getMotivationTag();
-        boolean hasTag = tag != null && !tag.isEmpty() && !Const.TARGET_TO_BE_SET.equals(tag);
-        applyGoalChipStyle(
-                btnTagSetting,
-                tvTagSetting,
-                ivTagSettingChevron,
-                hasTag ? tag : "设定目标",
-                hasTag);
-
-        // 目标日期
         String date = appSettingsManager.getTargetCompletionDate();
-        boolean hasDate = date != null && !date.isEmpty() && !Const.TARGET_TO_BE_SET.equals(date);
-        applyGoalChipStyle(
-                btnTargetDateSetting,
-                tvTargetDateSetting,
-                ivTargetDateChevron,
-                hasDate ? date : "目标日期",
-                hasDate);
+        bindGoalChip(btnTagSetting, appSettingsManager.getMotivationTag(), "设定目标");
+        bindGoalChip(btnTargetDateSetting, date, "目标日期");
 
         // 倒计时
         Integer daysRemaining = DateUtils.getDaysRemaining(date);

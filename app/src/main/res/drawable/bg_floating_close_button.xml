@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 悬浮窗关闭按钮：浅色填充 + 细描边胶囊；上下各内缩 5dp，视觉更轻但保留 38dp 触控高度 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:state_pressed="true">
+        <inset
+            android:insetTop="5dp"
+            android:insetBottom="5dp">
+            <shape android:shape="rectangle">
+                <solid android:color="@color/bg_floating_close_pressed" />
+                <stroke
+                    android:width="1dp"
+                    android:color="@color/border_floating_close" />
+                <corners android:radius="999dp" />
+            </shape>
+        </inset>
+    </item>
+
+    <item>
+        <inset
+            android:insetTop="5dp"
+            android:insetBottom="5dp">
+            <shape android:shape="rectangle">
+                <solid android:color="@color/bg_floating_close" />
+                <stroke
+                    android:width="1dp"
+                    android:color="@color/border_floating_close" />
+                <corners android:radius="999dp" />
+            </shape>
+        </inset>
+    </item>
+
+</selector>

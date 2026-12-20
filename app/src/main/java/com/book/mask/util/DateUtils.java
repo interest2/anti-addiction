@@ -1,5 +1,6 @@
 package com.book.mask.util;
 
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -156,13 +157,21 @@ public class DateUtils {
      * 按剩余天数与目标名计算悬浮窗目标倒计时文案及紧急标记（无 Android UI 依赖）。
      */
     public static FloatingGoalParts resolveFloatingGoalParts(Integer daysRemaining, String motivationTag) {
+        return resolveFloatingGoalParts(daysRemaining, motivationTag, GOAL_TEXT_MAX_LENGTH);
+    }
+
+    /**
+     * 同上，但目标内容最多展示 {@code maxGoalLength} 个字，超出用…省略。
+     */
+    public static FloatingGoalParts resolveFloatingGoalParts(
+            Integer daysRemaining, String motivationTag, int maxGoalLength) {
         if (daysRemaining == null) {
             return null;
         }
-        String goalText = formatGoalText(motivationTag);
+        String goalText = formatGoalText(motivationTag, maxGoalLength);
         if (daysRemaining > 0) {
             return new FloatingGoalParts(
-                    "距离" + goalText + "还有 ",
+                    "距离「" + goalText + "」还有 ",
                     String.valueOf(daysRemaining),
                     " 天",
                     daysRemaining < 10);
@@ -182,8 +191,32 @@ public class DateUtils {
      */
     public static CharSequence buildFloatingGoalHint(
             String targetDateStr, String motivationTag, int normalDaysColor, int urgentDaysColor) {
+        return buildFloatingGoalHint(targetDateStr, motivationTag, normalDaysColor, urgentDaysColor,
+                null, 0);
+    }
+
+    /**
+     * 按控件实际可用宽度展示目标内容：整行放得下就完整展示，放不下时才截断并用…省略。
+     *
+     * @param paint      用于测量文案宽度的画笔（通常取 TextView.getPaint()），为 null 时退回固定字数上限
+     * @param maxWidthPx 单行可用宽度（像素），小于等于 0 时退回固定字数上限
+     */
+    public static CharSequence buildFloatingGoalHint(
+            String targetDateStr, String motivationTag, int normalDaysColor, int urgentDaysColor,
+            Paint paint, int maxWidthPx) {
         Integer daysRemaining = getDaysRemaining(targetDateStr);
-        FloatingGoalParts parts = resolveFloatingGoalParts(daysRemaining, motivationTag);
+        FloatingGoalParts parts;
+        if (paint == null || maxWidthPx <= 0 || motivationTag == null) {
+            parts = resolveFloatingGoalParts(daysRemaining, motivationTag);
+        } else {
+            parts = null;
+            for (int len = motivationTag.length(); len >= 1; len--) {
+                parts = resolveFloatingGoalParts(daysRemaining, motivationTag, len);
+                if (parts == null || paint.measureText(parts.fullText()) <= maxWidthPx) {
+                    break;
+                }
+            }
+        }
         if (parts == null) {
             return "";
         }
@@ -210,12 +243,12 @@ public class DateUtils {
     }
 
     /** 目标内容展示：未设置时回落为“目标”；超过 6 字保留前 6 字并用…省略。 */
-    private static String formatGoalText(String motivationTag) {
+    private static String formatGoalText(String motivationTag, int maxLength) {
         if (motivationTag == null || motivationTag.isEmpty() || Const.TARGET_TO_BE_SET.equals(motivationTag)) {
             return "目标";
         }
-        return motivationTag.length() > GOAL_TEXT_MAX_LENGTH
-                ? motivationTag.substring(0, GOAL_TEXT_MAX_LENGTH) + "…"
+        return motivationTag.length() > maxLength
+                ? motivationTag.substring(0, maxLength) + "…"
                 : motivationTag;
     }
 

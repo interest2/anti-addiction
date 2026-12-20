@@ -694,11 +694,19 @@ public class FloatingWindowManager {
         }
         goalText.setTextColor(ContextCompat.getColor(themedContext, R.color.text_floating_secondary));
         String targetDateStr = appSettingsManager.getTargetCompletionDate();
+        float density = themedContext.getResources().getDisplayMetrics().density;
+        // 可用宽度：已布局时取控件实际宽度，否则用屏幕宽度减去左右各 24dp 的内边距；预留 4dp 给加粗数字的额外宽度
+        int availableWidth = goalText.getWidth() > 0
+                ? goalText.getWidth() - goalText.getPaddingLeft() - goalText.getPaddingRight()
+                : themedContext.getResources().getDisplayMetrics().widthPixels - Math.round(48 * density);
+        availableWidth -= Math.round(4 * density);
         CharSequence goalHint = DateUtils.buildFloatingGoalHint(
                 targetDateStr,
                 appSettingsManager.getMotivationTag(),
                 ContextCompat.getColor(themedContext, R.color.text_floating_goal_normal),
-                ContextCompat.getColor(themedContext, R.color.text_floating_goal_urgent));
+                ContextCompat.getColor(themedContext, R.color.text_floating_goal_urgent),
+                goalText.getPaint(),
+                availableWidth);
         goalText.setText(goalHint);
         goalText.setVisibility(goalHint.length() == 0 ? View.GONE : View.VISIBLE);
     }
@@ -913,7 +921,7 @@ public class FloatingWindowManager {
         Button closeButton = floatingView.findViewById(R.id.btn_close);
         if (closeButton != null) {
             closeButton.setEnabled(false);
-            closeButton.setAlpha(0.7f);
+            closeButton.setAlpha(0.45f);
         }
         TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
         if (delayHint != null) {
@@ -991,7 +999,7 @@ public class FloatingWindowManager {
         Button closeButton = floatingView.findViewById(R.id.btn_close);
         if (closeButton != null) {
             closeButton.setEnabled(false);
-            closeButton.setAlpha(0.7f);
+            closeButton.setAlpha(0.45f);
         }
         TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
         if (delayHint != null) {
