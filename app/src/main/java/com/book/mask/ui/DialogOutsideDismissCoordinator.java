@@ -38,11 +38,27 @@ public final class DialogOutsideDismissCoordinator {
     }
 
     private final List<WeakReference<DismissWindowCallback>> activeStack = new ArrayList<>();
+    private long suppressedActivityGestureDownTime = Long.MIN_VALUE;
 
     public boolean consumeTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (suppressedActivityGestureDownTime != Long.MIN_VALUE) {
+            if (event.getDownTime() == suppressedActivityGestureDownTime) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    suppressedActivityGestureDownTime = Long.MIN_VALUE;
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_DOWN) {
+                suppressedActivityGestureDownTime = Long.MIN_VALUE;
+            }
+        }
         DismissWindowCallback top = peekTopShowing();
         if (top == null) {
             return false;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            suppressedActivityGestureDownTime = event.getDownTime();
         }
         top.handleUnderlyingWindowTouch(event);
         return true;
@@ -145,6 +161,7 @@ public final class DialogOutsideDismissCoordinator {
         private final DialogOutsideDismissCoordinator coordinator;
         private boolean dimRestored = false;
         private boolean outsideTouchDismissEnabled = true;
+        private long suppressedGestureDownTime = Long.MIN_VALUE;
 
         DismissWindowCallback(
                 Dialog dialog,
@@ -219,16 +236,32 @@ public final class DialogOutsideDismissCoordinator {
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (suppressedGestureDownTime != Long.MIN_VALUE) {
+                if (event.getDownTime() == suppressedGestureDownTime) {
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        suppressedGestureDownTime = Long.MIN_VALUE;
+                    }
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_DOWN) {
+                    suppressedGestureDownTime = Long.MIN_VALUE;
+                }
+            }
             if (coordinator != null) {
                 DismissWindowCallback top = coordinator.peekTopShowing();
                 if (top != null && top != this) {
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        suppressedGestureDownTime = event.getDownTime();
+                    }
                     top.handleUnderlyingWindowTouch(event);
                     return true;
                 }
             }
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+            if (action == MotionEvent.ACTION_DOWN
                     && outsideTouchDismissEnabled
                     && cancelIfOutsideContent(event.getRawX(), event.getRawY())) {
+                suppressedGestureDownTime = event.getDownTime();
                 return true;
             }
             return wrapped.dispatchTouchEvent(event);
@@ -311,6 +344,7 @@ public final class DialogOutsideDismissCoordinator {
                 coordinator.onDialogDetached(this);
             }
             dimRestored = false;
+            suppressedGestureDownTime = Long.MIN_VALUE;
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             wrapped.onDetachedFromWindow();
         }
