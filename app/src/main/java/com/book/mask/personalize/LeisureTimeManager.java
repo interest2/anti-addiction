@@ -148,12 +148,9 @@ public class LeisureTimeManager {
             return new DailyLeisureQuota(0, true, 0, 0, 0);
         }
         if (minutes <= ScheduleManager.SHORT_SCHEDULE_MAX_MINUTES) {
-            return new DailyLeisureQuota(minutes, true, 0, 0, STRICT_LEISURE_DAILY_COUNT);
-        }
-        if (minutes <= ScheduleManager.MEDIUM_SCHEDULE_MAX_MINUTES) {
             return new DailyLeisureQuota(minutes, true, 0, 1, STRICT_LEISURE_DAILY_COUNT);
         }
-        if (minutes <= ScheduleManager.LONG_SCHEDULE_MAX_MINUTES) {
+        if (minutes <= ScheduleManager.MEDIUM_SCHEDULE_MAX_MINUTES) {
             return new DailyLeisureQuota(minutes, true, 1, 1, STRICT_LEISURE_DAILY_COUNT);
         }
         return new DailyLeisureQuota(

@@ -7,6 +7,7 @@ import android.widget.TextView;
 import android.widget.ToggleButton;
 
 import androidx.annotation.NonNull;
+import androidx.cardview.widget.CardView;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -15,7 +16,6 @@ import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.config.CustomApp;
 import com.book.mask.config.CustomAppManager;
-import com.book.mask.config.Share;
 import com.book.mask.util.DateUtils;
 
 import java.util.List;
@@ -145,6 +145,19 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         notifyDataSetChanged();
     }
 
+    public void notifyAppChanged(String packageName) {
+        if (apps == null || packageName == null) {
+            return;
+        }
+        for (int i = 0; i < apps.size(); i++) {
+            CustomApp app = apps.get(i);
+            if (app != null && packageName.equals(app.getPackageName())) {
+                notifyItemChanged(i);
+                return;
+            }
+        }
+    }
+
     public List<CustomApp> getApps() {
         return apps;
     }
@@ -220,6 +233,7 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     }
 
     class AppCardViewHolder extends RecyclerView.ViewHolder {
+        private final CardView cardView;
         private TextView tvAppName;
         private TextView tvRemainingTime;
         private TextView tvRelaxedCount;
@@ -229,6 +243,7 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
         public AppCardViewHolder(@NonNull View itemView) {
             super(itemView);
+            cardView = itemView instanceof CardView ? (CardView) itemView : null;
             tvAppName = itemView.findViewById(R.id.tv_app_name);
             tvRemainingTime = itemView.findViewById(R.id.tv_remaining_time);
             tvRelaxedCount = itemView.findViewById(R.id.tv_relaxed_count);
@@ -296,18 +311,27 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 btnDeleteApp.setVisibility(isCustom ? View.VISIBLE : View.GONE);
             }
 
-            // 设置监测开关状态
+            // 设置监测开关状态与卡片样式
+            boolean isEnabled = relaxManager.shouldMonitorApp(packageName);
             if (toggleMonitor != null) {
-                // 部分默认开启，其他默认关闭
-                Boolean isEnabled = relaxManager.isAppMonitoringEnabled(packageName);
-                if (isEnabled == null) {
-                    // 如果还没有设置过，使用默认值
-                    isEnabled = Share.judgeEnabled(packageName);
-                }
                 toggleMonitor.setChecked(isEnabled);
             }
+            applyCardStyle(isEnabled);
 
             bindStatusText(app);
+        }
+
+        private void applyCardStyle(boolean isEnabled) {
+            if (cardView != null) {
+                int bgColorRes = isEnabled ? R.color.bg_card : R.color.bg_card_disabled;
+                cardView.setCardBackgroundColor(
+                        ContextCompat.getColor(itemView.getContext(), bgColorRes));
+            }
+            if (tvAppName != null) {
+                int textColorRes = isEnabled ? R.color.text_primary : R.color.text_secondary;
+                tvAppName.setTextColor(
+                        ContextCompat.getColor(itemView.getContext(), textColorRes));
+            }
         }
 
         void bindStatusText(CustomApp app) {

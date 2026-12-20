@@ -109,6 +109,17 @@ public class DateUtils {
         return hour >= EVENING_QUOTA_CAP_START_HOUR || hour < DAILY_QUOTA_RESET_HOUR;
     }
 
+    /** 下次进入晚间宽松额度限制或重置每日额度的时刻。 */
+    public static long getNextQuotaChangeMillis(long timeMillis) {
+        Calendar next = getQuotaDayStartCalendar(timeMillis);
+        if (isInEveningQuotaCapWindow(timeMillis)) {
+            next.add(Calendar.DAY_OF_YEAR, 1);
+        } else {
+            next.set(Calendar.HOUR_OF_DAY, EVENING_QUOTA_CAP_START_HOUR);
+        }
+        return next.getTimeInMillis();
+    }
+
     /**
      * 纳秒转毫秒（double，保留小数用于耗时诊断）
      */

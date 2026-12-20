@@ -40,7 +40,7 @@ import java.util.UUID;
  *
  * <p>两个模式始终可见，只有实际采用的模式显示「当前模式」。勾选框表示时段是否被选用，
  * 只有指定时段模式启用后才参与管控。
- * 同时选用的时段不允许在整周时间轴上重叠；未勾选的备用时段允许重叠保存，勾选或启用时严格拦截提示。
+ * 同时选用的时段不允许在整周时间轴上重叠；未勾选的备用时段允许重叠保存，勾选重叠时段时弹窗确认后自动关闭冲突时段。
  * 首次启用指定时段免验证；后续减少防沉迷总时长或放宽 24 小时内管控须立即答对 1 道最高难度算术题。
  */
 public class ScheduleNav extends Fragment {
@@ -52,8 +52,10 @@ public class ScheduleNav extends Fragment {
 
     private final Handler statusHandler = new Handler(Looper.getMainLooper());
     private final Runnable statusRefreshRunnable = this::refreshStatusSummary;
+    private final Runnable leisureCountRefresh = this::refreshLeisureRemainingCount;
     private final Handler leisureCountdownHandler = new Handler(Looper.getMainLooper());
     private final Runnable leisureCountdownTick = this::updateLeisureCountdown;
+    private boolean leisureCountdownRunning;
 
     private ScheduleManager scheduleManager;
     private LeisureTimeManager leisureTimeManager;
@@ -63,6 +65,7 @@ public class ScheduleNav extends Fragment {
     private LinearLayout rulesContainer;
     private View btnAddRule;
     private TextView tvLeisureCountdown;
+    private TextView tvLeisureRemainingCount;
 
     @Nullable
     @Override
@@ -80,6 +83,7 @@ public class ScheduleNav extends Fragment {
         rulesContainer = view.findViewById(R.id.ll_schedule_rules_container);
         btnAddRule = view.findViewById(R.id.btn_add_schedule_rule);
         tvLeisureCountdown = view.findViewById(R.id.tv_leisure_time_countdown);
+        tvLeisureRemainingCount = view.findViewById(R.id.tv_leisure_remaining_count);
 
         bindListeners(view);
         return view;
@@ -171,6 +175,7 @@ public class ScheduleNav extends Fragment {
             renderCustomSetup(config);
         }
         renderRulesSection(config);
+        refreshLeisureRemainingCount();
     }
 
     private void renderModeHeader(View header, boolean current) {
@@ -260,35 +265,66 @@ public class ScheduleNav extends Fragment {
         }
         if (isChecked) {
             ScheduleRule target = candidateRules.get(index);
-            ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
+            List<ScheduleRule> conflicts = ScheduleManager.findOverlappingEnabledRules(
                     candidateRules, target, index);
-            if (conflict != null) {
+            if (!conflicts.isEmpty()) {
                 renderAll();
-                showOverlapConflictDialog(target, conflict);
+                showOverlapConfirmDialog(conflicts, () -> applyRuleToggle(index, true, true));
                 return;
             }
         }
+        applyRuleToggle(index, isChecked, false);
+    }
+
+    private void applyRuleToggle(int index, boolean isChecked, boolean autoDisableConflicts) {
+        ScheduleConfig committed = scheduleManager.getCommittedConfig();
+        List<ScheduleRule> candidateRules = copyRules(committed.getRules());
+        if (index < 0 || index >= candidateRules.size()) {
+            renderAll();
+            return;
+        }
         candidateRules.get(index).setEnabled(isChecked);
+        int autoDisabled = 0;
+        if (isChecked && autoDisableConflicts) {
+            autoDisabled = ScheduleManager.disableOverlappingEnabledRules(candidateRules, index);
+        }
         boolean targetModeEnabled = committed.isScheduleModeEnabled();
         ScheduleConfig candidateConfig = new ScheduleConfig(targetModeEnabled, candidateRules);
         String message;
         if (targetModeEnabled && !candidateConfig.hasEffectiveSchedule()) {
             message = "未选用时段，已切回全天管控";
         } else if (isChecked && !targetModeEnabled) {
-            message = "已勾选，启用指定时段后生效";
+            message = autoDisabled > 0
+                    ? "已切换勾选，启用指定时段后生效"
+                    : "已勾选，启用指定时段后生效";
         } else if (isChecked && !committed.hasEffectiveSchedule()) {
             message = "已启用指定时段";
+        } else if (autoDisabled > 0) {
+            message = "已切换时段，冲突时段已自动关闭";
         } else {
             message = isChecked ? "已选用时段" : "已取消勾选";
         }
         submitConfig(candidateConfig, message, this::renderAll);
     }
 
-    private void showOverlapConflictDialog(ScheduleRule target, ScheduleRule conflict) {
+    private void showOverlapConfirmDialog(List<ScheduleRule> conflicts, Runnable onConfirm) {
+        ScheduleRule first = conflicts.get(0);
+        String firstLabel = first.formatTimeRange() + "（" + first.formatDaysSummary() + "）";
+        String message = conflicts.size() == 1
+                ? "与「" + firstLabel + "」存在重叠，继续勾选将自动关闭该时段。"
+                : "与「" + firstLabel + "」等 " + conflicts.size() + " 个时段存在重叠，继续勾选将自动关闭冲突时段。";
         AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
-                .setMessage("「" + target.formatTimeRange() + "（" + target.formatDaysSummary() + "）」"
-                        + "与已选用的「" + conflict.formatTimeRange() + "（" + conflict.formatDaysSummary() + "）」"
-                        + "存在时间重叠。\n\n请先取消勾选冲突时段，或点击时段调整时间与重复日期后再启用。")
+                .setMessage(message)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("继续勾选", (dialog, which) -> onConfirm.run());
+        DialogHeaderHelper.createClosable(builder, "时段重叠").show();
+    }
+
+    private void showOverlapConflictDialog(ScheduleRule first, ScheduleRule second) {
+        String message = "「" + first.formatTimeRange() + "（" + first.formatDaysSummary() + "）」与「"
+                + second.formatTimeRange() + "（" + second.formatDaysSummary() + "）」重叠，请先取消勾选或调整时段。";
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
+                .setMessage(message)
                 .setPositiveButton("知道了", null);
         DialogHeaderHelper.createClosable(builder, "时段重叠无法启用").show();
     }
@@ -611,14 +647,31 @@ public class ScheduleNav extends Fragment {
         UiFeedback.show(requireContext(), message);
     }
 
-    private void updateLeisureCountdown() {
-        leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
-        if (tvLeisureCountdown == null || leisureTimeManager == null) {
-            return;
+    private void refreshLeisureRemainingCount() {
+        long now = System.currentTimeMillis();
+        int relaxedRemaining = leisureTimeManager.getLeisureRemainingCountToday(
+                LeisureTimeManager.LeisureMode.RELAXED);
+        tvLeisureRemainingCount.setText(getString(R.string.leisure_remaining_count, relaxedRemaining));
+
+        statusHandler.removeCallbacks(leisureCountRefresh);
+        if (isResumed()) {
+            statusHandler.postDelayed(leisureCountRefresh, DateUtils.getNextQuotaChangeMillis(now) - now);
         }
+    }
+
+    private void updateLeisureCountdown() {
         long remainingMillis = leisureTimeManager.getMaxLeisureTimeRemainingMillis();
+        // 分屏时页面可能一直在前台，首次触发免答题才会扣次。
+        if (remainingMillis > 0 && !leisureCountdownRunning) {
+            refreshLeisureRemainingCount();
+        }
+        renderLeisureCountdown(remainingMillis);
+    }
+
+    private void renderLeisureCountdown(long remainingMillis) {
+        leisureCountdownRunning = remainingMillis > 0;
         long nextRefreshMillis = LEISURE_COUNTDOWN_REFRESH_INTERVAL_MS;
-        if (remainingMillis > 0) {
+        if (leisureCountdownRunning) {
             tvLeisureCountdown.setText(DateUtils.formatRemainingTime(remainingMillis));
             tvLeisureCountdown.setVisibility(View.VISIBLE);
             nextRefreshMillis = Math.min(nextRefreshMillis, remainingMillis);
@@ -640,12 +693,13 @@ public class ScheduleNav extends Fragment {
     public void onResume() {
         super.onResume();
         renderAll();
-        updateLeisureCountdown();
+        renderLeisureCountdown(leisureTimeManager.getMaxLeisureTimeRemainingMillis());
     }
 
     @Override
     public void onPause() {
         statusHandler.removeCallbacks(statusRefreshRunnable);
+        statusHandler.removeCallbacks(leisureCountRefresh);
         leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
         super.onPause();
     }
@@ -653,12 +707,14 @@ public class ScheduleNav extends Fragment {
     @Override
     public void onDestroyView() {
         statusHandler.removeCallbacks(statusRefreshRunnable);
+        statusHandler.removeCallbacks(leisureCountRefresh);
         leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
         allDayHeader = null;
         customHeader = null;
         rulesContainer = null;
         btnAddRule = null;
         tvLeisureCountdown = null;
+        tvLeisureRemainingCount = null;
         super.onDestroyView();
     }
 }

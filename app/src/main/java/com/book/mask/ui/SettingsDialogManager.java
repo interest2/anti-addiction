@@ -410,7 +410,7 @@ public class SettingsDialogManager {
                 .setView(dialogView)
                 .setPositiveButton("保存", null)
                 .setNegativeButton("取消", null);
-        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "修改免答题时长");
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "修改免答题宽松版时长");
         dialog.setOnShowListener(ignored ->
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     if (!saveRelaxedTierMinutes(largeInput, shortInput)) {
@@ -487,7 +487,7 @@ public class SettingsDialogManager {
                 if (quota.getRelaxedTotalLimit() <= 0) {
                     UiFeedback.showError(
                             dialogView,
-                            "今日管控时长 ≤ 4 小时，宽松版不可用，可使用严格版应急");
+                            "当前宽松版不可用，可使用严格版应急");
                     refreshLeisureState.run();
                     return;
                 }

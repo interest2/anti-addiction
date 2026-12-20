@@ -242,7 +242,7 @@ public class RelaxManager {
     }
 
     /**
-     * 当前是否处于时段模式且当日有效管控总时长 ≤ 4 小时（此时单 APP 宽松次数临时上限为 1 次）。
+     * 当前是否处于时段模式且当日有效管控总时长 ≤ 8 小时（此时单 APP 宽松次数临时上限为 1 次）。
      */
     public boolean isShortScheduleClampedToday() {
         return isShortScheduleClampedAt(System.currentTimeMillis());
@@ -254,7 +254,7 @@ public class RelaxManager {
 
     /**
      * 计算指定 APP 当前额度日实际生效的宽松次数上限（不改写用户持久化的原配置）。
-     * 叠加两项规则：短时段日（1..240 分钟）钳位为最多 1 次；20:00 ~ 次日 03:00 按非破坏性结算上限收敛。
+     * 叠加两项规则：短时段日（1..480 分钟）钳位为最多 1 次；20:00 ~ 次日 03:00 按非破坏性结算上限收敛。
      */
     public int getEffectiveRelaxedLimitCount(CustomApp app) {
         return getEffectiveRelaxedLimitCountAt(app, System.currentTimeMillis());

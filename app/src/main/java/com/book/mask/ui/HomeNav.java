@@ -893,6 +893,9 @@ public class HomeNav extends Fragment implements
             } else {
                 // 开启监测直接执行
                 relaxManager.setAppMonitoringEnabled(packageName, isEnabled);
+                if (appCardAdapter != null) {
+                    appCardAdapter.notifyAppChanged(packageName);
+                }
                 android.util.Log.d("HomeFragment", "监测开关状态改变: " + packageName + " = " + isEnabled);
                 
                 // 显示提示
@@ -1192,7 +1195,7 @@ public class HomeNav extends Fragment implements
 
         if (relaxManager.isShortScheduleClampedToday()) {
             TextView clampHint = new TextView(requireContext());
-            clampHint.setText("今日防沉迷时长 ≤ 4 小时，宽松次数临时上限 1 次（单次时长沿用原配置）");
+            clampHint.setText("今日防沉迷时长 ≤ 8 小时，宽松次数临时上限 1 次（单次时长沿用原配置）");
             clampHint.setTextSize(12);
             clampHint.setTextColor(0xFF757575);
             clampHint.setPadding(0, 0, 0, dp(10));

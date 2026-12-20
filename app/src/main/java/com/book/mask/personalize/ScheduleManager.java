@@ -25,9 +25,8 @@ public class ScheduleManager {
     private static final String TAG = "ScheduleManager";
 
     public static final int MAX_RULES = 5;
-    public static final int SHORT_SCHEDULE_MAX_MINUTES = 4 * 60;
-    public static final int MEDIUM_SCHEDULE_MAX_MINUTES = 8 * 60;
-    public static final int LONG_SCHEDULE_MAX_MINUTES = 12 * 60;
+    public static final int SHORT_SCHEDULE_MAX_MINUTES = 8 * 60;
+    public static final int MEDIUM_SCHEDULE_MAX_MINUTES = 16 * 60;
     /** 放宽判定中的近期保护窗口（24 小时 = 1440 分钟）：窗口内任一受控分钟被移除仍视为放宽。 */
     public static final int LOOSENING_LOOKAHEAD_MINUTES = ScheduleRule.MINUTES_PER_DAY;
 
@@ -143,7 +142,7 @@ public class ScheduleManager {
     }
 
     /**
-     * 当前是否处于时段模式且当日有效管控总时长落在 {@code [1, 240]} 分钟短时段区间内。
+     * 当前是否处于时段模式且当日有效管控总时长落在 {@code [1, 480]} 分钟短时段区间内。
      */
     public boolean isShortScheduleActiveToday() {
         return isShortScheduleActiveToday(System.currentTimeMillis());
@@ -314,6 +313,55 @@ public class ScheduleManager {
             }
         }
         return null;
+    }
+
+    /**
+     * 查找列表中除 {@code ignoreIndex} 外所有与 {@code candidate} 重叠的已开启规则。
+     */
+    public static List<ScheduleRule> findOverlappingEnabledRules(List<ScheduleRule> rules,
+                                                                 ScheduleRule candidate,
+                                                                 int ignoreIndex) {
+        List<ScheduleRule> result = new ArrayList<>();
+        if (rules == null || candidate == null) {
+            return result;
+        }
+        for (int i = 0; i < rules.size(); i++) {
+            if (i == ignoreIndex) {
+                continue;
+            }
+            ScheduleRule existing = rules.get(i);
+            if (existing != null && existing.isEnabled() && doRulesOverlap(candidate, existing)) {
+                result.add(existing);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 保留 {@code keepEnabledIndex} 指向的规则开启，自动关闭列表中与之重叠的其他已开启规则。
+     *
+     * @return 自动关闭的规则数量
+     */
+    public static int disableOverlappingEnabledRules(List<ScheduleRule> rules, int keepEnabledIndex) {
+        if (rules == null || keepEnabledIndex < 0 || keepEnabledIndex >= rules.size()) {
+            return 0;
+        }
+        ScheduleRule target = rules.get(keepEnabledIndex);
+        if (target == null || !target.isValid()) {
+            return 0;
+        }
+        int disabledCount = 0;
+        for (int i = 0; i < rules.size(); i++) {
+            if (i == keepEnabledIndex) {
+                continue;
+            }
+            ScheduleRule existing = rules.get(i);
+            if (existing != null && existing.isEnabled() && doRulesOverlap(target, existing)) {
+                existing.setEnabled(false);
+                disabledCount++;
+            }
+        }
+        return disabledCount;
     }
 
     /**

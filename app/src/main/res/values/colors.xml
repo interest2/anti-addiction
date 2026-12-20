@@ -17,6 +17,7 @@
     <!-- 背景表面 -->
     <color name="bg_page">#F7F7F7</color>
     <color name="bg_card">#FFFFFF</color>
+    <color name="bg_card_disabled">#EBEBEB</color>
     <color name="bg_dialog">#FFFFFF</color>
     <color name="bg_subtle_box">#F3F5F7</color>
     <color name="bg_input_box">#FFFFFF</color>

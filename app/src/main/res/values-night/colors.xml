@@ -9,6 +9,7 @@
     <!-- 背景表面 -->
     <color name="bg_page">#121417</color>
     <color name="bg_card">#1E2126</color>
+    <color name="bg_card_disabled">#16181C</color>
     <color name="bg_dialog">#24282E</color>
     <color name="bg_subtle_box">#2F343D</color>
     <color name="bg_input_box">#1B1E23</color>
