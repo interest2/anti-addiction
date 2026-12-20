@@ -12,7 +12,6 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.TextView;
-import android.widget.ToggleButton;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -28,7 +27,7 @@ import com.book.mask.personalize.ScheduleManager;
 import com.book.mask.personalize.ScheduleRule;
 import com.book.mask.util.DateUtils;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.checkbox.MaterialCheckBox;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,45 +37,28 @@ import java.util.UUID;
 /**
  * 「模式」导航页。
  *
- * <p>极简布局：顶部「免答题」入口卡 + 「全天 / 指定时段」Tab 切换 + 对应状态卡/独立时段卡片
- * （点开滚轮编辑、长按删除）；顶部 Tab 仅控制当前浏览视图，模式启用状态及规则变更均立即生效。
+ * <p>两个模式始终可见，只有实际采用的模式显示「当前模式」。勾选框表示时段是否被选用，
+ * 只有指定时段模式启用后才参与管控。
  * 同时开启的时段不允许在整周时间轴上重叠（关闭的备用时段不受限）；开启冲突时段时自动关闭重叠的旧时段。
  * 首次启用指定时段免验证；后续减少防沉迷总时长或放宽 24 小时内管控须立即答对 1 道最高难度算术题。
  */
 public class ScheduleNav extends Fragment {
 
-    private static final long STATUS_REFRESH_INTERVAL_MS = 10_000L;
+    private static final long MINUTE_MS = 60_000L;
     private static final long LEISURE_COUNTDOWN_REFRESH_INTERVAL_MS = 1_000L;
     private static final int MINUTE_STEP = 5;
     private static final String[] SHORT_DAY_LABELS = {"一", "二", "三", "四", "五", "六", "日"};
 
     private final Handler statusHandler = new Handler(Looper.getMainLooper());
-    private final Runnable statusRefreshRunnable = new Runnable() {
-        @Override
-        public void run() {
-            refreshStatusSummary();
-            statusHandler.postDelayed(this, STATUS_REFRESH_INTERVAL_MS);
-        }
-    };
+    private final Runnable statusRefreshRunnable = this::refreshStatusSummary;
     private final Handler leisureCountdownHandler = new Handler(Looper.getMainLooper());
     private final Runnable leisureCountdownTick = this::updateLeisureCountdown;
 
     private ScheduleManager scheduleManager;
     private LeisureTimeManager leisureTimeManager;
     private SettingsDialogManager settingsDialogManager;
-    private boolean viewingCustomTab = false;
-    private boolean updatingModeToggle = false;
-
-    private MaterialButtonToggleGroup toggleMode;
-    private TextView tvStatusSummary;
-    private View customInactiveBar;
-    private MaterialButton btnEnableCustomMode;
-    private View allDayCard;
-    private TextView tvAllDaySubtitle;
-    private TextView tvAllDayEnabledBadge;
-    private MaterialButton btnEnableAllDayMode;
-    private View rulesSection;
-    private TextView tvEmptyRules;
+    private View allDayHeader;
+    private View customHeader;
     private LinearLayout rulesContainer;
     private View btnAddRule;
     private TextView tvLeisureCountdown;
@@ -92,23 +74,13 @@ public class ScheduleNav extends Fragment {
         settingsDialogManager = new SettingsDialogManager(
                 requireContext(), new RelaxManager(requireContext()));
 
-        toggleMode = view.findViewById(R.id.toggle_schedule_mode);
-        tvStatusSummary = view.findViewById(R.id.tv_schedule_status_summary);
-        customInactiveBar = view.findViewById(R.id.ll_custom_inactive_bar);
-        btnEnableCustomMode = view.findViewById(R.id.btn_enable_custom_mode);
-        allDayCard = view.findViewById(R.id.card_schedule_all_day);
-        tvAllDaySubtitle = view.findViewById(R.id.tv_all_day_status_subtitle);
-        tvAllDayEnabledBadge = view.findViewById(R.id.tv_all_day_enabled_badge);
-        btnEnableAllDayMode = view.findViewById(R.id.btn_enable_all_day_mode);
-        rulesSection = view.findViewById(R.id.ll_schedule_rules_section);
-        tvEmptyRules = view.findViewById(R.id.tv_schedule_empty_rules);
+        allDayHeader = view.findViewById(R.id.mode_all_day);
+        customHeader = view.findViewById(R.id.mode_custom);
         rulesContainer = view.findViewById(R.id.ll_schedule_rules_container);
         btnAddRule = view.findViewById(R.id.btn_add_schedule_rule);
         tvLeisureCountdown = view.findViewById(R.id.tv_leisure_time_countdown);
 
-        viewingCustomTab = scheduleManager.isScheduleModeEnabled();
         bindListeners(view);
-        renderAll();
         return view;
     }
 
@@ -125,17 +97,14 @@ public class ScheduleNav extends Fragment {
     }
 
     private void bindListeners(View view) {
-        toggleMode.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
-            if (!isChecked || updatingModeToggle) {
-                return;
-            }
-            viewingCustomTab = (checkedId == R.id.btn_mode_custom);
-            renderAllDaySection();
-            rulesSection.setVisibility(viewingCustomTab ? View.VISIBLE : View.GONE);
-            refreshStatusSummary();
-        });
+        TextView allDayTitle = allDayHeader.findViewById(R.id.tv_mode_title);
+        allDayTitle.setText("全天管控");
+        TextView customTitle = customHeader.findViewById(R.id.tv_mode_title);
+        customTitle.setText("指定时段");
 
-        btnEnableAllDayMode.setOnClickListener(v -> {
+        View enableAllDay = allDayHeader.findViewById(R.id.btn_enable_mode);
+        enableAllDay.setContentDescription("启用全天管控");
+        enableAllDay.setOnClickListener(v -> {
             ScheduleConfig committed = scheduleManager.getCommittedConfig();
             if (!committed.isScheduleModeEnabled()) {
                 return;
@@ -146,155 +115,135 @@ public class ScheduleNav extends Fragment {
                     this::renderAll);
         });
 
-        btnEnableCustomMode.setOnClickListener(v -> {
+        customHeader.findViewById(R.id.btn_enable_mode).setOnClickListener(v -> {
             ScheduleConfig committed = scheduleManager.getCommittedConfig();
-            List<ScheduleRule> candidateRules = copyRules(committed.getRules());
-            int autoDisabled = 0;
-            for (int i = 0; i < candidateRules.size(); i++) {
-                if (candidateRules.get(i).isEnabled()) {
-                    autoDisabled += ScheduleManager.disableOverlappingEnabledRules(candidateRules, i);
-                }
+            if (committed.getRules().isEmpty()) {
+                addRule();
+            } else if (committed.getEnabledValidRuleCount() > 0) {
+                enableCustomMode(committed);
             }
-            String message = autoDisabled > 0
-                    ? "指定时段已生效，已自动关闭重叠时段"
-                    : "指定时段已生效";
-            submitConfig(new ScheduleConfig(true, candidateRules), message, this::renderAll);
         });
-
-        btnAddRule.setOnClickListener(v -> {
-            List<ScheduleRule> currentRules = scheduleManager.getRules();
-            if (currentRules.size() >= ScheduleManager.MAX_RULES) {
-                UiFeedback.show(requireContext(), "最多添加 " + ScheduleManager.MAX_RULES + " 个时段");
-                return;
-            }
-            ScheduleRule newRule = new ScheduleRule(
-                    UUID.randomUUID().toString(),
-                    ScheduleRule.DEFAULT_START_MINUTE,
-                    ScheduleRule.DEFAULT_END_MINUTE,
-                    ScheduleManager.suggestDefaultDaysMask(currentRules),
-                    true);
-            showRuleEditDialog(newRule, -1);
-        });
-
+        btnAddRule.setOnClickListener(v -> addRule());
         view.findViewById(R.id.btn_leisure_time).setOnClickListener(v ->
                 settingsDialogManager.showLeisureTimeDialog(getViewLifecycleOwner()));
     }
 
-    private void renderAll() {
-        updatingModeToggle = true;
-        toggleMode.check(viewingCustomTab ? R.id.btn_mode_custom : R.id.btn_mode_all_day);
-        updatingModeToggle = false;
-        renderAllDaySection();
-        refreshStatusSummary();
-        renderRulesSection();
+    private void enableCustomMode(ScheduleConfig committed) {
+        List<ScheduleRule> candidateRules = copyRules(committed.getRules());
+        int autoDisabled = 0;
+        for (int i = 0; i < candidateRules.size(); i++) {
+            if (candidateRules.get(i).isEnabled()) {
+                autoDisabled += ScheduleManager.disableOverlappingEnabledRules(candidateRules, i);
+            }
+        }
+        String message = autoDisabled > 0
+                ? "已启用指定时段，已自动取消重叠时段"
+                : "已启用指定时段";
+        submitConfig(new ScheduleConfig(true, candidateRules), message, this::renderAll);
     }
 
-    private void renderAllDaySection() {
-        allDayCard.setVisibility(viewingCustomTab ? View.GONE : View.VISIBLE);
-        if (viewingCustomTab) {
+    private void addRule() {
+        List<ScheduleRule> currentRules = scheduleManager.getRules();
+        if (currentRules.size() >= ScheduleManager.MAX_RULES) {
+            UiFeedback.show(requireContext(), "最多添加 " + ScheduleManager.MAX_RULES + " 个时段");
             return;
         }
-        // 以实际生效结果为准：选了指定时段但所有时段均已关闭时，同样按全天管控生效
-        boolean allDayActive = !scheduleManager.isEffectiveScheduleModeEnabled();
-        if (allDayActive) {
-            tvAllDaySubtitle.setText("全天 24 小时防沉迷生效中");
-            tvAllDaySubtitle.setTextColor(
-                    ContextCompat.getColor(requireContext(), R.color.provider_status_success));
-            tvAllDayEnabledBadge.setVisibility(View.VISIBLE);
-            btnEnableAllDayMode.setVisibility(View.GONE);
+        ScheduleRule newRule = new ScheduleRule(
+                UUID.randomUUID().toString(),
+                ScheduleRule.DEFAULT_START_MINUTE,
+                ScheduleRule.DEFAULT_END_MINUTE,
+                ScheduleManager.suggestDefaultDaysMask(currentRules),
+                true);
+        showRuleEditDialog(newRule, -1);
+    }
+
+    private void renderAll() {
+        ScheduleConfig config = scheduleManager.getCommittedConfig();
+        boolean custom = config.hasEffectiveSchedule();
+        List<ScheduleRule> rules = config.getRules();
+        renderModeHeader(allDayHeader, !custom);
+        renderModeHeader(customHeader, custom);
+        TextView allDaySummary = allDayHeader.findViewById(R.id.tv_mode_summary);
+        allDaySummary.setText(custom ? "每天 24 小时" : "每天 24 小时生效");
+        statusHandler.removeCallbacks(statusRefreshRunnable);
+        if (custom) {
+            refreshStatusSummary();
         } else {
-            tvAllDaySubtitle.setText("全天 24 小时防沉迷");
-            tvAllDaySubtitle.setTextColor(
-                    ContextCompat.getColor(requireContext(), R.color.text_secondary));
-            tvAllDayEnabledBadge.setVisibility(View.GONE);
-            btnEnableAllDayMode.setVisibility(View.VISIBLE);
+            renderCustomSetup(config, rules.isEmpty());
+        }
+        renderRulesSection(rules, custom);
+    }
+
+    private void renderModeHeader(View header, boolean current) {
+        header.setBackgroundColor(requireContext().getColor(
+                current ? R.color.brand_primary_container : R.color.bg_card));
+        TextView summary = header.findViewById(R.id.tv_mode_summary);
+        summary.setTextColor(requireContext().getColor(
+                current ? R.color.brand_on_primary_container : R.color.text_secondary));
+        header.findViewById(R.id.tv_current_mode).setVisibility(current ? View.VISIBLE : View.GONE);
+        header.findViewById(R.id.btn_enable_mode).setVisibility(current ? View.GONE : View.VISIBLE);
+    }
+
+    private void renderCustomSetup(ScheduleConfig config, boolean empty) {
+        TextView summary = customHeader.findViewById(R.id.tv_mode_summary);
+        MaterialButton enable = customHeader.findViewById(R.id.btn_enable_mode);
+        int selected = config.getEnabledValidRuleCount();
+        if (empty) {
+            summary.setText("仅在所选时段内管控");
+            enable.setText("添加并启用");
+            enable.setContentDescription("添加并启用指定时段");
+        } else if (selected == 0) {
+            // 时段全关时实际按全天管控，但保留的模式开关决定了重新勾选时是否自动启用。
+            summary.setText(config.isScheduleModeEnabled()
+                    ? "勾选时段后自动启用" : "请先勾选要使用的时段");
+            enable.setVisibility(View.GONE);
+        } else {
+            summary.setText("已选 " + selected + " 个时段，启用后生效");
+            enable.setText("启用");
+            enable.setContentDescription("启用指定时段");
         }
     }
 
     private void refreshStatusSummary() {
-        if (!isAdded() || tvStatusSummary == null || customInactiveBar == null) {
-            return;
-        }
-        if (!viewingCustomTab) {
-            customInactiveBar.setVisibility(View.GONE);
-            if (scheduleManager.isEffectiveScheduleModeEnabled()) {
-                tvStatusSummary.setText("未启用 · 当前为指定时段模式");
-                tvStatusSummary.setTextColor(
-                        ContextCompat.getColor(requireContext(), R.color.text_secondary));
-                tvStatusSummary.setVisibility(View.VISIBLE);
-            } else {
-                tvStatusSummary.setVisibility(View.GONE);
-            }
-            return;
-        }
-        if (!scheduleManager.isScheduleModeEnabled()) {
-            if (scheduleManager.getRules().isEmpty()) {
-                customInactiveBar.setVisibility(View.GONE);
-                tvStatusSummary.setText("未启用 · 添加时段后生效");
-                tvStatusSummary.setTextColor(
-                        ContextCompat.getColor(requireContext(), R.color.text_secondary));
-                tvStatusSummary.setVisibility(View.VISIBLE);
-            } else {
-                tvStatusSummary.setVisibility(View.GONE);
-                customInactiveBar.setVisibility(View.VISIBLE);
-            }
-            return;
-        }
-        customInactiveBar.setVisibility(View.GONE);
         long now = System.currentTimeMillis();
-        boolean effective = scheduleManager.isEffectiveScheduleModeEnabled();
-        boolean active = scheduleManager.isAntiAddictionActiveAt(now);
-        tvStatusSummary.setText(scheduleManager.formatActiveStatusSummary(now));
-        tvStatusSummary.setTextColor(ContextCompat.getColor(
-                requireContext(),
-                (effective && active) ? R.color.provider_status_success : R.color.text_secondary));
-        tvStatusSummary.setVisibility(View.VISIBLE);
+        TextView summary = customHeader.findViewById(R.id.tv_mode_summary);
+        summary.setText(scheduleManager.formatActiveStatusSummary(now));
+        // 与规则的整分边界对齐，避免时段开始或结束后状态滞后。
+        if (isResumed()) {
+            statusHandler.postDelayed(statusRefreshRunnable, MINUTE_MS - now % MINUTE_MS);
+        }
     }
 
-    private void renderRulesSection() {
-        rulesSection.setVisibility(viewingCustomTab ? View.VISIBLE : View.GONE);
+    private void renderRulesSection(List<ScheduleRule> rules, boolean custom) {
         rulesContainer.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        for (int i = 0; i < rules.size(); i++) {
+            final int index = i;
+            ScheduleRule rule = rules.get(i);
+            View card = inflater.inflate(R.layout.item_schedule_rule, rulesContainer, false);
+            TextView timeRange = card.findViewById(R.id.tv_rule_time_range);
+            TextView daysSummary = card.findViewById(R.id.tv_rule_days_summary);
+            MaterialCheckBox checkbox = card.findViewById(R.id.checkbox_rule);
 
-        List<ScheduleRule> rules = scheduleManager.getRules();
-        if (rules.isEmpty()) {
-            tvEmptyRules.setVisibility(View.VISIBLE);
-        } else {
-            tvEmptyRules.setVisibility(View.GONE);
-            LayoutInflater inflater = LayoutInflater.from(requireContext());
-            for (int i = 0; i < rules.size(); i++) {
-                final int index = i;
-                ScheduleRule rule = rules.get(i);
-                View card = inflater.inflate(R.layout.item_schedule_rule, rulesContainer, false);
-
-                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) card.getLayoutParams();
-                lp.topMargin = i == 0 ? 0 : dp(12);
-
-                TextView tvTimeRange = card.findViewById(R.id.tv_rule_time_range);
-                TextView tvDaysSummary = card.findViewById(R.id.tv_rule_days_summary);
-                ToggleButton toggle = card.findViewById(R.id.toggle_rule_enabled);
-
-                tvTimeRange.setText(rule.formatTimeRange());
-                tvDaysSummary.setText(rule.formatDaysSummary());
-                applyCardAlpha(tvTimeRange, tvDaysSummary, rule.isEnabled());
-
-                toggle.setOnCheckedChangeListener(null);
-                toggle.setChecked(rule.isEnabled());
-                toggle.setOnCheckedChangeListener((buttonView, isChecked) ->
-                        handleRuleToggle(index, isChecked));
-
-                card.setOnClickListener(v ->
-                        showRuleEditDialog(new ScheduleRule(rule), index));
-                card.setOnLongClickListener(v -> {
-                    confirmDeleteRule(index, rule);
-                    return true;
-                });
-
-                rulesContainer.addView(card);
+            timeRange.setText(rule.formatTimeRange());
+            daysSummary.setText(rule.formatDaysSummary());
+            if (!custom || !rule.isEnabled()) {
+                timeRange.setTextColor(requireContext().getColor(R.color.text_secondary));
             }
-        }
+            checkbox.setContentDescription("选用" + daysSummary.getText() + " " + timeRange.getText());
+            checkbox.setChecked(rule.isEnabled());
+            checkbox.setOnCheckedChangeListener((buttonView, isChecked) ->
+                    handleRuleToggle(index, isChecked));
 
-        btnAddRule.setVisibility(
-                rules.size() < ScheduleManager.MAX_RULES ? View.VISIBLE : View.GONE);
+            card.setOnClickListener(v -> showRuleEditDialog(new ScheduleRule(rule), index));
+            card.setOnLongClickListener(v -> {
+                confirmDeleteRule(index, rule);
+                return true;
+            });
+            rulesContainer.addView(card);
+        }
+        btnAddRule.setVisibility(!rules.isEmpty() && rules.size() < ScheduleManager.MAX_RULES
+                ? View.VISIBLE : View.GONE);
     }
 
     private void handleRuleToggle(int index, boolean isChecked) {
@@ -312,35 +261,26 @@ public class ScheduleNav extends Fragment {
         boolean targetModeEnabled = committed.isScheduleModeEnabled();
         ScheduleConfig candidateConfig = new ScheduleConfig(targetModeEnabled, candidateRules);
         String message;
-        if (!targetModeEnabled) {
-            if (autoDisabled > 0) {
-                message = "已自动关闭重叠时段";
-            } else {
-                message = isChecked ? "已开启时段（启用指定时段后生效）" : "已关闭时段";
-            }
-        } else if (!candidateConfig.hasEffectiveSchedule()) {
-            message = "未开启时段，当前按全天管控";
+        if (targetModeEnabled && !candidateConfig.hasEffectiveSchedule()) {
+            message = "未选用时段，已切回全天管控";
         } else if (autoDisabled > 0) {
-            message = "已开启时段，并自动关闭重叠时段";
+            message = "已选用时段，已自动取消重叠时段";
+        } else if (isChecked && !targetModeEnabled) {
+            message = "已勾选，启用指定时段后生效";
+        } else if (isChecked && !committed.hasEffectiveSchedule()) {
+            message = "已启用指定时段";
         } else {
-            message = isChecked ? "已开启时段" : "已关闭时段";
+            message = isChecked ? "已选用时段" : "已取消勾选";
         }
         submitConfig(candidateConfig, message, this::renderAll);
     }
 
-    private void applyCardAlpha(TextView timeRange, TextView daysSummary, boolean enabled) {
-        float alpha = enabled ? 1f : 0.4f;
-        timeRange.setAlpha(alpha);
-        daysSummary.setAlpha(alpha);
-    }
-
     private void confirmDeleteRule(int index, ScheduleRule rule) {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("删除时段")
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
                 .setMessage(rule.formatTimeRange() + "（" + rule.formatDaysSummary() + "），确定删除？")
                 .setNegativeButton("取消", null)
-                .setPositiveButton("删除", (dialog, which) -> deleteRuleAt(index))
-                .show();
+                .setPositiveButton("删除", (dialog, which) -> deleteRuleAt(index));
+        DialogHeaderHelper.createClosable(builder, "删除时段").show();
     }
 
     private void deleteRuleAt(int index) {
@@ -427,7 +367,6 @@ public class ScheduleNav extends Fragment {
         syncLabels.run();
 
         AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
-                .setTitle(replaceIndex >= 0 ? "编辑时段" : "添加时段")
                 .setView(dialogView)
                 .setPositiveButton("确定", null)
                 .setNegativeButton("取消", null);
@@ -435,7 +374,8 @@ public class ScheduleNav extends Fragment {
             builder.setNeutralButton("删除", (d, w) -> deleteRuleAt(replaceIndex));
         }
 
-        AlertDialog dialog = builder.create();
+        AlertDialog dialog = DialogHeaderHelper.createClosable(
+                builder, replaceIndex >= 0 ? "编辑时段" : "添加时段");
         dialog.setOnShowListener(ignored -> {
             if (replaceIndex >= 0) {
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
@@ -493,7 +433,7 @@ public class ScheduleNav extends Fragment {
                     message = replaceIndex >= 0 ? "已更新时段" : "已添加时段";
                 } else if (wasEmpty) {
                     targetModeEnabled = true;
-                    message = "指定时段已生效";
+                    message = "已启用指定时段";
                     cancelCallback = () -> {
                         scheduleManager.commitConfig(new ScheduleConfig(false, candidateRules));
                         renderAll();
@@ -635,7 +575,7 @@ public class ScheduleNav extends Fragment {
             } else if (!config.hasEffectiveSchedule()) {
                 message = "已保存（未开启时段，按全天管控）";
             } else {
-                message = "指定时段已生效";
+                message = "已启用指定时段";
             }
         }
         UiFeedback.show(requireContext(), message);
@@ -669,10 +609,8 @@ public class ScheduleNav extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        refreshStatusSummary();
+        renderAll();
         updateLeisureCountdown();
-        statusHandler.removeCallbacks(statusRefreshRunnable);
-        statusHandler.postDelayed(statusRefreshRunnable, STATUS_REFRESH_INTERVAL_MS);
     }
 
     @Override
@@ -686,16 +624,8 @@ public class ScheduleNav extends Fragment {
     public void onDestroyView() {
         statusHandler.removeCallbacks(statusRefreshRunnable);
         leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
-        toggleMode = null;
-        tvStatusSummary = null;
-        customInactiveBar = null;
-        btnEnableCustomMode = null;
-        allDayCard = null;
-        tvAllDaySubtitle = null;
-        tvAllDayEnabledBadge = null;
-        btnEnableAllDayMode = null;
-        rulesSection = null;
-        tvEmptyRules = null;
+        allDayHeader = null;
+        customHeader = null;
         rulesContainer = null;
         btnAddRule = null;
         tvLeisureCountdown = null;

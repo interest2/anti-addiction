@@ -8,7 +8,6 @@ import com.book.mask.config.Share;
 import com.book.mask.util.DateUtils;
 import com.tencent.mmkv.MMKV;
 
-import java.util.Calendar;
 import java.util.List;
 
 /**
@@ -17,7 +16,6 @@ import java.util.List;
  */
 public class RelaxManager {
     private static final String TAG = "RelaxManager";
-    private static final int EIGHT_PM_HOUR = 20;
     private static final long CLOCK_ROLLBACK_TOLERANCE_MS = 5_000L;
     public static final int MIN_VALID_INTERVAL_SECONDS = 30;
     public static final int MAX_VALID_INTERVAL_SECONDS = 1800;
@@ -145,8 +143,7 @@ public class RelaxManager {
      */
     public int getEffectiveAppInterval(CustomApp app) {
         int interval = getAppInterval(app);
-        if (isAppRelaxedMode(app)
-                && getAppRelaxedCloseCount(app) >= getEffectiveRelaxedLimitCount(app)) {
+        if (isRelaxedInterval(interval) && getEffectiveRelaxedRemainingCount(app) <= 0) {
             return getMaxStrictInterval();
         }
         return interval;
@@ -156,65 +153,77 @@ public class RelaxManager {
      * 当前是否处于时段模式且当日有效管控总时长 ≤ 4 小时（此时单 APP 宽松次数临时上限为 1 次）。
      */
     public boolean isShortScheduleClampedToday() {
-        return scheduleManager.isShortScheduleActiveToday();
+        return isShortScheduleClampedAt(System.currentTimeMillis());
+    }
+
+    private boolean isShortScheduleClampedAt(long nowMillis) {
+        return scheduleManager.isShortScheduleActiveToday(nowMillis);
     }
 
     /**
-     * 计算指定 APP 今日实际生效的宽松次数上限（不改写用户持久化的原配置）。
-     * 叠加两项规则：短时段日（1..240 分钟）钳位为最多 1 次；20:00 后按非破坏性结算上限收敛。
+     * 计算指定 APP 当前额度日实际生效的宽松次数上限（不改写用户持久化的原配置）。
+     * 叠加两项规则：短时段日（1..240 分钟）钳位为最多 1 次；20:00 ~ 次日 03:00 按非破坏性结算上限收敛。
      */
     public int getEffectiveRelaxedLimitCount(CustomApp app) {
+        return getEffectiveRelaxedLimitCountAt(app, System.currentTimeMillis());
+    }
+
+    private int getEffectiveRelaxedLimitCountAt(CustomApp app, long nowMillis) {
         if (app == null || app.getPackageName() == null) {
             return 1;
         }
         int baseLimit = CustomApp.clampRelaxedLimitCount(app.getRelaxedLimitCount());
-        if (isShortScheduleClampedToday()) {
+        if (isShortScheduleClampedAt(nowMillis)) {
             baseLimit = Math.min(baseLimit, 1);
         }
-        if (isAfterEightPm(System.currentTimeMillis())) {
-            int capLimit = ensureEightPmCapSettled(app, baseLimit);
+        if (DateUtils.isInEveningQuotaCapWindow(nowMillis)) {
+            String quotaDate = DateUtils.getQuotaDate(nowMillis);
+            int capLimit = ensureEightPmCapSettled(app, baseLimit, quotaDate);
             baseLimit = Math.min(baseLimit, capLimit);
         }
         return Math.max(0, baseLimit);
     }
 
     /**
-     * 计算指定 APP 今日剩余的宽松次数（基于有效上限扣除今日已用次数）。
+     * 计算指定 APP 当前额度日剩余的宽松次数（基于有效上限扣除当前额度日已用次数）。
      */
     public int getEffectiveRelaxedRemainingCount(CustomApp app) {
         if (app == null || app.getPackageName() == null) {
             return 0;
         }
-        int limit = getEffectiveRelaxedLimitCount(app);
-        int used = getAppRelaxedCloseCount(app);
+        long now = System.currentTimeMillis();
+        int limit = getEffectiveRelaxedLimitCountAt(app, now);
+        int used = getAppRelaxedCloseCountOn(app, DateUtils.getQuotaDate(now));
         return Math.max(0, limit - used);
     }
 
     /**
-     * 在 20:00 后为所有 APP 执行非破坏性上限收敛结算。
+     * 在晚间窗口（20:00 ~ 次日 03:00）内为所有 APP 执行非破坏性上限收敛结算。
      *
-     * @return 是否有任意 APP 本次新写入了 20:00 上限记录
+     * @return 是否有任意 APP 本次新写入了当前额度日的晚间上限记录
      */
     public boolean settleAfterEightPmForAllApps(List<CustomApp> apps) {
-        if (apps == null || !isAfterEightPm(System.currentTimeMillis())) {
+        long now = System.currentTimeMillis();
+        if (apps == null || !DateUtils.isInEveningQuotaCapWindow(now)) {
             return false;
         }
         boolean anyChanged = false;
-        String today = DateUtils.getCurrentDate();
+        String quotaDate = DateUtils.getQuotaDate(now);
+        boolean shortClamped = isShortScheduleClampedAt(now);
         for (CustomApp app : apps) {
             if (app == null || app.getPackageName() == null) {
                 continue;
             }
             String capDateKey = KEY_EIGHT_PM_CAP_DATE + app.getPackageName();
-            if (today.equals(mmkv.getString(capDateKey, ""))) {
+            if (quotaDate.equals(mmkv.getString(capDateKey, ""))) {
                 continue;
             }
             int baseLimit = CustomApp.clampRelaxedLimitCount(app.getRelaxedLimitCount());
-            if (isShortScheduleClampedToday()) {
+            if (shortClamped) {
                 baseLimit = Math.min(baseLimit, 1);
             }
-            int beforeRemaining = Math.max(0, baseLimit - getAppRelaxedCloseCount(app));
-            ensureEightPmCapSettled(app, baseLimit);
+            int beforeRemaining = Math.max(0, baseLimit - getAppRelaxedCloseCountOn(app, quotaDate));
+            ensureEightPmCapSettled(app, baseLimit, quotaDate);
             if (beforeRemaining > 1) {
                 anyChanged = true;
             }
@@ -222,28 +231,21 @@ public class RelaxManager {
         return anyChanged;
     }
 
-    private int ensureEightPmCapSettled(CustomApp app, int currentBaseLimit) {
+    private int ensureEightPmCapSettled(CustomApp app, int currentBaseLimit, String quotaDate) {
         String pkg = app.getPackageName();
-        String today = DateUtils.getCurrentDate();
         String capDateKey = KEY_EIGHT_PM_CAP_DATE + pkg;
         String capLimitKey = KEY_EIGHT_PM_CAP_LIMIT + pkg;
-        if (today.equals(mmkv.getString(capDateKey, ""))) {
+        if (quotaDate.equals(mmkv.getString(capDateKey, ""))) {
             return mmkv.getInt(capLimitKey, currentBaseLimit);
         }
-        int used = getAppRelaxedCloseCount(app);
+        int used = getAppRelaxedCloseCountOn(app, quotaDate);
         int remaining = Math.max(0, currentBaseLimit - used);
-        // 若 20:00 时剩余超过 1 次，将今日上限非破坏性地压至 used + 1（使剩余正好为 1）；否则保持原上限
+        // 若晚间结算时剩余超过 1 次，将当前额度日上限非破坏性地压至 used + 1（使剩余正好为 1）；否则保持原上限
         int settledCap = remaining > 1 ? (used + 1) : currentBaseLimit;
-        mmkv.putString(capDateKey, today)
+        mmkv.putString(capDateKey, quotaDate)
                 .putInt(capLimitKey, settledCap)
                 .commit();
         return settledCap;
-    }
-
-    private static boolean isAfterEightPm(long nowMillis) {
-        Calendar cal = Calendar.getInstance();
-        cal.setTimeInMillis(nowMillis);
-        return cal.get(Calendar.HOUR_OF_DAY) >= EIGHT_PM_HOUR;
     }
 
     /**
@@ -270,13 +272,13 @@ public class RelaxManager {
     }
 
     /**
-     * 增加指定APP的宽松版关闭次数，并处理每日重置
+     * 增加指定APP的宽松版关闭次数，并处理每日重置（凌晨 03:00）
      */
     public void incrementAppRelaxedCloseCount(CustomApp app) {
         String packageName = app.getPackageName();
         if (packageName == null) return;
         
-        String currentDate = DateUtils.getCurrentDate();
+        String currentDate = DateUtils.getQuotaDate();
         String countKey = KEY_RELAXED_CLOSE_COUNT + packageName;
         String dateKey = KEY_LAST_RELAXED_CLOSE_DATE + packageName;
         String lastDate = mmkv.getString(dateKey, "");
@@ -284,10 +286,10 @@ public class RelaxManager {
         int count = mmkv.getInt(countKey, 0);
 
         if (currentDate.equals(lastDate)) {
-            // 是同一天，计数+1
+            // 是同一额度日，计数+1
             count++;
         } else {
-            // 是新的一天，重置为1
+            // 是新的额度日，重置为1
             count = 1;
         }
 
@@ -295,23 +297,26 @@ public class RelaxManager {
              .putString(dateKey, currentDate)
              .commit();
         
-        android.util.Log.d("SettingsManager", "APP " + packageName + " 宽松版关闭次数增加. 当前次数: " + count + " 日期: " + currentDate);
+        android.util.Log.d("SettingsManager", "APP " + packageName + " 宽松版关闭次数增加. 当前次数: " + count + " 额度日期: " + currentDate);
     }
     
     /**
-     * 获取指定APP今天的宽松版关闭次数
+     * 获取指定APP当前额度日的宽松版关闭次数
      */
     public int getAppRelaxedCloseCount(CustomApp app) {
-        String currentDate = DateUtils.getCurrentDate();
+        return getAppRelaxedCloseCountOn(app, DateUtils.getQuotaDate());
+    }
+
+    private int getAppRelaxedCloseCountOn(CustomApp app, String quotaDate) {
         String countKey = KEY_RELAXED_CLOSE_COUNT + app.getPackageName();
         String dateKey = KEY_LAST_RELAXED_CLOSE_DATE + app.getPackageName();
         String lastDate = mmkv.getString(dateKey, "");
         
-        if (currentDate.equals(lastDate)) {
+        if (quotaDate.equals(lastDate)) {
             return mmkv.getInt(countKey, 0);
         }
         
-        // 如果不是同一天，返回0
+        // 如果不是同一额度日，返回0
         return 0;
     }
     
@@ -319,7 +324,7 @@ public class RelaxManager {
      * 设置指定APP的宽松版关闭次数
      */
     public void setAppRelaxedCloseCount(CustomApp app, int count) {
-        String currentDate = DateUtils.getCurrentDate();
+        String currentDate = DateUtils.getQuotaDate();
         String countKey = KEY_RELAXED_CLOSE_COUNT + app.getPackageName();
         String dateKey = KEY_LAST_RELAXED_CLOSE_DATE + app.getPackageName();
         mmkv.putInt(countKey, count)
@@ -342,41 +347,53 @@ public class RelaxManager {
         String packageName = app == null ? null : app.getPackageName();
         if (packageName == null) return;
 
-        settlePendingStrictResetIfExpired(app);
+        settlePendingStrictReset(packageName);
         String timeKey = KEY_LAST_CLOSE_TIME + packageName;
         String intervalKey = KEY_LAST_CLOSE_INTERVAL + packageName;
         String resetRelaxedKey = KEY_LAST_CLOSE_RESET_RELAXED + packageName;
         long currentTime = System.currentTimeMillis();
-        /* 这里是分别对 2 个 key 进行设置 */
+        /* 立即将仍处于宽松档的后续解禁时长切回严格档最长时长，消除延迟标记窗口 */
         mmkv.putLong(timeKey, currentTime)
             .putInt(intervalKey, intervalSeconds)
-            .putBoolean(resetRelaxedKey, resetRelaxedOnExpire && isRelaxedInterval(intervalSeconds))
-            .commit();
+            .putBoolean(resetRelaxedKey, false);
+        if (resetRelaxedOnExpire && isRelaxedInterval(intervalSeconds)) {
+            int storedInterval = mmkv.getInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval());
+            if (isRelaxedInterval(storedInterval)) {
+                mmkv.putInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval());
+            }
+        }
+        mmkv.commit();
         android.util.Log.d("SettingsManager", "记录APP " + packageName + " 关闭时间: " + formatTime(currentTime) + ", 使用间隔: " + intervalSeconds + "秒");
     }
 
     /**
-     * 若上次普通宽松解禁已到期，但因进程重建或休眠错过了内存定时器，则在此补齐“切回严格档最长时长”。
+     * 按包名立即结算历史遗留的“待切回严格档最长时长”标记。
+     * 因正在生效的解禁倒计时仅依赖 {@link #KEY_LAST_CLOSE_INTERVAL}，此处无需等待倒计时到期。
      */
-    public boolean settlePendingStrictResetIfExpired(CustomApp app) {
-        if (app == null || app.getPackageName() == null) {
+    public boolean settlePendingStrictReset(String packageName) {
+        if (packageName == null || packageName.isEmpty()) {
             return false;
         }
-        if (getRecordedRemainingTime(app) > 0) {
-            return false;
-        }
-        String packageName = app.getPackageName();
         String resetRelaxedKey = KEY_LAST_CLOSE_RESET_RELAXED + packageName;
         if (!mmkv.getBoolean(resetRelaxedKey, false)) {
             return false;
         }
-        mmkv.putBoolean(resetRelaxedKey, false).commit();
         int storedInterval = mmkv.getInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval());
         if (isRelaxedInterval(storedInterval)) {
-            setAppInterval(app, getMaxStrictInterval());
+            mmkv.putInt(KEY_SHOW_INTERVAL + packageName, getMaxStrictInterval())
+                .putBoolean(resetRelaxedKey, false)
+                .commit();
             return true;
         }
+        mmkv.putBoolean(resetRelaxedKey, false).commit();
         return false;
+    }
+
+    /**
+     * 若存在历史遗留的“待切回严格档最长时长”标记，则立即补齐结算。
+     */
+    public boolean settlePendingStrictResetIfExpired(CustomApp app) {
+        return app != null && settlePendingStrictReset(app.getPackageName());
     }
     
     /**
@@ -513,6 +530,11 @@ public class RelaxManager {
             return;
         }
         for (String key : allKeys) {
+            if (key.startsWith(KEY_LAST_CLOSE_RESET_RELAXED)) {
+                settlePendingStrictReset(key.substring(KEY_LAST_CLOSE_RESET_RELAXED.length()));
+            }
+        }
+        for (String key : allKeys) {
             if (key.startsWith(KEY_LAST_CLOSE_TIME)
                     || key.startsWith(KEY_LAST_CLOSE_INTERVAL)
                     || key.startsWith(KEY_LAST_CLOSE_RESET_RELAXED)) {
@@ -527,6 +549,7 @@ public class RelaxManager {
      */
     public void captureInto(AppSettingsSnapshot snapshot, String packageName) {
         if (packageName == null) return;
+        settlePendingStrictReset(packageName);
         Boolean monitoring = isAppMonitoringEnabled(packageName);
         if (monitoring != null) {
             snapshot.monitoringEnabled = monitoring;

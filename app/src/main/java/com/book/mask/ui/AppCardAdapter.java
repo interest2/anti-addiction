@@ -32,6 +32,8 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     private LeisureTimeManager leisureTimeManager;
     private final java.util.Map<String, Integer> displayedRemainingSecondsByPkg =
             new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> displayedRelaxedCountByPkg =
+            new java.util.HashMap<>();
     private OnAppCardClickListener listener;
     private OnMonitorToggleListener monitorListener;
     private OnEditClickListener editListener;
@@ -139,6 +141,7 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     public void updateData(List<CustomApp> newApps) {
         this.apps = newApps;
         displayedRemainingSecondsByPkg.clear();
+        displayedRelaxedCountByPkg.clear();
         notifyDataSetChanged();
     }
 
@@ -180,8 +183,12 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             long remainingTime = relaxManager.getAppRemainingTime(app);
             int currentSeconds = (remainingTime > 0 && !leisureActive)
                     ? (int) (remainingTime / 1000) : -1;
-            Integer previousSeconds = displayedRemainingSecondsByPkg.get(app.getPackageName());
-            if (previousSeconds == null || previousSeconds != currentSeconds) {
+            int currentRelaxedCount = relaxManager.getEffectiveRelaxedRemainingCount(app);
+            String pkg = app.getPackageName();
+            Integer previousSeconds = displayedRemainingSecondsByPkg.get(pkg);
+            Integer previousRelaxedCount = displayedRelaxedCountByPkg.get(pkg);
+            if (previousSeconds == null || previousSeconds != currentSeconds
+                    || previousRelaxedCount == null || previousRelaxedCount != currentRelaxedCount) {
                 notifyItemChanged(i, PAYLOAD_COUNTDOWN);
             }
         }
@@ -321,7 +328,9 @@ public class AppCardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
             int currentSeconds = (remainingTime > 0 && !leisureActive)
                     ? (int) (remainingTime / 1000) : -1;
-            displayedRemainingSecondsByPkg.put(app.getPackageName(), currentSeconds);
+            String pkg = app.getPackageName();
+            displayedRemainingSecondsByPkg.put(pkg, currentSeconds);
+            displayedRelaxedCountByPkg.put(pkg, remainingCount);
 
             if (remainingTime > 0 && !leisureActive) {
                 tvRemainingTime.setVisibility(View.VISIBLE);

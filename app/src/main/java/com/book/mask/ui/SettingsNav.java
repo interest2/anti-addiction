@@ -154,12 +154,11 @@ public class SettingsNav extends Fragment {
             android.util.Log.e(TAG, "加载打赏图片失败", e);
         }
         imageView.setAdjustViewBounds(true);
-        new android.app.AlertDialog.Builder(requireContext())
-                .setTitle(R.string.appreciate_dialog_title)
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(imageView)
                 .setNegativeButton("保存到本地", (dialog, which) -> saveAppreciateImage())
-                .setPositiveButton("关闭", null)
-                .show();
+                .setPositiveButton("关闭", null);
+        DialogHeaderHelper.createClosable(builder, R.string.appreciate_dialog_title).show();
     }
 
     private void saveAppreciateImage() {
@@ -242,10 +241,9 @@ public class SettingsNav extends Fragment {
         View dialogView = LayoutInflater.from(requireContext())
                 .inflate(R.layout.dialog_backup, null);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle(R.string.export_backup)
-                .setView(dialogView)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, R.string.export_backup);
 
         BackupManager backupManager = new BackupManager(requireContext());
         // 无密钥时仅提供「导出」；有密钥时提供「导出(含密钥) / 导出(不含密钥)」，并追加风险说明
@@ -410,10 +408,9 @@ public class SettingsNav extends Fragment {
         versionDetail.setText(buildVersionDetail());
         TextView releaseNotesHint = dialogView.findViewById(R.id.tv_release_notes_hint);
         enableUrlCopy(releaseNotesHint);
-        android.app.AlertDialog versionDialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle(R.string.version_update)
-                .setView(dialogView)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        android.app.AlertDialog versionDialog = DialogHeaderHelper.createClosable(builder, R.string.version_update);
         Button downloadButton = dialogView.findViewById(R.id.btn_latest_apk);
         downloadButton.setOnClickListener(v -> downloadLatestApk(
                 versionDialog,
@@ -438,10 +435,9 @@ public class SettingsNav extends Fragment {
             );
         }
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle(R.string.install_troubleshooting)
-                .setMessage(message)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setMessage(message);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, R.string.install_troubleshooting);
         dialog.setOnShowListener(ignored -> {
             TextView messageView = dialog.findViewById(android.R.id.message);
             if (messageView != null) {

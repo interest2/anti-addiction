@@ -5,8 +5,6 @@ import android.content.Context;
 import com.book.mask.util.DateUtils;
 import com.tencent.mmkv.MMKV;
 
-import java.util.Calendar;
-
 /**
  * 管理休闲时刻的配置、每日额度和运行状态。
  */
@@ -18,7 +16,6 @@ public class LeisureTimeManager {
     public static final int RELAXED_DAILY_TOTAL = 3;             // 每天总次数
     private static final long RELAXED_TRIGGER_COOLDOWN_MILLIS = 3 * 60 * 60_000L;
     private static final long CLOCK_ROLLBACK_TOLERANCE_MS = 5_000L;
-    private static final int EIGHT_PM_HOUR = 20;
 
     // 严格版固定档位：仅 2 分钟一档，每天最多 3 次
     public static final int STRICT_LEISURE_DURATION_MINUTES = 2;
@@ -35,7 +32,7 @@ public class LeisureTimeManager {
     static final String KEY_LEISURE_RELAXED_SHORT_MINUTES = "leisure_relaxed_short_minutes";
     static final String KEY_LEISURE_RELAXED_LARGE_USED = "leisure_relaxed_large_used";
     static final String KEY_LEISURE_RELAXED_SHORT_USED = "leisure_relaxed_short_used";
-    // 20:00 后非破坏性实时结算键：记录当天 20:00 首次结算时是否保留小档 1 次及后续已用次数
+    // 晚间（20:00 ~ 次日 03:00）非破坏性实时结算键：记录当前额度日首次晚间结算时是否保留小档 1 次及后续已用次数
     static final String KEY_LEISURE_EIGHT_PM_SETTLED_DATE =
             "leisure_eight_pm_settled_date";
     static final String KEY_LEISURE_POST_EIGHT_PM_SHORT_GRANTED =
@@ -184,23 +181,21 @@ public class LeisureTimeManager {
     }
 
     public int getLeisureUsedCountToday(LeisureMode mode) {
+        String quotaDate = DateUtils.getQuotaDate();
         if (mode == LeisureMode.RELAXED) {
-            return getLargeUsedCountToday() + getShortUsedCountToday();
+            return getLargeUsedCountOn(quotaDate) + getShortUsedCountOn(quotaDate);
         }
-        String lastUsedDate = mmkv.getString(
-                KEY_STRICT_LEISURE_LAST_USED_DATE, "");
-        if (!DateUtils.getCurrentDate().equals(lastUsedDate)) {
-            return 0;
-        }
-        return mmkv.getInt(KEY_STRICT_LEISURE_USED_COUNT, 0);
+        return getStrictUsedCountOn(quotaDate);
     }
 
     public int getLeisureRemainingCountToday(LeisureMode mode) {
+        long now = System.currentTimeMillis();
         if (mode == LeisureMode.RELAXED) {
-            return getLeisureLargeRemainingCountToday()
-                    + getLeisureShortRemainingCountToday();
+            return getLeisureLargeRemainingCountAt(now)
+                    + getLeisureShortRemainingCountAt(now);
         }
-        return Math.max(0, getLeisureDailyCount(mode) - getLeisureUsedCountToday(mode));
+        String quotaDate = DateUtils.getQuotaDate(now);
+        return Math.max(0, getDailyQuota(now).strictLimit - getStrictUsedCountOn(quotaDate));
     }
 
     /**
@@ -233,67 +228,77 @@ public class LeisureTimeManager {
         mmkv.putInt(tier.minutesKey, tier.clampMinutes(minutes)).commit();
     }
 
-    /** 宽松版大档今日剩余次数（受当日时段配额与 20:00 后实时收敛约束）。 */
+    /** 宽松版大档当前额度日剩余次数（受当日时段配额与 20:00 ~ 次日 03:00 晚间收敛约束）。 */
     public int getLeisureLargeRemainingCountToday() {
-        long now = System.currentTimeMillis();
-        if (isAfterEightPm(now)) {
-            return 0;
-        }
-        DailyLeisureQuota quota = getDailyQuota(now);
-        return Math.max(0, quota.relaxedLargeLimit - getLargeUsedCountToday());
+        return getLeisureLargeRemainingCountAt(System.currentTimeMillis());
     }
 
-    /** 宽松版小档今日剩余次数（受当日时段配额与 20:00 后实时收敛约束）。 */
+    private int getLeisureLargeRemainingCountAt(long nowMillis) {
+        if (DateUtils.isInEveningQuotaCapWindow(nowMillis)) {
+            return 0;
+        }
+        DailyLeisureQuota quota = getDailyQuota(nowMillis);
+        String quotaDate = DateUtils.getQuotaDate(nowMillis);
+        return Math.max(0, quota.relaxedLargeLimit - getLargeUsedCountOn(quotaDate));
+    }
+
+    /** 宽松版小档当前额度日剩余次数（受当日时段配额与 20:00 ~ 次日 03:00 晚间收敛约束）。 */
     public int getLeisureShortRemainingCountToday() {
-        long now = System.currentTimeMillis();
-        DailyLeisureQuota quota = getDailyQuota(now);
+        return getLeisureShortRemainingCountAt(System.currentTimeMillis());
+    }
+
+    private int getLeisureShortRemainingCountAt(long nowMillis) {
+        DailyLeisureQuota quota = getDailyQuota(nowMillis);
         if (quota.getRelaxedTotalLimit() <= 0) {
             return 0;
         }
-        if (isAfterEightPm(now)) {
-            int postUsed = isEightPmSettledToday()
+        String quotaDate = DateUtils.getQuotaDate(nowMillis);
+        if (DateUtils.isInEveningQuotaCapWindow(nowMillis)) {
+            int postUsed = isEightPmSettledOn(quotaDate)
                     ? mmkv.getInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, 0) : 0;
             if (postUsed >= 1) {
                 return 0;
             }
-            // 按当前实时 quota 与 20:00 前已用次数动态判断，避免切换全天/时段后被旧结算状态锁死
-            int usedBeforePostEightPm = Math.max(0, getLargeUsedCountToday() + getShortUsedCountToday() - postUsed);
+            // 按当前实时 quota 与晚间结算前已用次数动态判断，避免切换全天/时段后被旧结算状态锁死
+            int usedBeforePostEightPm = Math.max(
+                    0,
+                    getLargeUsedCountOn(quotaDate) + getShortUsedCountOn(quotaDate) - postUsed);
             if (usedBeforePostEightPm < quota.getRelaxedTotalLimit()) {
                 return 1;
             }
             return 0;
         }
-        return Math.max(0, quota.relaxedShortLimit - getShortUsedCountToday());
+        return Math.max(0, quota.relaxedShortLimit - getShortUsedCountOn(quotaDate));
     }
 
     /**
-     * 20 点后的宽松休闲额度实时结算（非破坏性，不覆写日间已用次数）。
-     * 只要当日配额允许宽松休闲且结算时尚有余额，就保留「小档 1 次」；大档 20 点后不可用。
+     * 晚间（20:00 ~ 次日 03:00）的宽松休闲额度实时结算（非破坏性，不覆写日间已用次数）。
+     * 只要当日配额允许宽松休闲且结算时尚有余额，就保留「小档 1 次」；大档在晚间窗口内不可用。
      *
-     * @return 本次调用是否新执行了当日 20:00 结算
+     * @return 本次调用是否新执行了当前额度日的晚间结算
      */
     public boolean resetRelaxedRemainingToShort() {
         synchronized (LeisureTimeManager.class) {
             long now = System.currentTimeMillis();
-            if (!isAfterEightPm(now) || isEightPmSettledToday()) {
+            String quotaDate = DateUtils.getQuotaDate(now);
+            if (!DateUtils.isInEveningQuotaCapWindow(now) || isEightPmSettledOn(quotaDate)) {
                 return false;
             }
-            ensureEightPmRelaxedSettled(now, getDailyQuota(now));
+            ensureEightPmRelaxedSettled(quotaDate, getDailyQuota(now));
             return true;
         }
     }
 
-    private boolean ensureEightPmRelaxedSettled(long nowMillis, DailyLeisureQuota quota) {
+    private boolean ensureEightPmRelaxedSettled(String quotaDate, DailyLeisureQuota quota) {
         synchronized (LeisureTimeManager.class) {
-            String today = DateUtils.getCurrentDate();
-            if (today.equals(mmkv.getString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, ""))) {
+            if (quotaDate.equals(mmkv.getString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, ""))) {
                 return mmkv.getBoolean(KEY_LEISURE_POST_EIGHT_PM_SHORT_GRANTED, false);
             }
             int remainingBeforeEightPm =
-                    Math.max(0, quota.relaxedLargeLimit - getLargeUsedCountToday())
-                            + Math.max(0, quota.relaxedShortLimit - getShortUsedCountToday());
+                    Math.max(0, quota.relaxedLargeLimit - getLargeUsedCountOn(quotaDate))
+                            + Math.max(0, quota.relaxedShortLimit - getShortUsedCountOn(quotaDate));
             boolean grantShort = quota.getRelaxedTotalLimit() > 0 && remainingBeforeEightPm > 0;
-            mmkv.putString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, today)
+            mmkv.putString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, quotaDate)
                     .putBoolean(KEY_LEISURE_POST_EIGHT_PM_SHORT_GRANTED, grantShort)
                     .putInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, 0)
                     .commit();
@@ -301,64 +306,65 @@ public class LeisureTimeManager {
         }
     }
 
-    private boolean isEightPmSettledToday() {
-        return DateUtils.getCurrentDate()
-                .equals(mmkv.getString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, ""));
-    }
-
-    private static boolean isAfterEightPm(long nowMillis) {
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTimeInMillis(nowMillis);
-        return calendar.get(Calendar.HOUR_OF_DAY) >= EIGHT_PM_HOUR;
+    private boolean isEightPmSettledOn(String quotaDate) {
+        return quotaDate.equals(mmkv.getString(KEY_LEISURE_EIGHT_PM_SETTLED_DATE, ""));
     }
 
     private LeisureTier resolveEffectiveRelaxedTierForNow() {
+        long now = System.currentTimeMillis();
         LeisureTier selected = getSelectedRelaxedTier();
-        if (isAfterEightPm(System.currentTimeMillis()) && getLeisureShortRemainingCountToday() > 0) {
+        int largeRemaining = getLeisureLargeRemainingCountAt(now);
+        int shortRemaining = getLeisureShortRemainingCountAt(now);
+        if (DateUtils.isInEveningQuotaCapWindow(now) && shortRemaining > 0) {
             return LeisureTier.SHORT;
         }
         if (selected == LeisureTier.LARGE
-                && getLeisureLargeRemainingCountToday() <= 0
-                && getLeisureShortRemainingCountToday() > 0) {
+                && largeRemaining <= 0
+                && shortRemaining > 0) {
             return LeisureTier.SHORT;
         }
         if (selected == LeisureTier.SHORT
-                && getLeisureShortRemainingCountToday() <= 0
-                && getLeisureLargeRemainingCountToday() > 0) {
+                && shortRemaining <= 0
+                && largeRemaining > 0) {
             return LeisureTier.LARGE;
         }
         return selected;
     }
 
-    private int getLargeUsedCountToday() {
-        return isTodayLeisureDate()
+    private int getLargeUsedCountOn(String quotaDate) {
+        return isQuotaDateMatched(KEY_LEISURE_LAST_USED_DATE, quotaDate)
                 ? mmkv.getInt(KEY_LEISURE_RELAXED_LARGE_USED, 0)
                 : 0;
     }
 
-    private int getShortUsedCountToday() {
-        return isTodayLeisureDate()
+    private int getShortUsedCountOn(String quotaDate) {
+        return isQuotaDateMatched(KEY_LEISURE_LAST_USED_DATE, quotaDate)
                 ? mmkv.getInt(KEY_LEISURE_RELAXED_SHORT_USED, 0)
                 : 0;
     }
 
-    private boolean isTodayLeisureDate() {
-        return DateUtils.getCurrentDate()
-                .equals(mmkv.getString(KEY_LEISURE_LAST_USED_DATE, ""));
+    private int getStrictUsedCountOn(String quotaDate) {
+        return isQuotaDateMatched(KEY_STRICT_LEISURE_LAST_USED_DATE, quotaDate)
+                ? mmkv.getInt(KEY_STRICT_LEISURE_USED_COUNT, 0)
+                : 0;
+    }
+
+    private boolean isQuotaDateMatched(String dateKey, String quotaDate) {
+        return quotaDate.equals(mmkv.getString(dateKey, ""));
     }
 
     /**
-     * 跨天后把两档已用次数一起清零，并把共用的日期推进到今天。
+     * 跨额度日（凌晨 03:00）后把两档已用次数一起清零，并把共用的日期推进到当前额度日。
      * 必须在写入任一档已用次数前调用：两档共用一个日期 key，若只清写入档、
-     * 另一档上次使用日的残留值会随日期推进被当成今日已用，凭空少掉次数。
+     * 另一档上一额度日的残留值会随日期推进被当成今日已用，凭空少掉次数。
      */
-    private void rolloverRelaxedCountsIfNewDay() {
-        if (isTodayLeisureDate()) {
+    private void rolloverRelaxedCountsIfNewDay(String quotaDate) {
+        if (isQuotaDateMatched(KEY_LEISURE_LAST_USED_DATE, quotaDate)) {
             return;
         }
         mmkv.putInt(KEY_LEISURE_RELAXED_LARGE_USED, 0)
                 .putInt(KEY_LEISURE_RELAXED_SHORT_USED, 0)
-                .putString(KEY_LEISURE_LAST_USED_DATE, DateUtils.getCurrentDate())
+                .putString(KEY_LEISURE_LAST_USED_DATE, quotaDate)
                 .commit();
     }
 
@@ -514,24 +520,29 @@ public class LeisureTimeManager {
             return null;
         }
         long now = System.currentTimeMillis();
+        String quotaDate = DateUtils.getQuotaDate(now);
         DailyLeisureQuota quota = getDailyQuota(now);
         if (quota.getRelaxedTotalLimit() <= 0) {
             mmkv.putBoolean(KEY_LEISURE_ARMED, false).commit();
             return null;
         }
 
-        boolean afterEightPm = isAfterEightPm(now);
+        boolean inEveningCap = DateUtils.isInEveningQuotaCapWindow(now);
         LeisureTier effectiveTier = tier != null ? tier : getSelectedRelaxedTier();
-        // 20 点后若此前已预备大档，自动降级为小档（若仍有小档余额）
-        if (afterEightPm && effectiveTier == LeisureTier.LARGE) {
+        // 晚间窗口（20:00 ~ 次日 03:00）若此前已预备大档，自动降级为小档（若仍有小档余额）
+        if (inEveningCap && effectiveTier == LeisureTier.LARGE) {
             effectiveTier = LeisureTier.SHORT;
         }
-        if (getRemainingCount(effectiveTier) <= 0) {
+        if (getRemainingCountAt(effectiveTier, now) <= 0) {
             mmkv.putBoolean(KEY_LEISURE_ARMED, false).commit();
             return null;
         }
 
-        rolloverRelaxedCountsIfNewDay();
+        if (inEveningCap) {
+            // 晚间首次未先打开主界面直接触发时，先落库当前额度日的晚间结算日期，避免后续计数被重置或读回 0
+            ensureEightPmRelaxedSettled(quotaDate, quota);
+        }
+        rolloverRelaxedCountsIfNewDay(quotaDate);
         int durationMinutes = getRelaxedTierMinutes(effectiveTier);
         String tierUsedKey = effectiveTier == LeisureTier.LARGE
                 ? KEY_LEISURE_RELAXED_LARGE_USED
@@ -543,8 +554,8 @@ public class LeisureTimeManager {
                         KEY_LEISURE_RELAXED_COOLDOWN_UNTIL,
                         now + RELAXED_TRIGGER_COOLDOWN_MILLIS)
                 .putBoolean(KEY_LEISURE_ARMED, false);
-        if (afterEightPm) {
-            int postUsed = isEightPmSettledToday()
+        if (inEveningCap) {
+            int postUsed = isEightPmSettledOn(quotaDate)
                     ? mmkv.getInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, 0) : 0;
             editor.putInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, postUsed + 1);
         }
@@ -552,24 +563,25 @@ public class LeisureTimeManager {
         return LeisureMode.RELAXED;
     }
 
-    private int getRemainingCount(LeisureTier tier) {
+    private int getRemainingCountAt(LeisureTier tier, long nowMillis) {
         return tier == LeisureTier.LARGE
-                ? getLeisureLargeRemainingCountToday()
-                : getLeisureShortRemainingCountToday();
+                ? getLeisureLargeRemainingCountAt(nowMillis)
+                : getLeisureShortRemainingCountAt(nowMillis);
     }
 
     private LeisureMode activateStrictLeisure() {
-        if (getLeisureRemainingCountToday(LeisureMode.STRICT) <= 0) {
+        long now = System.currentTimeMillis();
+        String quotaDate = DateUtils.getQuotaDate(now);
+        int strictUsedCount = getStrictUsedCountOn(quotaDate);
+        if (Math.max(0, getDailyQuota(now).strictLimit - strictUsedCount) <= 0) {
             mmkv.putBoolean(KEY_LEISURE_ARMED, false).commit();
             return null;
         }
-        int strictUsedCount = getLeisureUsedCountToday(LeisureMode.STRICT);
         mmkv.putInt(KEY_STRICT_LEISURE_USED_COUNT, strictUsedCount + 1)
-                .putString(KEY_STRICT_LEISURE_LAST_USED_DATE, DateUtils.getCurrentDate())
+                .putString(KEY_STRICT_LEISURE_LAST_USED_DATE, quotaDate)
                 .putLong(
                         KEY_STRICT_LEISURE_ACTIVE_UNTIL,
-                        System.currentTimeMillis()
-                                + getLeisureDurationMinutes(LeisureMode.STRICT) * 60_000L)
+                        now + getLeisureDurationMinutes(LeisureMode.STRICT) * 60_000L)
                 .putBoolean(KEY_LEISURE_ARMED, false)
                 .commit();
         return LeisureMode.STRICT;

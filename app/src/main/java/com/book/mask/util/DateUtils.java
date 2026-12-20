@@ -17,6 +17,11 @@ public class DateUtils {
 
     private static final String TAG = "DateUtils";
 
+    /** 每日免答题次数与各卡片宽松次数的重置时刻（凌晨 3 点）。 */
+    public static final int DAILY_QUOTA_RESET_HOUR = 3;
+    /** 晚间宽松额度收敛起始时刻（20 点，持续至次日 {@link #DAILY_QUOTA_RESET_HOUR} 点前）。 */
+    public static final int EVENING_QUOTA_CAP_START_HOUR = 20;
+
     // 日期前缀着色：目标剩余天数
     private static final int COLOR_ORANGE_RED = Color.parseColor("#FF5722");  // 橙红色：X 天 >= 10 时数字颜色
     private static final int COLOR_BRIGHT_RED = Color.parseColor("#FF1744");  // 鲜红色：X 天 < 10 时数字颜色（更紧急）
@@ -56,10 +61,52 @@ public class DateUtils {
 
 
     /**
-     * 获取当前日期字符串 "yyyy-MM-dd"
+     * 获取当前自然日日期字符串 "yyyy-MM-dd"（按 00:00 切换）。
      */
     public static String getCurrentDate() {
         return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(new java.util.Date());
+    }
+
+    /**
+     * 获取当前额度日日期字符串 "yyyy-MM-dd"（按凌晨 {@link #DAILY_QUOTA_RESET_HOUR}:00 切换）。
+     */
+    public static String getQuotaDate() {
+        return getQuotaDate(System.currentTimeMillis());
+    }
+
+    /**
+     * 获取指定时间戳所属的额度日日期字符串 "yyyy-MM-dd"（{@code [当日 03:00, 次日 03:00)} 归属当日）。
+     */
+    public static String getQuotaDate(long timeMillis) {
+        Calendar quotaStart = getQuotaDayStartCalendar(timeMillis);
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                .format(quotaStart.getTime());
+    }
+
+    /**
+     * 返回指定时间戳所属额度周期的起点 {@link Calendar}（当日或前一日的 {@code 03:00:00.000}）。
+     */
+    public static Calendar getQuotaDayStartCalendar(long timeMillis) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(timeMillis);
+        if (calendar.get(Calendar.HOUR_OF_DAY) < DAILY_QUOTA_RESET_HOUR) {
+            calendar.add(Calendar.DAY_OF_YEAR, -1);
+        }
+        calendar.set(Calendar.HOUR_OF_DAY, DAILY_QUOTA_RESET_HOUR);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar;
+    }
+
+    /**
+     * 判断指定时间戳是否处于当前额度周期的晚间宽松额度收敛窗口 {@code [20:00, 次日 03:00)}。
+     */
+    public static boolean isInEveningQuotaCapWindow(long timeMillis) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(timeMillis);
+        int hour = calendar.get(Calendar.HOUR_OF_DAY);
+        return hour >= EVENING_QUOTA_CAP_START_HOUR || hour < DAILY_QUOTA_RESET_HOUR;
     }
 
     /**

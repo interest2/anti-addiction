@@ -41,10 +41,9 @@ public final class SentinelWindowDialog {
 
         statusView.setText(buildStatusText(context, appSettingsManager));
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(R.string.sentinel_window_settings)
-                .setView(dialogView)
-                .create();
+        AlertDialog.Builder builder = new AlertDialog.Builder(context)
+                .setView(dialogView);
+        AlertDialog dialog = DialogHeaderHelper.createClosable(builder, R.string.sentinel_window_settings);
 
         modeGroup.setOnCheckedChangeListener((group, checkedId) -> {
             int newMode = AppSettingsManager.SENTINEL_MODE_ALWAYS_SCREEN_ON;

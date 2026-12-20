@@ -55,10 +55,9 @@ public final class MathChallengeDialog {
         Handler mainHandler = new Handler(Looper.getMainLooper());
         final boolean[] verified = {false};
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(title)
-                .setView(dialogView)
-                .create();
+        android.app.AlertDialog.Builder builder = new AlertDialog.Builder(context)
+                .setView(dialogView);
+        AlertDialog dialog = DialogHeaderHelper.createClosable(builder, title);
         dialog.setOnCancelListener(ignored -> {
             mainHandler.removeCallbacksAndMessages(null);
             if (!verified[0] && onCancelled != null) {
@@ -79,6 +78,7 @@ public final class MathChallengeDialog {
                     verified[0] = true;
                     submitButton.setEnabled(false);
                     cancelButton.setEnabled(false);
+                    DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
                     dialog.setCancelable(false);
                     dialog.setCanceledOnTouchOutside(false);
                     UiFeedback.showTemporaryText(

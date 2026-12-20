@@ -938,7 +938,7 @@ public class FloatingWindowManager {
         }
         TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
         if (delayHint != null) {
-            delayHint.setText("请等待 " + delaySeconds + " 秒后再关闭");
+            delayHint.setText(context.getString(R.string.close_delay_wait_hint, delaySeconds));
             delayHint.setTextColor(0xFFFFD54F);
             delayHint.setVisibility(View.VISIBLE);
         }
@@ -1018,7 +1018,7 @@ public class FloatingWindowManager {
         }
         TextView delayHint = floatingView.findViewById(R.id.tv_unblock_delay_hint);
         if (delayHint != null) {
-            delayHint.setText("请等待 " + delaySeconds + " 秒后再关闭");
+            delayHint.setText(context.getString(R.string.close_delay_wait_hint, delaySeconds));
             delayHint.setTextColor(0xFFFFD54F);
             delayHint.setVisibility(View.VISIBLE);
         }

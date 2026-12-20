@@ -203,12 +203,11 @@ public class GoalNav extends Fragment {
         inputParams.topMargin = dp8;
         content.addView(input, inputParams);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("输入自定义警示语")
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(content)
                 .setPositiveButton("确定", null)
-                .setNegativeButton("取消", null)
-                .create();
+                .setNegativeButton("取消", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "输入自定义警示语");
         dialog.setOnShowListener(ignored ->
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     input.setError(null);

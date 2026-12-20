@@ -5,16 +5,8 @@
     android:orientation="vertical"
     android:paddingStart="20dp"
     android:paddingEnd="20dp"
-    android:paddingTop="20dp"
+    android:paddingTop="4dp"
     android:paddingBottom="18dp">
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="包名日志"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:textColor="@color/text_title" />
 
     <TextView
         android:layout_width="match_parent"

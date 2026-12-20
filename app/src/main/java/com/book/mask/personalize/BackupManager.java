@@ -267,6 +267,7 @@ public class BackupManager {
         if (allKeys == null) {
             return byPackage;
         }
+        RelaxManager relaxManager = new RelaxManager(context);
         for (String key : allKeys) {
             if (AppSettingsManager.KEY_WECHAT_BLOCK_DELAY_SECONDS.equals(key)) {
                 perApp(byPackage, CustomAppManager.WECHAT_PACKAGE)
@@ -299,8 +300,11 @@ public class BackupManager {
                 perApp(byPackage, key.substring(PREFIX_MONITORING.length()))
                         .put("monitoringEnabled", settings.getBoolean(key, false));
             } else if (key.startsWith(PREFIX_SHOW_INTERVAL)) {
-                perApp(byPackage, key.substring(PREFIX_SHOW_INTERVAL.length()))
-                        .put("showInterval", settings.getInt(key, 0));
+                String pkg = key.substring(PREFIX_SHOW_INTERVAL.length());
+                relaxManager.settlePendingStrictReset(pkg);
+                perApp(byPackage, pkg)
+                        .put("showInterval",
+                                settings.getInt(key, RelaxManager.getMaxStrictInterval()));
             }
         }
         // 剔除孤儿包名：删除自定义 APP 但残留的每-APP 设置，不应污染备份。

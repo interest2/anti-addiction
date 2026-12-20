@@ -225,12 +225,11 @@ public class WallpaperSettingsNav extends Fragment {
     }
 
     private void showClearConfirmDialog() {
-        new android.app.AlertDialog.Builder(requireContext())
-                .setTitle(R.string.wallpaper_clear)
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setMessage("清除后，若本应用仍是当前桌面壁纸，桌面将只显示纯色背景。")
                 .setPositiveButton("清除", (dialog, which) -> clearPhoto())
-                .setNegativeButton("取消", null)
-                .show();
+                .setNegativeButton("取消", null);
+        DialogHeaderHelper.createClosable(builder, R.string.wallpaper_clear).show();
     }
 
     private void clearPhoto() {

@@ -320,10 +320,10 @@ public class HomeNav extends Fragment implements
         messageView.setMovementMethod(LinkMovementMethod.getInstance());
         messageView.setHighlightColor(android.graphics.Color.TRANSPARENT);
 
-        dialogHolder[0] = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("可选权限")
-                .setView(messageView)
-                .show();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(messageView);
+        dialogHolder[0] = DialogHeaderHelper.createClosable(builder, "可选权限");
+        dialogHolder[0].show();
         dialogHolder[0].setCanceledOnTouchOutside(true);
     }
 
@@ -393,10 +393,9 @@ public class HomeNav extends Fragment implements
         messageView.setMovementMethod(LinkMovementMethod.getInstance());
         messageView.setLinksClickable(true);
 
-        new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("允许后台活动")
-                .setView(messageView)
-                .show();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(messageView);
+        DialogHeaderHelper.createClosable(builder, "允许后台活动").show();
     }
 
     private void appendPermissionStatus(
@@ -473,9 +472,9 @@ public class HomeNav extends Fragment implements
         // 已选应用（通过“从已安装 APP 选择”得到），保存前必须已选择
         final InstalledAppInfo[] selectedApp = {null};
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-            .setView(dialogView)
-            .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosableCentered(builder, "添加新 APP");
 
         btnCancel.setOnClickListener(v -> dialog.dismiss());
 
@@ -666,10 +665,10 @@ public class HomeNav extends Fragment implements
         };
         gridView.setAdapter(adapter);
 
-        android.app.AlertDialog pickerDialog = new android.app.AlertDialog.Builder(requireContext())
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(pickerView)
-                .setNegativeButton("取消", null)
-                .create();
+                .setNegativeButton("取消", null);
+        android.app.AlertDialog pickerDialog = DialogHeaderHelper.createClosableCentered(builder, "选择已安装 APP");
 
         gridView.setOnItemClickListener((parent, view, position, id) -> {
             InstalledAppInfo picked = shown.get(position);
@@ -1025,25 +1024,16 @@ public class HomeNav extends Fragment implements
         String globalBlockHelpMessage = wechat
                 ? ""
                 : "全局屏蔽：该 APP 的所有页面都会被遮挡，也无法搜索";
-        globalBlockHelp.setOnClickListener(v -> new android.app.AlertDialog.Builder(requireContext())
-                .setMessage(globalBlockHelpMessage)
-                .setPositiveButton("知道了", null)
-                .show());
+        globalBlockHelp.setOnClickListener(v -> {
+            android.app.AlertDialog.Builder helpBuilder = new android.app.AlertDialog.Builder(requireContext())
+                    .setMessage(globalBlockHelpMessage)
+                    .setPositiveButton("知道了", null);
+            DialogHeaderHelper.createClosable(helpBuilder, "全局屏蔽说明").show();
+        });
 
-        // 弹窗标题（APP名），水平居中
-        TextView dialogTitleView = new TextView(requireContext());
-        dialogTitleView.setText(app.getAppName());
-        dialogTitleView.setTextSize(20);
-        dialogTitleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        dialogTitleView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_title));
-        dialogTitleView.setGravity(android.view.Gravity.CENTER);
-        int titleTopPadding = (int) (10 * getResources().getDisplayMetrics().density);
-        dialogTitleView.setPadding(0, titleTopPadding, 0, 0);
-
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setCustomTitle(dialogTitleView)
-                .setView(dialogView)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosableCentered(builder, app.getAppName());
 
 
         dialog.show();
@@ -1166,13 +1156,12 @@ public class HomeNav extends Fragment implements
             String[] options,
             int checkedItem,
             IntConsumer onSelected) {
-        new android.app.AlertDialog.Builder(requireContext())
-                .setTitle(title)
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setSingleChoiceItems(options, checkedItem, (dialog, which) -> {
                     onSelected.accept(which);
                     dialog.dismiss();
-                })
-                .show();
+                });
+        DialogHeaderHelper.createClosable(builder, title).show();
     }
 
     /**
@@ -1217,10 +1206,9 @@ public class HomeNav extends Fragment implements
                 limitCount - 1,
                 true);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("宽松版")
-                .setView(container)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(container);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "宽松版");
 
         // 即时保存：选中时长/次数即生效，点击弹窗外空白处即可关闭
         countGroup.setOnCheckedChangeListener((group, checkedId) -> {
@@ -1355,12 +1343,11 @@ public class HomeNav extends Fragment implements
         content.addView(inaccurateLink, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("页面屏蔽关键词")
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(content)
                 .setPositiveButton("确定", null)
-                .setNegativeButton("取消", null)
-                .create();
+                .setNegativeButton("取消", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "页面屏蔽关键词");
         dialog.setOnShowListener(ignored ->
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     input.setError(null);
@@ -1405,9 +1392,9 @@ public class HomeNav extends Fragment implements
         checkParams.topMargin = dp(12);
         content.addView(looseMatch, checkParams);
 
-        new android.app.AlertDialog.Builder(requireContext())
-                .setView(content)
-                .show();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(content);
+        DialogHeaderHelper.createClosable(builder, "宽松匹配").show();
     }
 
     /**
@@ -1442,12 +1429,11 @@ public class HomeNav extends Fragment implements
             input.setSelection(input.length());
         }
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-            .setTitle("输入自定义警示语")
-            .setView(input)
-            .setPositiveButton("确定", null)
-            .setNegativeButton("取消", null)
-            .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(input)
+                .setPositiveButton("确定", null)
+                .setNegativeButton("取消", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "输入自定义警示语");
         dialog.setOnShowListener(ignored ->
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 input.setError(null);
@@ -1498,10 +1484,9 @@ public class HomeNav extends Fragment implements
         final int[] correctAnswer = {ArithmeticUtils.getMathAnswer(question)};
         questionText.setText(question);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("关闭" + settingLabel + "验证")
-                .setView(dialogView)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "关闭" + settingLabel + "验证");
         final boolean[] answerVerified = {false};
         dialog.setOnCancelListener(ignored -> {
             if (!answerVerified[0]) {
@@ -1521,6 +1506,7 @@ public class HomeNav extends Fragment implements
                 if (Integer.parseInt(userAnswer) == correctAnswer[0]) {
                     answerVerified[0] = true;
                     submitButton.setEnabled(false);
+                    DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
                     UiFeedback.showTemporaryText(
                             resultText,
                             "✅ 答案正确！",
@@ -1650,10 +1636,9 @@ public class HomeNav extends Fragment implements
         final int[] correctAnswer = {ArithmeticUtils.getMathAnswer(question)};
         questionText.setText(question);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-            .setTitle("删除前验证")
-            .setView(dialogView)
-            .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "删除前验证");
 
         submitButton.setOnClickListener(v -> {
             String userAnswer = answerEdit.getText().toString().trim();
@@ -1667,6 +1652,7 @@ public class HomeNav extends Fragment implements
                 int answer = Integer.parseInt(userAnswer);
                 if (answer == correctAnswer[0]) {
                     submitButton.setEnabled(false);
+                    DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
                     UiFeedback.showTemporaryText(
                             resultText,
                             "✅ 答案正确！",
@@ -1763,10 +1749,9 @@ public class HomeNav extends Fragment implements
         final int[] correctAnswer = {ArithmeticUtils.getMathAnswer(question)};
         questionText.setText(question);
         
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-            .setTitle("关闭屏蔽验证")
-            .setView(dialogView)
-            .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "关闭屏蔽验证");
         dialog.setOnCancelListener(ignored -> updateAppCardsDisplay());
 
         // 提交答案按钮
@@ -1782,6 +1767,8 @@ public class HomeNav extends Fragment implements
                 int answer = Integer.parseInt(userAnswer);
                 if (answer == correctAnswer[0]) {
                     // 答案正确，关闭屏蔽
+                    submitButton.setEnabled(false);
+                    DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
                     UiFeedback.showTemporaryText(
                             resultText,
                             "✅ 答案正确！",

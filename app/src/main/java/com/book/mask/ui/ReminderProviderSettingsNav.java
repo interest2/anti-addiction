@@ -424,12 +424,11 @@ public class ReminderProviderSettingsNav extends Fragment {
     }
 
     private void confirmDeleteCustomModel(String model) {
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.model_delete_title)
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
                 .setMessage(getString(R.string.model_delete_message, model))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.delete, (dialog, which) -> deleteCustomModel(model))
-                .show();
+                .setPositiveButton(R.string.delete, (dialog, which) -> deleteCustomModel(model));
+        DialogHeaderHelper.createClosable(builder, R.string.model_delete_title).show();
     }
 
     private void deleteCustomModel(String model) {
@@ -493,12 +492,11 @@ public class ReminderProviderSettingsNav extends Fragment {
         if (profile == null) {
             return;
         }
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.provider_delete_title)
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
                 .setMessage(getString(R.string.provider_delete_message, profile.getProviderName()))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.delete, (dialog, which) -> deleteProfile(profile))
-                .show();
+                .setPositiveButton(R.string.delete, (dialog, which) -> deleteProfile(profile));
+        DialogHeaderHelper.createClosable(builder, R.string.provider_delete_title).show();
     }
 
     private void deleteProfile(ReminderProviderConfig profile) {

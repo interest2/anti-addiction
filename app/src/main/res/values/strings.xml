@@ -10,9 +10,10 @@
     <string name="wechat_unblock_delay_note">无需答题关弹窗时，点关闭后需等待几秒，再点一次生效</string>
     <string name="wechat_unblock_delay_enable">启停</string>
     <string name="challenge_show_delay">延迟答题</string>
-    <string name="challenge_show_delay_note">关闭悬浮窗需等待几秒后，再点一次关闭方可答题</string>
+    <string name="challenge_show_delay_note">点关闭悬浮窗需等待几秒、再点一次关闭方可答题</string>
     <string name="challenge_show_delay_enable">启停</string>
     <string name="duration_seconds">%1$d 秒</string>
+    <string name="close_delay_wait_hint">请等待 %1$d 秒再关闭</string>
     <string name="accessibility_service_description">用于检测APP是否在首页状态的无障碍服务</string>
     <string name="personalization_menu_title">个性化</string>
     <string name="schedule_menu_title">模式</string>
@@ -103,4 +104,10 @@
     <string name="sentinel_mode_auto">仅省电模式开启</string>
     <string name="sentinel_mode_always_screen_on">常驻开启（建议）</string>
     <string name="sentinel_mode_disabled">不开启</string>
+    <string name="close_dialog">关闭</string>
+    <string name="motto_custom_color">自定义</string>
+    <string name="motto_custom_color_title">自定义字体颜色</string>
+    <string name="motto_custom_color_preview_label">预览效果</string>
+    <string name="motto_custom_color_hex_hint">RRGGBB</string>
+    <string name="motto_custom_color_invalid_hex">请输入有效的 6 位十六进制颜色值</string>
 </resources>

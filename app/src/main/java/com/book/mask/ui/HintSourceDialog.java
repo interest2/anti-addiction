@@ -59,10 +59,8 @@ public final class HintSourceDialog {
             customPreview.setVisibility(View.GONE);
         }
 
-        AlertDialog dialog = builder
-                .setTitle(title)
-                .setView(dialogView)
-                .create();
+        builder.setView(dialogView);
+        AlertDialog dialog = DialogHeaderHelper.createClosable(builder, title);
 
         customRow.setOnClickListener(v -> {
             dialog.dismiss();

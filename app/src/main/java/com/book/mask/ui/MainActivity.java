@@ -25,7 +25,6 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
-import java.util.Calendar;
 import java.util.List;
 
 import com.book.mask.R;
@@ -40,6 +39,7 @@ import com.book.mask.personalize.AppSettingsManager;
 import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.network.TextFetcher;
+import com.book.mask.util.DateUtils;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.tencent.mmkv.MMKV;
@@ -496,7 +496,7 @@ public class MainActivity extends AppCompatActivity {
         refreshHomePermissionStatus();
         com.book.mask.floating.FloatService.notifySentinelStateRefresh();
         
-        // 检测当前时间是否晚于20:00
+        // 检测当前时间是否处于晚间宽松额度收敛窗口（20:00 ~ 次日 03:00）
         checkTimeAndPerformAction();
     }
 
@@ -531,14 +531,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * 检测当前时间是否晚于20:00
-     * @return true表示当前时间晚于20:00，false表示早于或等于20:00
+     * 检测当前时间是否处于当前额度日的晚间宽松额度收敛窗口（20:00 ~ 次日 03:00）。
+     * @return true表示当前处于晚间收敛窗口内，false表示在日间时段（03:00 ~ 19:59）
      */
     private boolean isTimeAfterEightPM() {
-        Calendar calendar = Calendar.getInstance();
-        int hour = calendar.get(Calendar.HOUR_OF_DAY);
-        // 检查是否晚于20:00（即hour >= 20）
-        return hour >= 20;
+        return DateUtils.isInEveningQuotaCapWindow(System.currentTimeMillis());
     }
 
     /**
@@ -551,14 +548,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * 在20:00之后执行的操作
-     * 如果卡片显示的宽松剩余次数>1，则重置为1
+     * 在晚间收敛窗口（20:00 ~ 次日 03:00）内执行的操作
+     * 如果卡片显示的宽松剩余次数>1，则非破坏性收敛为1
      */
     private void performAfterEightPMAction() {
         if (relaxManager == null) {
             relaxManager = new RelaxManager(this);
         }
-        // 休闲-宽松：20:00 后非破坏性实时结算为小档 1 次
+        // 休闲-宽松：晚间窗口（20:00 ~ 次日 03:00）非破坏性实时结算为小档 1 次
         if (leisureTimeManager == null) {
             leisureTimeManager = new LeisureTimeManager(this);
         }
@@ -573,7 +570,7 @@ public class MainActivity extends AppCompatActivity {
             Intent updateIntent = new Intent(Const.ACTION_UPDATE_RELAXED_COUNT)
                     .setPackage(getPackageName());
             sendBroadcast(updateIntent);
-            android.util.Log.d("MainActivity", "已完成 20:00 宽松额度非破坏性结算，通知UI更新");
+            android.util.Log.d("MainActivity", "已完成晚间宽松额度非破坏性结算（20:00 ~ 次日 03:00），通知UI更新");
         }
     }
 

@@ -11,6 +11,7 @@ import android.widget.Toast;
 
 import com.book.mask.config.ChallengeType;
 import com.book.mask.personalize.ChallengeSettingsManager;
+import com.book.mask.ui.DialogHeaderHelper;
 import com.book.mask.ui.PermissionStatus;
 
 /**
@@ -89,14 +90,13 @@ final class ChallengeTypeQuickSwitchDialog {
             }
         }
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle("切换题型")
+        AlertDialog.Builder builder = new AlertDialog.Builder(context)
                 .setSingleChoiceItems(labels, checkedIndex, (d, which) -> {
                     d.dismiss();
                     applySelection(context, settings, options[which]);
                 })
-                .setNegativeButton("取消", null)
-                .create();
+                .setNegativeButton("取消", null);
+        AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "切换题型");
         dialog.setOnDismissListener(d -> {
             if (activeDialog == d) {
                 activeDialog = null;

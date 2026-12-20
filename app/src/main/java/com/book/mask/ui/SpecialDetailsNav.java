@@ -55,10 +55,9 @@ public class SpecialDetailsNav extends Fragment {
     private void showResetFloatingDialog() {
         View dialogView = LayoutInflater.from(requireContext())
                 .inflate(R.layout.dialog_reset_floating, null);
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(requireContext())
-                .setTitle(R.string.reset_floating_window)
-                .setView(dialogView)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, R.string.reset_floating_window);
 
         dialogView.findViewById(R.id.btn_reset_floating_state).setOnClickListener(v -> {
             FloatService.resetAllFloatingStates(requireContext());
@@ -83,10 +82,9 @@ public class SpecialDetailsNav extends Fragment {
         dialogView.findViewById(R.id.btn_package_log)
                 .setOnClickListener(v -> showPackageLogDialog());
 
-        new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("包名日志")
-                .setView(dialogView)
-                .show();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+                .setView(dialogView);
+        DialogHeaderHelper.createClosable(builder, "包名日志").show();
     }
 
     private void showPackageLogDialog() {
@@ -114,9 +112,9 @@ public class SpecialDetailsNav extends Fragment {
             }
         }
 
-        new android.app.AlertDialog.Builder(requireContext())
-            .setView(dialogView)
-            .show();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
+            .setView(dialogView);
+        DialogHeaderHelper.createClosable(builder, "包名日志").show();
     }
 
     private void copyToClipboard(View feedbackAnchor, String text) {

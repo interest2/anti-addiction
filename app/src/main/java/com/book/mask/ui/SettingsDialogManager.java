@@ -139,8 +139,7 @@ public class SettingsDialogManager {
         android.util.Log.d("SettingsDialog", "显示时间设置对话框: " + fullTitle);
         android.util.Log.d("SettingsDialog", "APP " + packageName + " 当前时间间隔: " + currentInterval + "秒");
 
-        new android.app.AlertDialog.Builder(context)
-            .setTitle(fullTitle)
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
             .setSingleChoiceItems(intervalOptions, checkedItem, (dialog, which) -> {
                 int selectedInterval = intervals[which];
                 
@@ -167,8 +166,8 @@ public class SettingsDialogManager {
                 showIntervalExplanation(selectedInterval);
                 
                 dialog.dismiss();
-               })
-               .show();
+               });
+        DialogHeaderHelper.createClosable(builder, fullTitle).show();
     }
     
     /**
@@ -178,10 +177,9 @@ public class SettingsDialogManager {
         StringBuilder explanation = new StringBuilder();
         explanation.append("新的时长，将在下次成功关闭悬浮窗后生效");
 
-        new android.app.AlertDialog.Builder(context)
-                .setTitle("解禁时长说明")
-               .setMessage(explanation.toString())
-                .show();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setMessage(explanation.toString());
+        DialogHeaderHelper.createClosable(builder, "解禁时长说明").show();
     }
 
     /**
@@ -220,29 +218,46 @@ public class SettingsDialogManager {
                 dialogView.findViewById(R.id.tv_strict_leisure_remaining_count));
 
         description.setText("开启期间，各 APP 关悬浮窗均无需答题");
-        LeisureTimeManager.DailyLeisureQuota quota = leisureTimeManager.getDailyQuota();
-        LinearLayout.LayoutParams descLp = (LinearLayout.LayoutParams) description.getLayoutParams();
-        if (quota.scheduleModeEnabled) {
-            descLp.bottomMargin = dpToPx(6);
-            String duration = ScheduleManager.formatDurationChinese(quota.todayScheduledMinutes);
-            scheduleNotice.setText(
-                    "指定时段生效中（今日防沉迷 " + duration + "），免答题额度已按时长适配");
-            scheduleNotice.setVisibility(View.VISIBLE);
-        } else {
-            descLp.bottomMargin = dpToPx(16);
-            scheduleNotice.setVisibility(View.GONE);
-        }
-        description.setLayoutParams(descLp);
+        Runnable updateScheduleNotice = () -> {
+            LeisureTimeManager.DailyLeisureQuota quota = leisureTimeManager.getDailyQuota();
+            LinearLayout.LayoutParams descLp =
+                    (LinearLayout.LayoutParams) description.getLayoutParams();
+            if (quota.scheduleModeEnabled) {
+                int targetMargin = dpToPx(6);
+                if (descLp.bottomMargin != targetMargin) {
+                    descLp.bottomMargin = targetMargin;
+                    description.setLayoutParams(descLp);
+                }
+                String duration = ScheduleManager.formatDurationChinese(quota.todayScheduledMinutes);
+                String noticeText =
+                        "指定时段生效中（今日防沉迷 " + duration + "），免答题额度已按时长适配";
+                if (!noticeText.contentEquals(scheduleNotice.getText())) {
+                    scheduleNotice.setText(noticeText);
+                }
+                if (scheduleNotice.getVisibility() != View.VISIBLE) {
+                    scheduleNotice.setVisibility(View.VISIBLE);
+                }
+            } else {
+                int targetMargin = dpToPx(16);
+                if (descLp.bottomMargin != targetMargin) {
+                    descLp.bottomMargin = targetMargin;
+                    description.setLayoutParams(descLp);
+                }
+                if (scheduleNotice.getVisibility() != View.GONE) {
+                    scheduleNotice.setVisibility(View.GONE);
+                }
+            }
+        };
+        updateScheduleNotice.run();
         setupLeisureModeInputs(relaxedViews);
         android.app.AlertDialog[] tierMinutesDialog = new android.app.AlertDialog[1];
         dialogView.findViewById(R.id.btn_edit_relaxed_tier_minutes)
                 .setOnClickListener(v ->
                         tierMinutesDialog[0] = showRelaxedTierMinutesDialog(relaxedViews));
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("免答题")
-                .setView(dialogView)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(dialogView);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "免答题");
 
         Handler stateHandler = new Handler(Looper.getMainLooper());
         Lifecycle lifecycle = lifecycleOwner != null ? lifecycleOwner.getLifecycle() : null;
@@ -262,6 +277,7 @@ public class SettingsDialogManager {
                 }
                 long nextDelayMs = untilDismissMs;
                 if (lifecycle == null || lifecycle.getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+                    updateScheduleNotice.run();
                     updateLeisureStartState(relaxedViews);
                     updateLeisureStartState(strictViews);
                     nextDelayMs = Math.min(LEISURE_STATE_REFRESH_INTERVAL_MS, untilDismissMs);
@@ -390,12 +406,11 @@ public class SettingsDialogManager {
                 shortInput,
                 dialogView.findViewById(R.id.tv_relaxed_tier_short_range));
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("修改免答题时长")
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
                 .setView(dialogView)
                 .setPositiveButton("保存", null)
-                .setNegativeButton("取消", null)
-                .create();
+                .setNegativeButton("取消", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "修改免答题时长");
         dialog.setOnShowListener(ignored ->
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     if (!saveRelaxedTierMinutes(largeInput, shortInput)) {
@@ -652,10 +667,9 @@ public class SettingsDialogManager {
         targetFlow.setClipToPadding(false);
         targetFlow.setPadding(dpToPx(24), dpToPx(18), dpToPx(24), dpToPx(22));
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("设定目标")
-                .setView(targetFlow)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(targetFlow);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "设定目标");
         renderTargetCards(targetFlow, dialog, onSettingChanged);
         dialog.show();
     }
@@ -893,12 +907,11 @@ public class SettingsDialogManager {
             input.setSelection(input.length());
         }
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-            .setTitle("定个目标")
-            .setView(createInputContainer(input))
-            .setPositiveButton("确定", null)
-            .setNegativeButton("取消", null)
-            .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(createInputContainer(input))
+                .setPositiveButton("确定", null)
+                .setNegativeButton("取消", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "定个目标");
         dialog.setOnShowListener(ignored ->
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 input.setError(null);
@@ -932,10 +945,9 @@ public class SettingsDialogManager {
         styleFlow.setClipChildren(false);
         styleFlow.setClipToPadding(false);
         styleFlow.setPadding(dpToPx(24), dpToPx(18), dpToPx(24), dpToPx(22));
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("警示语风格")
-                .setView(styleFlow)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(styleFlow);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "警示语风格");
 
         renderStyleCards(dialog, styleFlow, styles, onSettingChanged);
         dialog.show();
@@ -1073,12 +1085,11 @@ public class SettingsDialogManager {
         input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(10)});
         input.setHint("不超过 10 个字");
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("自定义风格")
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
                 .setView(createInputContainer(input))
                 .setPositiveButton("确定", null)
-                .setNegativeButton("取消", null)
-                .create();
+                .setNegativeButton("取消", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "自定义风格");
         dialog.setOnShowListener(ignored ->
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     input.setError(null);
@@ -1147,7 +1158,7 @@ public class SettingsDialogManager {
             }
         }
         
-        datePickerDialog.setTitle("选择目标完成日期");
+        DialogHeaderHelper.attachClosableTitle(datePickerDialog, "选择目标完成日期");
         // 日期组件里已高亮所选日期，隐藏顶栏下方冗余的日期回显，并削减组件与按钮间的大段留白。
         // 必须在 show() 之前完成精简：若放到 OnShowListener 里做，弹窗已显示后再改尺寸会触发重新布局与重新居中，造成肉眼可见的位置跳变/闪烁。
         trimDatePickerChrome(datePickerDialog.getDatePicker());
@@ -1189,12 +1200,11 @@ public class SettingsDialogManager {
         hint.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         layout.addView(hint);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("抖音首次文字检测延迟")
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
                 .setView(layout)
                 .setPositiveButton("确定", null)
-                .setNegativeButton("取消", null)
-                .create();
+                .setNegativeButton("取消", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "抖音首次文字检测延迟");
         dialog.setOnShowListener(ignored ->
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     input.setError(null);
@@ -1298,12 +1308,11 @@ public class SettingsDialogManager {
         hintText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         layout.addView(hintText);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-            .setTitle(title)
-            .setView(layout)
-            .setPositiveButton("确定", null)
-            .setNegativeButton("关闭", null)
-            .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(layout)
+                .setPositiveButton("确定", null)
+                .setNegativeButton("关闭", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, title);
         dialog.setOnShowListener(ignored ->
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 topEdit.setError(null);
@@ -1426,10 +1435,9 @@ public class SettingsDialogManager {
         content.addView(optionList);
         content.addView(note);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("推理题难度设置")
-                .setView(content)
-                .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(content);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "推理题难度设置");
         optionList.setOnItemClickListener((parent, view, position, id) -> {
             int level = position == 0
                     ? ChallengeSettingsManager.REASONING_LEVEL_DEFAULT
@@ -1475,8 +1483,7 @@ public class SettingsDialogManager {
         String currentMode = challengeSettingsManager.getMathDifficultyMode();
         int checkedItem = "custom".equals(currentMode) ? 1 : 0;
 
-        new android.app.AlertDialog.Builder(context)
-            .setTitle("算术题难度设置")
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
             .setSingleChoiceItems(difficultyOptions, checkedItem, (dialog, which) -> {
                 if (which == 0) {
                     // 选择默认难度
@@ -1492,8 +1499,8 @@ public class SettingsDialogManager {
                     dialog.dismiss();
                     showCustomMathDifficultyDialog(onDifficultyChanged);
                 }
-            })
-            .show();
+            });
+        DialogHeaderHelper.createClosable(builder, "算术题难度设置").show();
     }
 
     /**
@@ -1532,12 +1539,11 @@ public class SettingsDialogManager {
                 multiplicandTierInput,
                 challengeSettingsManager.getMathMultiplicationMultiplicandTier());
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-            .setTitle("数字位数设置")
-            .setView(dialogView)
-            .setPositiveButton("保存", null)
-            .setNegativeButton("关闭", null)
-            .create();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(dialogView)
+                .setPositiveButton("保存", null)
+                .setNegativeButton("关闭", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "数字位数设置");
         dialog.setOnShowListener(ignored ->
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if (!saveCustomMathDifficulty(
@@ -1817,17 +1823,24 @@ public class SettingsDialogManager {
         });
 
         // 添加字体颜色设置区域
-        final int[] selectedFontColor = { appSettingsManager.getFloatingStrictReminderFontColor() };
-        addStrictReminderColorPicker(layout, selectedFontColor);
+        final int[] selectedFontColor = {
+                MottoColorUtils.normalizeOpaqueColor(
+                        appSettingsManager.getFloatingStrictReminderFontColor())
+        };
+        addStrictReminderColorPicker(layout, input, selectedFontColor);
 
         final android.app.AlertDialog[] dialogRef = new android.app.AlertDialog[1];
         addStrictReminderActionButtons(
                 layout, dialogRef, input, fontSizeSlider, selectedFontColor, onSettingChanged);
 
-        dialogRef[0] = new android.app.AlertDialog.Builder(context)
-                .setTitle("座右铭")
-                .setView(layout)
-                .create();
+        ScrollView scrollView = new ScrollView(context);
+        scrollView.addView(layout, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(scrollView);
+        dialogRef[0] = DialogHeaderHelper.createClosable(builder, "座右铭");
         dialogRef[0].show();
     }
 
@@ -1858,9 +1871,10 @@ public class SettingsDialogManager {
         saveButton.setOnClickListener(v -> {
             String reminder = input.getText().toString().trim();
             int fontSize = Math.round(fontSizeSlider.getValue());
+            int fontColor = MottoColorUtils.normalizeOpaqueColor(selectedFontColor[0]);
             appSettingsManager.setFloatingStrictReminder(reminder);
             appSettingsManager.setFloatingStrictReminderFontSize(fontSize);
-            appSettingsManager.setFloatingStrictReminderFontColor(selectedFontColor[0]);
+            appSettingsManager.setFloatingStrictReminderFontColor(fontColor);
             if (onSettingChanged != null) {
                 onSettingChanged.run();
             }
@@ -1894,9 +1908,10 @@ public class SettingsDialogManager {
 
     /**
      * 在座右铭设置对话框中追加字体颜色选择区域。
-     * 展示圆形色块，点击切换选中态，选中结果写回 selectedColor[0]。
+     * 展示 7 个预设圆形色块 + 1 个自定义色块（点击色块或「自定义」文字可打开自由取色器），选中结果写回 selectedColor[0]。
      */
-    private void addStrictReminderColorPicker(LinearLayout parent, final int[] selectedColor) {
+    private void addStrictReminderColorPicker(
+            LinearLayout parent, EditText reminderInput, final int[] selectedColor) {
         float density = context.getResources().getDisplayMetrics().density;
         int swatchSize = (int) (26 * density);
         int swatchMargin = (int) (6 * density);
@@ -1907,40 +1922,171 @@ public class SettingsDialogManager {
                 LinearLayout.LayoutParams.MATCH_PARENT, (int) (8 * density)));
         parent.addView(spacer);
 
+        LinearLayout titleRow = new LinearLayout(context);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
         TextView title = new TextView(context);
         title.setText("字体颜色");
         title.setTextSize(14);
         title.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-        parent.addView(title);
+        titleRow.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView hexReadout = new TextView(context);
+        hexReadout.setTextSize(12);
+        hexReadout.setTypeface(android.graphics.Typeface.MONOSPACE);
+        hexReadout.setTextColor(ContextCompat.getColor(context, R.color.text_tertiary));
+        LinearLayout.LayoutParams hexLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        hexLp.setMarginStart((int) (8 * density));
+        titleRow.addView(hexReadout, hexLp);
+
+        TextView customAction = new TextView(context);
+        customAction.setText(R.string.motto_custom_color);
+        customAction.setTextSize(13);
+        customAction.setTextColor(ContextCompat.getColor(context, R.color.text_link));
+        customAction.setPadding(
+                (int) (8 * density),
+                (int) (4 * density),
+                (int) (2 * density),
+                (int) (4 * density));
+        titleRow.addView(customAction, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        parent.addView(titleRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
         final View[] swatches = new View[STRICT_REMINDER_FONT_COLORS.length];
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+        TextView customSwatch = new TextView(context);
+        customSwatch.setGravity(Gravity.CENTER);
+        customSwatch.setTextSize(16);
+        customSwatch.setContentDescription(context.getString(R.string.motto_custom_color_title));
+
+        TagFlowLayout flow = new TagFlowLayout(context, swatchMargin, swatchMargin);
+        LinearLayout.LayoutParams flowParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        rowParams.topMargin = swatchMargin;
-        row.setLayoutParams(rowParams);
-        parent.addView(row);
+        flowParams.topMargin = swatchMargin;
+        flow.setLayoutParams(flowParams);
+        parent.addView(flow);
+
+        Runnable refreshColorSelection = () -> {
+            int current = MottoColorUtils.normalizeOpaqueColor(selectedColor[0]);
+            boolean isPreset = MottoColorUtils.containsColor(STRICT_REMINDER_FONT_COLORS, current);
+            for (int j = 0; j < swatches.length; j++) {
+                boolean selected = MottoColorUtils.normalizeOpaqueColor(
+                        STRICT_REMINDER_FONT_COLORS[j]) == current;
+                swatches[j].setBackground(makeSwatchDrawable(
+                        STRICT_REMINDER_FONT_COLORS[j], selected, borderWidth));
+            }
+            if (isPreset) {
+                customSwatch.setText("+");
+                customSwatch.setTextColor(0xFFFFFFFF);
+                customSwatch.setShadowLayer(2f * density, 0f, 0f, 0xAA000000);
+                customSwatch.setBackground(makeRainbowSwatchDrawable());
+            } else {
+                customSwatch.setText("");
+                customSwatch.setShadowLayer(0f, 0f, 0f, 0);
+                customSwatch.setBackground(makeSwatchDrawable(current, true, borderWidth));
+            }
+            hexReadout.setText(MottoColorUtils.formatHexColor(current));
+        };
+
+        View.OnClickListener openCustomPicker = v -> {
+            String currentText = reminderInput != null
+                    ? reminderInput.getText().toString().trim()
+                    : "";
+            MottoColorPickerDialog.show(
+                    context,
+                    selectedColor[0],
+                    currentText,
+                    pickedColor -> {
+                        selectedColor[0] = MottoColorUtils.normalizeOpaqueColor(pickedColor);
+                        refreshColorSelection.run();
+                    });
+        };
+
         for (int i = 0; i < STRICT_REMINDER_FONT_COLORS.length; i++) {
             final int color = STRICT_REMINDER_FONT_COLORS[i];
             View swatch = new View(context);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(swatchSize, swatchSize);
-            p.rightMargin = swatchMargin;
-            swatch.setLayoutParams(p);
-            swatch.setBackground(makeSwatchDrawable(color, color == selectedColor[0], borderWidth));
+            swatch.setLayoutParams(new TagFlowLayout.LayoutParams(swatchSize, swatchSize));
+            swatch.setContentDescription(MottoColorUtils.formatHexColor(color));
             swatch.setOnClickListener(v -> {
-                selectedColor[0] = color;
-                for (int j = 0; j < swatches.length; j++) {
-                    swatches[j].setBackground(makeSwatchDrawable(
-                            STRICT_REMINDER_FONT_COLORS[j],
-                            STRICT_REMINDER_FONT_COLORS[j] == color,
-                            borderWidth));
-                }
+                selectedColor[0] = MottoColorUtils.normalizeOpaqueColor(color);
+                refreshColorSelection.run();
             });
             swatches[i] = swatch;
-            row.addView(swatch);
+            flow.addView(swatch);
         }
+
+        customSwatch.setLayoutParams(new TagFlowLayout.LayoutParams(swatchSize, swatchSize));
+        customSwatch.setOnClickListener(openCustomPicker);
+        customAction.setOnClickListener(openCustomPicker);
+        flow.addView(customSwatch);
+
+        refreshColorSelection.run();
+    }
+
+    private android.graphics.drawable.Drawable makeRainbowSwatchDrawable() {
+        final int[] rainbowColors = {
+                0xFFFF3B30,
+                0xFFFFCC00,
+                0xFF34C759,
+                0xFF00C7BE,
+                0xFF007AFF,
+                0xFFAF52DE,
+                0xFFFF2D55,
+                0xFFFF3B30
+        };
+        final int borderColor = ContextCompat.getColor(context, R.color.swatch_border_unselected);
+        final float borderStroke = Math.max(1f, context.getResources().getDisplayMetrics().density);
+        return new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint fillPaint =
+                    new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint strokePaint =
+                    new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+            {
+                strokePaint.setStyle(android.graphics.Paint.Style.STROKE);
+                strokePaint.setStrokeWidth(borderStroke);
+                strokePaint.setColor(borderColor);
+            }
+
+            @Override
+            public void draw(@androidx.annotation.NonNull android.graphics.Canvas canvas) {
+                android.graphics.Rect b = getBounds();
+                if (b.isEmpty()) {
+                    return;
+                }
+                float cx = b.exactCenterX();
+                float cy = b.exactCenterY();
+                float radius = Math.min(b.width(), b.height()) / 2f - borderStroke / 2f;
+                fillPaint.setShader(new android.graphics.SweepGradient(cx, cy, rainbowColors, null));
+                canvas.drawCircle(cx, cy, radius, fillPaint);
+                canvas.drawCircle(cx, cy, radius, strokePaint);
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+                fillPaint.setAlpha(alpha);
+                strokePaint.setAlpha(alpha);
+            }
+
+            @Override
+            public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+                fillPaint.setColorFilter(colorFilter);
+                strokePaint.setColorFilter(colorFilter);
+            }
+
+            @Override
+            public int getOpacity() {
+                return android.graphics.PixelFormat.TRANSLUCENT;
+            }
+        };
     }
 
     /**
@@ -1970,12 +2116,11 @@ public class SettingsDialogManager {
         LinearLayout container = dialogView.findViewById(R.id.ll_answer_records);
         ScrollView scrollView = dialogView.findViewById(R.id.scroll_answer_records);
 
-        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setTitle("答题记录")
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
                 .setView(dialogView)
                 .setNegativeButton("清空", null)
-                .setPositiveButton("关闭", null)
-                .create();
+                .setPositiveButton("关闭", null);
+        final android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "答题记录");
 
         // 「清空」置于按钮栏左侧并标红，与右下角「关闭」同行；点击先弹二次确认。
         dialog.setOnShowListener(ignored -> {
@@ -1983,8 +2128,7 @@ public class SettingsDialogManager {
                     dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
             clearButton.setTextColor(ContextCompat.getColor(context, R.color.status_danger));
             clearButton.setOnClickListener(v -> {
-                new android.app.AlertDialog.Builder(context)
-                        .setTitle("清空答题记录")
+                android.app.AlertDialog.Builder confirmBuilder = new android.app.AlertDialog.Builder(context)
                         .setMessage("确定清空全部答题记录？此操作不可恢复。")
                         .setPositiveButton("清空", (d, w) -> {
                             new ChallengeRecordStore().clear();
@@ -1992,8 +2136,8 @@ public class SettingsDialogManager {
                             dialog.dismiss();
                             showAnswerRecordsDialog();
                         })
-                        .setNegativeButton("取消", null)
-                        .show();
+                        .setNegativeButton("取消", null);
+                DialogHeaderHelper.createClosable(confirmBuilder, "清空答题记录").show();
             });
         });
 
@@ -2309,10 +2453,9 @@ public class SettingsDialogManager {
         scrollView.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT, dp(400)));
 
-        new android.app.AlertDialog.Builder(context)
-                .setTitle("答题详情")
-                .setView(scrollView)
-                .show();
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
+                .setView(scrollView);
+        DialogHeaderHelper.createClosable(builder, "答题详情").show();
     }
 
     private TextView buildRecordLine(String text, int sp, int color, int maxLines) {
@@ -2557,14 +2700,14 @@ public class SettingsDialogManager {
             onToggleChanged.accept(isChecked);
         });
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(context)
-                .setCustomTitle(buildDelayDialogTitleView(
-                        context.getString(titleRes),
-                        context.getString(noteRes)))
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
                 .setView(content)
                 .setPositiveButton("确定", null)
-                .setNegativeButton("关闭", null)
-                .create();
+                .setNegativeButton("关闭", null);
+        android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(
+                builder,
+                context.getString(titleRes),
+                context.getString(noteRes));
         dialogHolder[0] = dialog;
 
         dialog.setOnShowListener(ignored -> {
@@ -2604,24 +2747,6 @@ public class SettingsDialogManager {
         });
 
         dialog.show();
-    }
-
-    private View buildDelayDialogTitleView(String title, String note) {
-        LinearLayout header = new LinearLayout(context);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(24), dp(20), dp(24), dp(8));
-        TextView titleView = new TextView(context);
-        titleView.setText(title);
-        titleView.setTextSize(20);
-        titleView.setTextColor(ContextCompat.getColor(context, R.color.text_title));
-        header.addView(titleView);
-        TextView noteView = new TextView(context);
-        noteView.setText(note);
-        noteView.setTextSize(13);
-        noteView.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-        noteView.setPadding(0, dp(4), 0, 0);
-        header.addView(noteView);
-        return header;
     }
 
 }

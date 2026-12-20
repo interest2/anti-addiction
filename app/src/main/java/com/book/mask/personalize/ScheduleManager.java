@@ -3,6 +3,7 @@ package com.book.mask.personalize;
 import android.content.Context;
 import android.util.Log;
 
+import com.book.mask.util.DateUtils;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.tencent.mmkv.MMKV;
@@ -128,14 +129,13 @@ public class ScheduleManager {
             return ScheduleRule.MINUTES_PER_DAY;
         }
         BitSet weekBits = buildWeekBitSet(config);
-        Calendar cal = Calendar.getInstance();
-        cal.setTimeInMillis(timeMillis);
-        int dayIdx = ScheduleRule.dayIndexFromCalendar(cal.get(Calendar.DAY_OF_WEEK));
-        int start = dayIdx * ScheduleRule.MINUTES_PER_DAY;
-        int end = start + ScheduleRule.MINUTES_PER_DAY;
+        Calendar quotaStart = DateUtils.getQuotaDayStartCalendar(timeMillis);
+        int dayIdx = ScheduleRule.dayIndexFromCalendar(quotaStart.get(Calendar.DAY_OF_WEEK));
+        int startWeekMinute = dayIdx * ScheduleRule.MINUTES_PER_DAY
+                + DateUtils.DAILY_QUOTA_RESET_HOUR * 60;
         int activeMinutes = 0;
-        for (int i = start; i < end; i++) {
-            if (weekBits.get(i)) {
+        for (int offset = 0; offset < ScheduleRule.MINUTES_PER_DAY; offset++) {
+            if (weekBits.get((startWeekMinute + offset) % MINUTES_PER_WEEK)) {
                 activeMinutes++;
             }
         }
@@ -399,14 +399,14 @@ public class ScheduleManager {
         long nextBoundary = getNextBoundaryMillis(nowMillis);
         if (active) {
             if (nextBoundary <= 0) {
-                return "生效中 · 全周覆盖";
+                return "管控中 · 覆盖整周";
             }
-            return "生效中 · 至 " + formatBoundaryTime(nowMillis, nextBoundary);
+            return "管控中 · 至" + formatBoundaryTime(nowMillis, nextBoundary);
         }
         if (nextBoundary <= 0) {
-            return "未在时段内 · 暂无有效规则";
+            return "当前未管控 · 暂无有效时段";
         }
-        return "未在时段内 · 下次 " + formatBoundaryTime(nowMillis, nextBoundary);
+        return "当前未管控 · " + formatBoundaryTime(nowMillis, nextBoundary) + " 开始";
     }
 
     public String formatHomeInactiveBannerText(long nowMillis) {

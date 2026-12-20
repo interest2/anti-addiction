@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityEvent;
 import com.book.mask.R;
 
 import com.book.mask.constant.Const;
+import com.book.mask.config.CustomAppManager;
 import com.book.mask.config.InputMethodPackageManager;
 import com.book.mask.config.Share;
 import com.book.mask.lifecycle.ServiceKeepAliveManager;
@@ -250,16 +251,30 @@ public class FloatService extends AccessibilityService
         appStateManager.initAppStateEnhancement();
     }
     
+    private CustomApp resolveTargetAppForClose() {
+        CustomApp app = floatingWindowManager != null
+                ? floatingWindowManager.getCurrentWindowApp()
+                : null;
+        if (app == null) {
+            app = Share.currentApp;
+        }
+        if (app != null && app.getPackageName() != null) {
+            CustomApp latest = CustomAppManager.getInstance()
+                    .getAppByPackageName(app.getPackageName());
+            if (latest != null) {
+                return latest;
+            }
+        }
+        return app;
+    }
+
     /**
      * 处理答题验证成功
      */
     private void handleChallengeCorrect() {
         Log.d(TAG, "答题验证成功，关闭悬浮窗");
 
-        CustomApp currentActiveApp = Share.currentApp;
-        if (currentActiveApp == null && floatingWindowManager != null) {
-            currentActiveApp = floatingWindowManager.getCurrentWindowApp();
-        }
+        CustomApp currentActiveApp = resolveTargetAppForClose();
         if (currentActiveApp != null) {
             closeFloatingWindow(currentActiveApp);
         }
@@ -271,10 +286,7 @@ public class FloatService extends AccessibilityService
      * @param tier 宽松版选中的档位；严格版或免答题已激活时传 null
      */
     private boolean handleLeisureTimeClose(LeisureTimeManager.LeisureTier tier) {
-        CustomApp currentActiveApp = Share.currentApp;
-        if (currentActiveApp == null && floatingWindowManager != null) {
-            currentActiveApp = floatingWindowManager.getCurrentWindowApp();
-        }
+        CustomApp currentActiveApp = resolveTargetAppForClose();
         if (currentActiveApp == null) {
             return false;
         }
@@ -330,30 +342,33 @@ public class FloatService extends AccessibilityService
 
     private void closeFloatingWindow(CustomApp currentActiveApp) {
         String appName = currentActiveApp.getAppName();
-        boolean isRelaxedMode = relaxManager.isAppRelaxedMode(currentActiveApp);
-        if (isRelaxedMode) {
+        int intervalSeconds = relaxManager.getAppInterval(currentActiveApp);
+        boolean wasRelaxedMode = relaxManager.isLastRelaxedMode(intervalSeconds);
+        if (wasRelaxedMode) {
             int currentCount = relaxManager.getAppRelaxedCloseCount(currentActiveApp);
             if (currentCount < relaxManager.getEffectiveRelaxedLimitCount(currentActiveApp)) {
                 relaxManager.incrementAppRelaxedCloseCount(currentActiveApp);
                 Log.d(TAG, "APP " + appName + " 宽松版关闭。之前次数: " + currentCount
                         + ", 现在次数: " + (currentCount + 1));
             } else {
-                // 宽松次数已用完：强制切回严格档，本次关闭按严格档计时
-                relaxManager.setAppInterval(
-                        currentActiveApp, RelaxManager.getMaxStrictInterval());
+                // 宽松次数已用完：本次关闭按严格档最长时长计时
+                intervalSeconds = RelaxManager.getMaxStrictInterval();
                 Log.d(TAG, "APP " + appName + " 宽松次数已用完，强制切回严格版");
             }
-            notifyHomeFragmentUpdate(currentActiveApp);
+            // 宽松版仅单次生效：消费后立即将后续解禁时长切回严格档最长时长
+            relaxManager.setAppInterval(
+                    currentActiveApp, RelaxManager.getMaxStrictInterval());
         }
 
-        boolean usedRelaxedInterval = relaxManager.isAppRelaxedMode(currentActiveApp);
-        int intervalSeconds = relaxManager.getAppInterval(currentActiveApp);
         long interval = intervalSeconds * 1000L;
         Log.d(TAG, "APP " + appName + " 本次关闭时长: " + intervalSeconds + "秒");
 
-        relaxManager.recordAppCloseTime(currentActiveApp, intervalSeconds, usedRelaxedInterval);
+        relaxManager.recordAppCloseTime(currentActiveApp, intervalSeconds, false);
         Share.setAppManuallyHidden(currentActiveApp, true);
         Share.clearAppState(currentActiveApp);
+        if (wasRelaxedMode) {
+            notifyHomeFragmentUpdate(currentActiveApp);
+        }
         floatingWindowManager.hideFloatingWindow();
         appStateManager.onAppUnlocked(currentActiveApp);
         appStateManager.startTimer(currentActiveApp, interval);
