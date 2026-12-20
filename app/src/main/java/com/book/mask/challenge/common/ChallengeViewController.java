@@ -48,6 +48,16 @@ final class ChallengeViewController {
     private static final int MIN_QUESTION_HEIGHT_DP = 72;
     private static final int CHALLENGE_TOP_MARGIN_DP = 14;
     private static final int CHALLENGE_HORIZONTAL_MARGIN_DP = 16;
+    private static final int CHALLENGE_LONG_HORIZONTAL_MARGIN_DP = 12;
+    private static final int CARD_HORIZONTAL_PADDING_DP = 16;
+    private static final int CARD_LONG_HORIZONTAL_PADDING_DP = 10;
+    private static final int CARD_TOP_PADDING_DP = 12;
+    private static final int CARD_LONG_TOP_PADDING_DP = 10;
+    private static final int CARD_BOTTOM_PADDING_DP = 8;
+    private static final int QUESTION_SCROLL_BOTTOM_MARGIN_DP = 10;
+    private static final int QUESTION_LONG_SCROLL_BOTTOM_MARGIN_DP = 8;
+    private static final float ARITHMETIC_LINE_SPACING_MULTIPLIER = 1.45f;
+    private static final float LONG_QUESTION_LINE_SPACING_MULTIPLIER = 1.20f;
 
     interface Callbacks {
         void onSubmit(String answer);
@@ -434,14 +444,35 @@ final class ChallengeViewController {
                 isLongQuestion ? Typeface.DEFAULT : Typeface.create("sans-serif-medium", Typeface.NORMAL));
         int fontSize = isLongQuestion ? 16 : 24;
         questionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize);
+        questionText.setLineSpacing(
+                0f,
+                isLongQuestion
+                        ? LONG_QUESTION_LINE_SPACING_MULTIPLIER
+                        : ARITHMETIC_LINE_SPACING_MULTIPLIER);
 
+        int cardHorizontalPadding = dpToPx(
+                isLongQuestion ? CARD_LONG_HORIZONTAL_PADDING_DP : CARD_HORIZONTAL_PADDING_DP);
+        int cardTopPadding = dpToPx(
+                isLongQuestion ? CARD_LONG_TOP_PADDING_DP : CARD_TOP_PADDING_DP);
+        int cardBottomPadding = dpToPx(CARD_BOTTOM_PADDING_DP);
+        challengeCard.setPaddingRelative(
+                cardHorizontalPadding, cardTopPadding, cardHorizontalPadding, cardBottomPadding);
+
+        int horizontalMargin = dpToPx(
+                isLongQuestion ? CHALLENGE_LONG_HORIZONTAL_MARGIN_DP : CHALLENGE_HORIZONTAL_MARGIN_DP);
         challengeParams.removeRule(RelativeLayout.BELOW);
         challengeParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         challengeParams.topMargin = dpToPx(CHALLENGE_TOP_MARGIN_DP);
-        challengeParams.leftMargin = dpToPx(CHALLENGE_HORIZONTAL_MARGIN_DP);
-        challengeParams.rightMargin = dpToPx(CHALLENGE_HORIZONTAL_MARGIN_DP);
+        challengeParams.leftMargin = horizontalMargin;
+        challengeParams.rightMargin = horizontalMargin;
+        challengeParams.setMarginStart(horizontalMargin);
+        challengeParams.setMarginEnd(horizontalMargin);
         if (scrollParams != null) {
             scrollParams.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+            scrollParams.bottomMargin = dpToPx(
+                    isLongQuestion
+                            ? QUESTION_LONG_SCROLL_BOTTOM_MARGIN_DP
+                            : QUESTION_SCROLL_BOTTOM_MARGIN_DP);
         }
 
         challengeLayout.setLayoutParams(challengeParams);
