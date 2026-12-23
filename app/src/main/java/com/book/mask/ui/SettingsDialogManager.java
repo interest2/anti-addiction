@@ -1,6 +1,7 @@
 package com.book.mask.ui;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -29,6 +30,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.ToggleButton;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
@@ -202,7 +204,14 @@ public class SettingsDialogManager {
                 dialogView.findViewById(R.id.rb_relaxed_tier_short),
                 dialogView.findViewById(R.id.tv_relaxed_tier_large_remaining),
                 dialogView.findViewById(R.id.tv_relaxed_tier_short_remaining),
-                null,
+                dialogView.findViewById(R.id.ll_relaxed_duration_mode_group),
+                dialogView.findViewById(R.id.tv_relaxed_mode_validity),
+                dialogView.findViewById(R.id.tv_relaxed_mode_window),
+                dialogView.findViewById(R.id.tv_relaxed_duration_mode_hint),
+                dialogView.findViewById(R.id.ll_relaxed_window_config),
+                dialogView.findViewById(R.id.tv_relaxed_window_label),
+                dialogView.findViewById(R.id.tv_relaxed_window_value),
+                dialogView.findViewById(R.id.slider_relaxed_window_minutes),
                 dialogView.findViewById(R.id.btn_start_relaxed_leisure_time),
                 dialogView.findViewById(R.id.tv_relaxed_leisure_countdown),
                 dialogView.findViewById(R.id.tv_relaxed_leisure_remaining_count));
@@ -212,7 +221,14 @@ public class SettingsDialogManager {
                 null,
                 null,
                 null,
-                dialogView.findViewById(R.id.rb_strict_tier),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 dialogView.findViewById(R.id.btn_start_strict_leisure_time),
                 dialogView.findViewById(R.id.tv_strict_leisure_countdown),
                 dialogView.findViewById(R.id.tv_strict_leisure_remaining_count));
@@ -328,10 +344,13 @@ public class SettingsDialogManager {
     private void setupLeisureModeInputs(LeisureModeViews views) {
         if (views.mode == LeisureTimeManager.LeisureMode.RELAXED) {
             setupRelaxedTierRadio(views);
+            setupRelaxedDurationModeSwitch(views);
+            setupRelaxedWindowSlider(views);
+            refreshRelaxedDurationModeUi(views);
         }
     }
 
-    /** 宽松版：勾选即选定档位，变化即静默保存；右侧同步剩余次数。 */
+    /** 宽松版：勾选即选定档位，变化即静默保存；右侧同步剩余次数并联动窗口滑块。 */
     private void setupRelaxedTierRadio(LeisureModeViews views) {
         updateRelaxedTierMinutesLabels(views);
         refreshRelaxedTiers(views);
@@ -347,6 +366,7 @@ public class SettingsDialogManager {
                 views.suppressTierPersistence = false;
             }
             leisureTimeManager.setSelectedRelaxedTier(LeisureTimeManager.LeisureTier.LARGE);
+            refreshRelaxedDurationModeUi(views);
             FloatService.notifyLeisureTimeChanged();
         });
         views.tierShortRadio.setOnCheckedChangeListener((button, isChecked) -> {
@@ -360,8 +380,159 @@ public class SettingsDialogManager {
                 views.suppressTierPersistence = false;
             }
             leisureTimeManager.setSelectedRelaxedTier(LeisureTimeManager.LeisureTier.SHORT);
+            refreshRelaxedDurationModeUi(views);
             FloatService.notifyLeisureTimeChanged();
         });
+    }
+
+    private void setupRelaxedDurationModeSwitch(LeisureModeViews views) {
+        View.OnClickListener modeClickListener = v -> {
+            if (leisureTimeManager.isLeisureTimeActive(LeisureTimeManager.LeisureMode.RELAXED)) {
+                return;
+            }
+            LeisureTimeManager.RelaxedDurationMode selectedMode =
+                    v.getId() == R.id.tv_relaxed_mode_window
+                            ? LeisureTimeManager.RelaxedDurationMode.WINDOW_ACCUMULATED
+                            : LeisureTimeManager.RelaxedDurationMode.VALIDITY;
+            if (leisureTimeManager.getRelaxedDurationMode() == selectedMode) {
+                return;
+            }
+            leisureTimeManager.setRelaxedDurationMode(selectedMode);
+            refreshRelaxedDurationModeUi(views);
+            FloatService.notifyLeisureTimeChanged();
+        };
+        views.validityModeTab.setOnClickListener(modeClickListener);
+        views.windowModeTab.setOnClickListener(modeClickListener);
+    }
+
+    private void setupRelaxedWindowSlider(LeisureModeViews views) {
+        views.windowSlider.setLabelBehavior(LabelFormatter.LABEL_GONE);
+        views.windowSlider.setTickVisible(false);
+        views.windowSlider.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
+            @Override
+            public void onStartTrackingTouch(@NonNull Slider slider) {
+                views.isDraggingWindowSlider = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(@NonNull Slider slider) {
+                views.isDraggingWindowSlider = false;
+                updateRelaxedTierMinutesLabels(views);
+                updateRelaxedWindowSlider(
+                        views,
+                        leisureTimeManager.isLeisureTimeActive(
+                                LeisureTimeManager.LeisureMode.RELAXED));
+            }
+        });
+        views.windowSlider.addOnChangeListener((slider, value, fromUser) -> {
+            if (!fromUser
+                    || views.suppressWindowSliderPersistence
+                    || leisureTimeManager.isLeisureTimeActive(
+                            LeisureTimeManager.LeisureMode.RELAXED)) {
+                return;
+            }
+            LeisureTimeManager.LeisureTier tier = resolveDisplayedWindowTier(views);
+            int windowMinutes = Math.round(value);
+            leisureTimeManager.setRelaxedTierWindowMinutes(tier, windowMinutes);
+            int clamped = leisureTimeManager.getRelaxedTierWindowMinutes(tier);
+            views.windowValueText.setText(clamped + " 分钟");
+            updateRelaxedTierMinutesLabels(views);
+        });
+    }
+
+    private LeisureTimeManager.RelaxedDurationMode resolveDisplayedRelaxedMode() {
+        return leisureTimeManager.isLeisureTimeActive(LeisureTimeManager.LeisureMode.RELAXED)
+                ? leisureTimeManager.getActiveRelaxedDurationMode()
+                : leisureTimeManager.getRelaxedDurationMode();
+    }
+
+    private LeisureTimeManager.LeisureTier resolveDisplayedWindowTier(LeisureModeViews views) {
+        if (views.tierLargeRadio != null && views.tierLargeRadio.isChecked()) {
+            return LeisureTimeManager.LeisureTier.LARGE;
+        }
+        if (views.tierShortRadio != null && views.tierShortRadio.isChecked()) {
+            return LeisureTimeManager.LeisureTier.SHORT;
+        }
+        return leisureTimeManager.getSelectedRelaxedTier();
+    }
+
+    private void refreshRelaxedDurationModeUi(LeisureModeViews views) {
+        boolean active = leisureTimeManager.isLeisureTimeActive(
+                LeisureTimeManager.LeisureMode.RELAXED);
+        LeisureTimeManager.RelaxedDurationMode displayMode = resolveDisplayedRelaxedMode();
+        boolean isWindowMode = displayMode
+                == LeisureTimeManager.RelaxedDurationMode.WINDOW_ACCUMULATED;
+
+        applySegmentedTabStyle(views.validityModeTab, !isWindowMode, !active);
+        applySegmentedTabStyle(views.windowModeTab, isWindowMode, !active);
+        views.durationModeGroup.setEnabled(!active);
+        views.durationModeGroup.setAlpha(active ? 0.6f : 1.0f);
+        views.durationModeHintText.setText(
+                isWindowMode
+                        ? "仅在使用目标 APP 时扣减，离开或息屏暂停"
+                        : "触发后按自然时间连续倒计时");
+        views.windowConfigContainer.setVisibility(isWindowMode ? View.VISIBLE : View.GONE);
+        updateRelaxedTierMinutesLabels(views);
+        if (isWindowMode) {
+            updateRelaxedWindowSlider(views, active);
+        }
+    }
+
+    private void applySegmentedTabStyle(TextView tab, boolean selected, boolean enabled) {
+        tab.setSelected(selected);
+        tab.setEnabled(enabled);
+        tab.setTextColor(ContextCompat.getColor(
+                context, selected ? R.color.brand_primary : R.color.text_secondary));
+        tab.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+    }
+
+    private void updateRelaxedWindowSlider(LeisureModeViews views, boolean active) {
+        views.windowSlider.setEnabled(!active);
+        if (views.isDraggingWindowSlider) {
+            return;
+        }
+        LeisureTimeManager.LeisureTier tier = resolveDisplayedWindowTier(views);
+        int minMinutes = leisureTimeManager.getRelaxedTierMinutes(tier);
+        int maxMinutes = LeisureTimeManager.RELAXED_WINDOW_MAX_MINUTES;
+        int targetMinutes = Math.max(
+                minMinutes,
+                Math.min(maxMinutes, leisureTimeManager.getRelaxedTierWindowMinutes(tier)));
+
+        String label = "有效窗口（" + minMinutes + "-" + maxMinutes + " 分钟）";
+        if (!label.contentEquals(views.windowLabelText.getText())) {
+            views.windowLabelText.setText(label);
+        }
+        String valueText = targetMinutes + " 分钟";
+        if (!valueText.contentEquals(views.windowValueText.getText())) {
+            views.windowValueText.setText(valueText);
+        }
+
+        views.suppressWindowSliderPersistence = true;
+        try {
+            float oldFrom = views.windowSlider.getValueFrom();
+            float newFrom = minMinutes;
+            float newTo = maxMinutes;
+            float currentVal = views.windowSlider.getValue();
+            if (views.windowSlider.getValueTo() != newTo) {
+                views.windowSlider.setValueTo(newTo);
+            }
+            if (newFrom > oldFrom) {
+                // 下界升高时必须先抬高当前值再改 valueFrom，避免 Material Slider 越界抛异常
+                if (currentVal < newFrom) {
+                    views.windowSlider.setValue(newFrom);
+                } else if (currentVal > newTo) {
+                    views.windowSlider.setValue(newTo);
+                }
+                views.windowSlider.setValueFrom(newFrom);
+            } else if (newFrom < oldFrom) {
+                views.windowSlider.setValueFrom(newFrom);
+            }
+            if (Math.round(views.windowSlider.getValue()) != targetMinutes) {
+                views.windowSlider.setValue(targetMinutes);
+            }
+        } finally {
+            views.suppressWindowSliderPersistence = false;
+        }
     }
 
     /** 刷新宽松版两个档位的约束提示并同步单选框勾选与置灰状态，返回今日剩余总次数。 */
@@ -370,6 +541,8 @@ public class SettingsDialogManager {
         int shortRemaining = leisureTimeManager.getLeisureShortRemainingCountToday();
         int totalRemaining = leisureTimeManager.getLeisureRemainingCountToday(
                 LeisureTimeManager.LeisureMode.RELAXED);
+        boolean active = leisureTimeManager.isLeisureTimeActive(
+                LeisureTimeManager.LeisureMode.RELAXED);
         boolean largeAvailable = largeRemaining > 0;
         boolean shortAvailable = shortRemaining > 0;
 
@@ -377,10 +550,10 @@ public class SettingsDialogManager {
                 LeisureTimeManager.LeisureTier.LARGE);
         String shortHint = leisureTimeManager.getRelaxedTierConstraintHintToday(
                 LeisureTimeManager.LeisureTier.SHORT);
-        bindRelaxedTierHint(views.tierLargeRemainingText, largeHint, largeAvailable);
-        bindRelaxedTierHint(views.tierShortRemainingText, shortHint, shortAvailable);
-        views.tierLargeRadio.setEnabled(largeAvailable);
-        views.tierShortRadio.setEnabled(shortAvailable);
+        bindRelaxedTierHint(views.tierLargeRemainingText, largeHint, !active && largeAvailable);
+        bindRelaxedTierHint(views.tierShortRemainingText, shortHint, !active && shortAvailable);
+        views.tierLargeRadio.setEnabled(!active && largeAvailable);
+        views.tierShortRadio.setEnabled(!active && shortAvailable);
 
         views.suppressTierPersistence = true;
         try {
@@ -407,14 +580,26 @@ public class SettingsDialogManager {
         hintView.setVisibility(hint.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
-    /** 两个档位的时长可修改，选项文字随之刷新。 */
+    /** 两个档位的时长或窗口可修改，选项文字随之刷新。 */
     private void updateRelaxedTierMinutesLabels(LeisureModeViews views) {
-        views.tierLargeRadio.setText(tierMinutesLabel(LeisureTimeManager.LeisureTier.LARGE));
-        views.tierShortRadio.setText(tierMinutesLabel(LeisureTimeManager.LeisureTier.SHORT));
+        String largeLabel = tierMinutesLabel(LeisureTimeManager.LeisureTier.LARGE);
+        String shortLabel = tierMinutesLabel(LeisureTimeManager.LeisureTier.SHORT);
+        if (!largeLabel.contentEquals(views.tierLargeRadio.getText())) {
+            views.tierLargeRadio.setText(largeLabel);
+        }
+        if (!shortLabel.contentEquals(views.tierShortRadio.getText())) {
+            views.tierShortRadio.setText(shortLabel);
+        }
     }
 
     private String tierMinutesLabel(LeisureTimeManager.LeisureTier tier) {
-        return leisureTimeManager.getRelaxedTierMinutes(tier) + "分钟";
+        int baseMinutes = leisureTimeManager.getRelaxedTierMinutes(tier);
+        if (resolveDisplayedRelaxedMode()
+                == LeisureTimeManager.RelaxedDurationMode.WINDOW_ACCUMULATED) {
+            int windowMinutes = leisureTimeManager.getRelaxedTierWindowMinutes(tier);
+            return baseMinutes + "分钟（窗口 " + windowMinutes + " 分钟）";
+        }
+        return baseMinutes + "分钟";
     }
 
     /** 「修改时长」：在各档允许区间内调整宽松版两个档位的时长。 */
@@ -443,7 +628,7 @@ public class SettingsDialogManager {
                         return;
                     }
                     dialog.dismiss();
-                    updateRelaxedTierMinutesLabels(views);
+                    refreshRelaxedDurationModeUi(views);
                     FloatService.notifyLeisureTimeChanged();
                     UiFeedback.show(context, "已保存免答题时长");
                 }));
@@ -551,13 +736,11 @@ public class SettingsDialogManager {
             int remaining = refreshRelaxedTiers(views);
             views.remainingCountText.setText(
                     "今日剩余 " + remaining + "/" + dailyLimit + " 次");
+            refreshRelaxedDurationModeUi(views);
         } else {
             int remaining = leisureTimeManager.getLeisureRemainingCountToday(views.mode);
-            boolean strictAvailable = remaining > 0;
             views.remainingCountText.setText(
                     "今日剩余 " + remaining + "/" + dailyLimit + " 次");
-            views.strictTierRadio.setEnabled(strictAvailable);
-            views.strictTierRadio.setChecked(strictAvailable);
         }
 
         updateLeisureCountdown(views);
@@ -592,8 +775,8 @@ public class SettingsDialogManager {
     }
 
     /**
-     * 免答题进行中时，在“进行中”开关右侧显示倒计时（时间格式、颜色、字号与首页卡片一致）；未进行时隐藏。
-     * 半宽栏内放不下“倒计时: ”前缀，带前缀时数字会被截掉，故只显示 MM:SS。
+     * 免答题进行中时显示倒计时；未进行时隐藏。
+     * 宽松版窗口累计模式同时展示可用剩余与窗口到期时刻（如“可用 18:24 · 18:05到期”）。
      */
     private void updateLeisureCountdown(LeisureModeViews views) {
         long remainingMillis = leisureTimeManager.getLeisureTimeRemainingMillis(views.mode);
@@ -601,7 +784,23 @@ public class SettingsDialogManager {
             views.countdownText.setVisibility(View.GONE);
             return;
         }
-        views.countdownText.setText(DateUtils.formatRemainingTime(remainingMillis));
+        String text;
+        if (views.mode == LeisureTimeManager.LeisureMode.RELAXED) {
+            if (leisureTimeManager.getActiveRelaxedDurationMode()
+                    == LeisureTimeManager.RelaxedDurationMode.WINDOW_ACCUMULATED) {
+                String endText = DateUtils.formatHourMinute(
+                        leisureTimeManager.getRelaxedActiveWindowEndMillis());
+                text = "可用 " + DateUtils.formatRemainingTime(remainingMillis)
+                        + " · " + endText + "到期";
+            } else {
+                text = "剩余 " + DateUtils.formatRemainingTime(remainingMillis);
+            }
+        } else {
+            text = DateUtils.formatRemainingTime(remainingMillis);
+        }
+        if (!text.contentEquals(views.countdownText.getText())) {
+            views.countdownText.setText(text);
+        }
         views.countdownText.setVisibility(View.VISIBLE);
     }
 
@@ -616,12 +815,21 @@ public class SettingsDialogManager {
         private final RadioButton tierShortRadio;
         private final TextView tierLargeRemainingText;
         private final TextView tierShortRemainingText;
-        // 严格版：固定时长选项
-        private final RadioButton strictTierRadio;
+        // 宽松版：时长模式分段切换与窗口累计滑块
+        private final View durationModeGroup;
+        private final TextView validityModeTab;
+        private final TextView windowModeTab;
+        private final TextView durationModeHintText;
+        private final View windowConfigContainer;
+        private final TextView windowLabelText;
+        private final TextView windowValueText;
+        private final Slider windowSlider;
         private final ToggleButton startButton;
         private final TextView countdownText;
         private final TextView remainingCountText;
         private boolean suppressTierPersistence;
+        private boolean suppressWindowSliderPersistence;
+        private boolean isDraggingWindowSlider;
 
         private LeisureModeViews(
                 LeisureTimeManager.LeisureMode mode,
@@ -629,7 +837,14 @@ public class SettingsDialogManager {
                 RadioButton tierShortRadio,
                 TextView tierLargeRemainingText,
                 TextView tierShortRemainingText,
-                RadioButton strictTierRadio,
+                View durationModeGroup,
+                TextView validityModeTab,
+                TextView windowModeTab,
+                TextView durationModeHintText,
+                View windowConfigContainer,
+                TextView windowLabelText,
+                TextView windowValueText,
+                Slider windowSlider,
                 ToggleButton startButton,
                 TextView countdownText,
                 TextView remainingCountText) {
@@ -638,7 +853,14 @@ public class SettingsDialogManager {
             this.tierShortRadio = tierShortRadio;
             this.tierLargeRemainingText = tierLargeRemainingText;
             this.tierShortRemainingText = tierShortRemainingText;
-            this.strictTierRadio = strictTierRadio;
+            this.durationModeGroup = durationModeGroup;
+            this.validityModeTab = validityModeTab;
+            this.windowModeTab = windowModeTab;
+            this.durationModeHintText = durationModeHintText;
+            this.windowConfigContainer = windowConfigContainer;
+            this.windowLabelText = windowLabelText;
+            this.windowValueText = windowValueText;
+            this.windowSlider = windowSlider;
             this.startButton = startButton;
             this.countdownText = countdownText;
             this.remainingCountText = remainingCountText;

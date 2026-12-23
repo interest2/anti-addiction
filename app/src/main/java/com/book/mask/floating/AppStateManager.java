@@ -74,6 +74,7 @@ public class AppStateManager {
 
     // 定时器相关（按包名索引，避免 CustomApp 实例替换导致键失配）
     private final Map<String, Runnable> appTimers = new HashMap<>();
+    private final Runnable windowLeisureExpiryRunnable = this::handleWindowLeisureExpiry;
     private Runnable contentCheckRunnable;
     
     // 应用状态检测增强
@@ -136,7 +137,7 @@ public class AppStateManager {
             return;
         }
         String packageName = windowInspector.extractObservablePackageName(
-                event, isUncoveredWechat());
+                event, shouldObserveOwnAppAsLeave());
         if (packageName == null) {
             return;
         }
@@ -169,7 +170,7 @@ public class AppStateManager {
             return eventPackage;
         }
 
-        String activePackage = windowInspector.getActiveRootPackage(isUncoveredWechat());
+        String activePackage = windowInspector.getActiveRootPackage(shouldObserveOwnAppAsLeave());
         if (activePackage.isEmpty() || activePackage.equals(eventPackage)) {
             return eventPackage;
         }
@@ -197,7 +198,7 @@ public class AppStateManager {
 
         pendingBackgroundWindowRecheck = () -> {
             pendingBackgroundWindowRecheck = null;
-            String activePackage = windowInspector.getActiveRootPackage(isUncoveredWechat());
+            String activePackage = windowInspector.getActiveRootPackage(shouldObserveOwnAppAsLeave());
             if (activePackage.isEmpty()
                     || (currentActiveApp != null
                     && currentActiveApp.getPackageName().equals(activePackage))) {
@@ -415,6 +416,11 @@ public class AppStateManager {
         if (app == null || app.getPackageName() == null) {
             return false;
         }
+        if (leisureTimeManager != null
+                && leisureTimeManager.isAppUnlockedByWindowLeisure(app.getPackageName())) {
+            Share.setAppManuallyHidden(app, true);
+            return true;
+        }
         // 用持久化的关闭时间 + 间隔，判断是否仍在解禁期限内
         long remainingMillis = relaxManager.getRecordedRemainingTime(app);
         if (remainingMillis > 0) {
@@ -480,13 +486,22 @@ public class AppStateManager {
                 return;
             }
 
-            long leisureRemainingMillis =
-                    leisureTimeManager.getMaxLeisureTimeRemainingMillis();
-            if (leisureTimeManager.isAnyLeisureTimeActive() && leisureRemainingMillis > 0) {
-                scheduleTimer(appForTimer, leisureRemainingMillis + 100);
-                Log.d(TAG, "休闲时刻进行中，APP " + appForTimer.getAppName()
-                        + " 的自动显示定时器顺延至休闲结束");
-                return;
+            if (leisureTimeManager != null
+                    && leisureTimeManager.isRelaxedWindowAccumulatedActive()) {
+                if (leisureTimeManager.isAppUnlockedByWindowLeisure(appForTimer.getPackageName())) {
+                    Log.d(TAG, "窗口累计免答题生效中，APP " + appForTimer.getAppName()
+                            + " 由窗口累计到期任务接管恢复");
+                    return;
+                }
+            } else {
+                long leisureRemainingMillis =
+                        leisureTimeManager.getMaxLeisureTimeRemainingMillis();
+                if (leisureTimeManager.isAnyLeisureTimeActive() && leisureRemainingMillis > 0) {
+                    scheduleTimer(appForTimer, leisureRemainingMillis + 100);
+                    Log.d(TAG, "休闲时刻进行中，APP " + appForTimer.getAppName()
+                            + " 的自动显示定时器顺延至休闲结束");
+                    return;
+                }
             }
 
             boolean beforeState = Share.isAppManuallyHidden(appForTimer);
@@ -581,6 +596,12 @@ public class AppStateManager {
             if (app == null || app.getPackageName() == null) {
                 continue;
             }
+            if (leisureTimeManager != null
+                    && leisureTimeManager.isAppUnlockedByWindowLeisure(app.getPackageName())) {
+                Share.setAppManuallyHidden(app, true);
+                Log.d(TAG, "恢复窗口累计免答题解禁状态: " + app.getAppName());
+                continue;
+            }
             long remainingMillis = relaxManager.getRecordedRemainingTime(app);
             if (remainingMillis > 0) {
                 Share.setAppManuallyHidden(app, true);
@@ -592,6 +613,7 @@ public class AppStateManager {
                 relaxManager.settlePendingStrictResetIfExpired(app);
             }
         }
+        syncWindowLeisureAccumulation("restore_active_unlock_states");
     }
 
     private void scheduleTimer(CustomApp app, long interval) {
@@ -704,6 +726,7 @@ public class AppStateManager {
                 Log.d(TAG, "已挂载下一时段边界定时器(" + reason + "): delayMs=" + delayMs);
             }
         }
+        syncWindowLeisureAccumulation("schedule_" + reason);
     }
 
     public void onScheduleConfigChanged() {
@@ -713,6 +736,7 @@ public class AppStateManager {
     public void onSystemTimeChanged() {
         restoreActiveUnlockStates();
         syncScheduleStateAndBoundaryTimer("system_time_changed", true);
+        syncWindowLeisureAccumulation("system_time_changed");
     }
 
     private void resumeAppStatePolling() {
@@ -748,7 +772,7 @@ public class AppStateManager {
             // 答题期间只暂停页面关键词扫描，前台包名检测必须继续运行。
             // 否则离开目标 APP 的窗口事件一旦漏报，悬浮窗会永久停留并继续接收桌面触摸。
             // 获取当前窗口信息
-            String currentPackage = windowInspector.getActiveRootPackage(isUncoveredWechat());
+            String currentPackage = windowInspector.getActiveRootPackage(shouldObserveOwnAppAsLeave());
             Log.d(TAG, "定时轮询包名: " + currentPackage);
             handleObservedPackage(currentPackage, "定时轮询");
         } catch (Exception e) {
@@ -776,10 +800,10 @@ public class AppStateManager {
             return;
         }
 
-        // SystemUI 沿用原有的延迟确认及 View 暂停/恢复逻辑（未遮挡微信时按离开处理）。
+        // SystemUI 沿用原有的延迟确认及 View 暂停/恢复逻辑（未遮挡微信或已解禁应用切入本应用时按离开处理）。
         if (currentActiveApp != null
                 && SYSTEM_UI_PACKAGE.equals(packageName)
-                && !isUncoveredWechat()) {
+                && !shouldObserveOwnAppAsLeave()) {
             schedulePackageConfirmation(source, Const.SYSTEM_UI_CONFIRM_DELAY_MS);
             return;
         }
@@ -1029,6 +1053,7 @@ public class AppStateManager {
                     Share.currentApp = currentActiveApp;
                     syncUnlockTimer(detectedApp);
                     setSuspendedForSystemUi(false);
+                    syncWindowLeisureAccumulation("enter_unlocked_app");
                     Log.d(TAG, source + "进入已解禁 APP: " + detectedApp.getAppName() + "，继续等待解禁结束");
                     return;
                 }
@@ -1063,6 +1088,7 @@ public class AppStateManager {
                 cancelPendingContentCheck();
                 currentActiveApp = detectedApp;
                 Share.currentApp = currentActiveApp;
+                syncWindowLeisureAccumulation("enter_locked_app");
                 Log.d(TAG, source + "确认进入 APP: " + detectedApp.getAppName());
                 boolean shouldDetectBeforeShow = detectBeforeShowOnNextEntry.getOrDefault(
                         detectedApp.getPackageName(), false);
@@ -1097,11 +1123,13 @@ public class AppStateManager {
                 } else {
                     requestContentCheck(source + "_same_target_package");
                 }
+                syncWindowLeisureAccumulation("same_target_package");
             }
             return;
         }
 
         if (currentActiveApp == null) {
+            syncWindowLeisureAccumulation("non_target_package");
             return;
         }
 
@@ -1187,6 +1215,97 @@ public class AppStateManager {
         wechatBlockResumeUntilMs = 0;
     }
 
+    // 微信尚未挂载悬浮窗期间，或受控 APP 处于已解禁无遮罩期间，本应用界面也属于离开目标 APP。
+    private boolean shouldObserveOwnAppAsLeave() {
+        return isUncoveredWechat()
+                || (currentActiveApp != null
+                        && !Share.isFloatingWindowVisible
+                        && isAppStillInHidePeriod(currentActiveApp));
+    }
+
+    /**
+     * 用户切回本应用（如查看免答题进度）时立即结束当前无遮罩受控 APP 的前台会话并暂停窗口累计。
+     */
+    public void onOwnAppResumed() {
+        if (currentActiveApp != null && !Share.isFloatingWindowVisible) {
+            confirmCurrentAppLeft("进入本应用", true);
+            setSuspendedForSystemUi(false);
+        } else {
+            syncWindowLeisureAccumulation("own_app_resumed");
+        }
+    }
+
+    /**
+     * 同步「窗口累计」免答题的扣减态与单一到期恢复定时器：
+     * 仅在「防沉迷生效时段 + 亮屏已解锁 + 前台处于已点关悬浮窗的受控 APP」时累计扣减可用额度。
+     */
+    public void syncWindowLeisureAccumulation(String reason) {
+        if (autoShowHandler != null) {
+            autoShowHandler.removeCallbacks(windowLeisureExpiryRunnable);
+        }
+        if (leisureTimeManager == null) {
+            return;
+        }
+        if (!leisureTimeManager.isRelaxedWindowAccumulatedActive()) {
+            leisureTimeManager.setWindowLeisureAccumulating(false);
+            return;
+        }
+        boolean shouldAccumulate = isScheduleActiveNow()
+                && isDeviceInteractiveAndUnlocked()
+                && currentActiveApp != null
+                && !Share.isFloatingWindowVisible
+                && relaxManager.shouldMonitorApp(currentActiveApp.getPackageName())
+                && leisureTimeManager.isAppUnlockedByWindowLeisure(
+                        currentActiveApp.getPackageName());
+        leisureTimeManager.setWindowLeisureAccumulating(shouldAccumulate);
+        if (autoShowHandler == null) {
+            return;
+        }
+        if (shouldAccumulate) {
+            long remainingMs = leisureTimeManager.getLeisureTimeRemainingMillis(
+                    LeisureTimeManager.LeisureMode.RELAXED);
+            if (remainingMs > 0L) {
+                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, remainingMs + 50L);
+                Log.d(TAG, "窗口累计计时中(" + reason + ")，APP=" + currentActiveApp.getAppName()
+                        + "，剩余 " + remainingMs + "ms");
+            }
+        } else if (isDeviceInteractive() && Share.isFloatingWindowVisible) {
+            long windowEndAt = leisureTimeManager.getRelaxedActiveWindowEndMillis();
+            if (windowEndAt > 0L) {
+                long delayMs = Math.max(0L, windowEndAt - System.currentTimeMillis());
+                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, delayMs + 50L);
+            }
+        }
+    }
+
+    private void handleWindowLeisureExpiry() {
+        if (leisureTimeManager == null) {
+            return;
+        }
+        long remainingMs = leisureTimeManager.getLeisureTimeRemainingMillis(
+                LeisureTimeManager.LeisureMode.RELAXED);
+        if (remainingMs > 0L) {
+            if (autoShowHandler != null) {
+                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, remainingMs + 50L);
+            }
+            return;
+        }
+        leisureTimeManager.setWindowLeisureAccumulating(false);
+        for (CustomApp app : CustomAppManager.getInstance().getAllApps()) {
+            if (app == null || app.getPackageName() == null) {
+                continue;
+            }
+            if (relaxManager.getRecordedRemainingTime(app) <= 0L) {
+                Share.setAppManuallyHidden(app, false);
+            }
+        }
+        FloatService.notifyLeisureTimeChanged();
+        if (currentActiveApp != null && !isAppStillInHidePeriod(currentActiveApp)) {
+            Log.d(TAG, "窗口累计免答题已到期，恢复检测 APP=" + currentActiveApp.getAppName());
+            checkTextContentOptimized(true);
+        }
+    }
+
     public void onScreenOff() {
         pauseAppStatePolling();
         if (handler != null) {
@@ -1196,6 +1315,7 @@ public class AppStateManager {
                 && CustomAppManager.WECHAT_PACKAGE.equals(currentActiveApp.getPackageName())) {
             confirmCurrentAppLeft("熄屏", true);
         }
+        syncWindowLeisureAccumulation("screen_off");
     }
 
     public void onScreenOn() {
@@ -1203,27 +1323,32 @@ public class AppStateManager {
         if (isScheduleActiveNow() && isDeviceInteractiveAndUnlocked()) {
             checkCurrentAppState();
         }
+        syncWindowLeisureAccumulation("screen_on");
     }
 
     public void onUserPresent() {
         syncScheduleStateAndBoundaryTimer("user_present", false);
         if (!isScheduleActiveNow()) {
+            syncWindowLeisureAccumulation("user_present_inactive");
             return;
         }
         if (currentActiveApp != null) {
             if (isAppStillInHidePeriod(currentActiveApp)) {
                 syncUnlockTimer(currentActiveApp);
+                syncWindowLeisureAccumulation("user_present_unlocked");
                 Log.d(TAG, "用户解锁后APP仍在解禁期内，已重新校准定时器: " + currentActiveApp.getAppName());
                 return;
             }
             Log.d(TAG, "用户解锁后重新检测APP: " + currentActiveApp.getAppName());
             checkTextContentOptimized();
+            syncWindowLeisureAccumulation("user_present_locked");
             return;
         }
         String activePackage = windowInspector.getActiveRootPackage();
         if (!activePackage.isEmpty()) {
             handleObservedPackage(activePackage, "用户解锁");
         }
+        syncWindowLeisureAccumulation("user_present");
     }
 
     public void onAppUnlocked(CustomApp app) {
@@ -1258,6 +1383,7 @@ public class AppStateManager {
         }
         currentActiveApp = null;
         Share.currentApp = null;
+        syncWindowLeisureAccumulation("app_left");
         if (notifyListener && listener != null) {
             listener.onAppLeft(leftApp);
         }
@@ -1302,6 +1428,12 @@ public class AppStateManager {
     public void cleanup() {
         // 清理所有APP的定时器
         cancelAllUnlockTimers();
+        if (autoShowHandler != null) {
+            autoShowHandler.removeCallbacks(windowLeisureExpiryRunnable);
+        }
+        if (leisureTimeManager != null) {
+            leisureTimeManager.setWindowLeisureAccumulating(false);
+        }
         
         // 清理应用状态检测Handler
         pauseAppStatePolling();

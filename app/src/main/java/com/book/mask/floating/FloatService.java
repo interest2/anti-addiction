@@ -292,12 +292,45 @@ public class FloatService extends AccessibilityService
         }
 
         LeisureTimeManager.LeisureMode leisureMode =
-                leisureTimeManager.activateLeisureTimeForClose(tier);
+                leisureTimeManager.activateLeisureTimeForClose(
+                        tier, currentActiveApp.getPackageName());
         if (leisureMode == null) {
             leisureMode = leisureTimeManager.getActiveLeisureMode();
             if (leisureMode == null) {
                 return false;
             }
+        }
+
+        boolean isWindowAccumulated = leisureMode == LeisureTimeManager.LeisureMode.RELAXED
+                && leisureTimeManager.getActiveRelaxedDurationMode()
+                        == LeisureTimeManager.RelaxedDurationMode.WINDOW_ACCUMULATED;
+        if (isWindowAccumulated) {
+            leisureTimeManager.recordWindowLeisureAppUnlocked(currentActiveApp.getPackageName());
+            long remainingMillis =
+                    leisureTimeManager.getLeisureTimeRemainingMillis(leisureMode);
+            if (remainingMillis <= 0L) {
+                return false;
+            }
+            int leisureSeconds = (int) Math.min(
+                    RelaxManager.MAX_RECORDED_CLOSE_INTERVAL_SECONDS,
+                    (remainingMillis + 999L) / 1000L);
+            String windowEndText = DateUtils.formatHourMinute(
+                    leisureTimeManager.getRelaxedActiveWindowEndMillis());
+            Log.d(TAG, "APP " + currentActiveApp.getAppName()
+                    + " 已通过窗口累计免答题解锁，可用剩余 "
+                    + RelaxManager.getIntervalDisplayText(leisureSeconds)
+                    + "，窗口截止 " + windowEndText
+                    + "，今日已消耗 "
+                    + leisureTimeManager.getLeisureUsedCountToday(leisureMode) + "/"
+                    + leisureTimeManager.getLeisureDailyCount(leisureMode) + " 次");
+            // 窗口累计会话不写入 RelaxManager 普通墙钟解禁记录，避免暂停/到期后状态错乱
+            Share.setAppManuallyHidden(currentActiveApp, true);
+            Share.clearAppState(currentActiveApp);
+            appStateManager.pauseDetectionForLeisureTime(currentActiveApp);
+            floatingWindowManager.hideFloatingWindow();
+            appStateManager.onAppUnlocked(currentActiveApp);
+            appStateManager.syncWindowLeisureAccumulation("window_leisure_close");
+            return true;
         }
 
         // 首次触发按完整时长计时；全局解禁期间关闭其他 APP 时沿用剩余时间（向上取整到秒，避免早于全局截止时刻约 1 秒到期或末秒落回 0）
@@ -589,6 +622,12 @@ public class FloatService extends AccessibilityService
     public static void notifyLeisureTimeChanged() {
         if (instance != null && instance.floatingWindowManager != null) {
             instance.floatingWindowManager.updateFloatingWindowContent(Share.currentApp);
+        }
+    }
+
+    public static void notifyOwnAppResumed() {
+        if (instance != null && instance.appStateManager != null) {
+            instance.appStateManager.onOwnAppResumed();
         }
     }
 

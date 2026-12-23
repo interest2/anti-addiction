@@ -161,8 +161,11 @@ public class FloatingWindowManager {
             return;
         }
         if (currentActiveApp != null
-                && relaxManager != null
-                && relaxManager.getRecordedRemainingTime(currentActiveApp) > 0) {
+                && ((relaxManager != null
+                        && relaxManager.getRecordedRemainingTime(currentActiveApp) > 0)
+                        || (leisureTimeManager != null
+                                && leisureTimeManager.isAppUnlockedByWindowLeisure(
+                                        currentActiveApp.getPackageName())))) {
             Log.d(TAG, "APP " + currentActiveApp.getAppName() + " 仍在解禁有效期内，跳过显示悬浮窗");
             if (isFloatingWindowVisible) {
                 hideFloatingWindow();
@@ -652,8 +655,11 @@ public class FloatingWindowManager {
 
         CustomApp recoveryApp = currentWindowApp;
         if (Share.currentApp != null
-                && relaxManager != null
-                && relaxManager.getRecordedRemainingTime(Share.currentApp) > 0) {
+                && ((relaxManager != null
+                        && relaxManager.getRecordedRemainingTime(Share.currentApp) > 0)
+                        || (leisureTimeManager != null
+                                && leisureTimeManager.isAppUnlockedByWindowLeisure(
+                                        Share.currentApp.getPackageName())))) {
             Log.d(TAG, "当前 APP " + Share.currentApp.getAppName()
                     + " 仍在解禁有效期内，直接移除悬浮窗而不是从 SystemUI 恢复");
             hideFloatingWindow();

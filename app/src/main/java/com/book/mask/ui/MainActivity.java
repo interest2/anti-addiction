@@ -510,6 +510,7 @@ public class MainActivity extends AppCompatActivity implements DialogOutsideDism
             initAppLifecycleObserver();
         }
         refreshHomePermissionStatus();
+        com.book.mask.floating.FloatService.notifyOwnAppResumed();
         com.book.mask.floating.FloatService.notifySentinelStateRefresh();
         
         // 检测当前时间是否处于晚间宽松额度收敛窗口（20:00 ~ 次日 03:00）

@@ -64,6 +64,7 @@ public class BackupManager {
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLIER_TIER,
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLICAND_TIER,
             LeisureTimeManager.KEY_LEISURE_RELAXED_TIER,                     // 免答题·宽松版：当前档位
+            LeisureTimeManager.KEY_LEISURE_RELAXED_DURATION_MODE,            // 免答题·宽松版：时长模式（有效期 / 窗口累计）
     };
 
     // 个性化：整型配置键
@@ -79,6 +80,8 @@ public class BackupManager {
             ChallengeSettingsManager.KEY_CHALLENGE_SHOW_DELAY_SECONDS,            // 延迟答题秒数
             LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES,                // 免答题·宽松版：大档时长
             LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES,                 // 免答题·宽松版：小档时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_WINDOW_MINUTES,         // 免答题·宽松版：大档窗口时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_WINDOW_MINUTES,         // 免答题·宽松版：小档窗口时长
     };
 
     // 个性化：布尔型配置键
@@ -824,6 +827,10 @@ public class BackupManager {
                     leisureTimeManager.setRelaxedTierMinutes(LeisureTimeManager.LeisureTier.LARGE, value);
                 } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES.equals(key)) {
                     leisureTimeManager.setRelaxedTierMinutes(LeisureTimeManager.LeisureTier.SHORT, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_WINDOW_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedTierWindowMinutes(LeisureTimeManager.LeisureTier.LARGE, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_WINDOW_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedTierWindowMinutes(LeisureTimeManager.LeisureTier.SHORT, value);
                 } else {
                     settings.putInt(key, value).commit();
                 }

@@ -36,6 +36,17 @@ public class DateUtils {
     }
 
     /**
+     * 格式化时间戳为 24 小时制 HH:mm（如 18:05）。
+     */
+    public static String formatHourMinute(long timestamp) {
+        if (timestamp <= 0L) {
+            return "";
+        }
+        return new SimpleDateFormat("HH:mm", Locale.getDefault())
+                .format(new Date(timestamp));
+    }
+
+    /**
      * 格式化剩余时间为MM:SS格式
      */
     public static String formatRemainingTime(long remainingMillis) {
