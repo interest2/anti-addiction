@@ -420,7 +420,7 @@ public class AppCardAdapter extends RecyclerView.Adapter<AppCardAdapter.AppCardV
             } else if (remainingTime > 0 && !leisureActive) {
                 tvAppStatus.setText("解禁 " + DateUtils.formatRemainingTime(remainingTime));
                 tvAppStatus.setTextColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.brand_primary));
+                        ContextCompat.getColor(itemView.getContext(), R.color.accent_countdown));
             } else {
                 tvAppStatus.setText("宽松剩余 " + remainingCount + " 次");
                 tvAppStatus.setTextColor(
