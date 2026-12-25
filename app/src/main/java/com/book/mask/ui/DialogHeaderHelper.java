@@ -6,6 +6,7 @@ import android.content.ContextWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageButton;
 import android.widget.TextView;
 
@@ -60,6 +61,7 @@ public final class DialogHeaderHelper {
                 .create();
         closeBtn.setOnClickListener(v -> dialog.cancel());
         bindAutoDismissOnDestroy(dialog, header, ctx);
+        DialogAutoDismissController.attachDefault(dialog, ctx);
         DialogOutsideDismissCoordinator.attach(dialog, ctx);
         return dialog;
     }
@@ -71,6 +73,7 @@ public final class DialogHeaderHelper {
         closeBtn.setOnClickListener(v -> dialog.cancel());
         dialog.setCustomTitle(header);
         bindAutoDismissOnDestroy(dialog, header, ctx);
+        DialogAutoDismissController.attachDefault(dialog, ctx);
         DialogOutsideDismissCoordinator.attach(dialog, ctx);
         return header;
     }
@@ -105,6 +108,7 @@ public final class DialogHeaderHelper {
                 .create();
         closeBtn.setOnClickListener(v -> dialog.cancel());
         bindAutoDismissOnDestroy(dialog, header, builder.getContext());
+        DialogAutoDismissController.attachDefault(dialog, builder.getContext());
         DialogOutsideDismissCoordinator.attach(dialog, builder.getContext());
         return dialog;
     }
@@ -115,15 +119,22 @@ public final class DialogHeaderHelper {
      */
     private static void bindAutoDismissOnDestroy(Dialog dialog, View header, Context context) {
         LifecycleOwner owner = findLifecycleOwner(context);
-        if (owner == null) {
-            return;
-        }
-        Lifecycle lifecycle = owner.getLifecycle();
-        if (lifecycle.getCurrentState() == Lifecycle.State.DESTROYED) {
+        Lifecycle lifecycle = owner != null ? owner.getLifecycle() : null;
+        if (lifecycle != null && lifecycle.getCurrentState() == Lifecycle.State.DESTROYED) {
+            header.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    tightenTitleDividerGap(dialog);
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                }
+            });
             return;
         }
         WeakReference<Dialog> dialogRef = new WeakReference<>(dialog);
-        LifecycleEventObserver observer = (source, event) -> {
+        LifecycleEventObserver observer = lifecycle == null ? null : (source, event) -> {
             if (event != Lifecycle.Event.ON_DESTROY) {
                 return;
             }
@@ -136,17 +147,53 @@ public final class DialogHeaderHelper {
                 }
             }
         };
-        lifecycle.addObserver(observer);
+        if (lifecycle != null) {
+            lifecycle.addObserver(observer);
+        }
         header.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
+                tightenTitleDividerGap(dialog);
             }
 
             @Override
             public void onViewDetachedFromWindow(View v) {
-                lifecycle.removeObserver(observer);
+                if (lifecycle != null) {
+                    lifecycle.removeObserver(observer);
+                }
             }
         });
+    }
+
+    private static void tightenTitleDividerGap(Dialog dialog) {
+        if (dialog == null) {
+            return;
+        }
+        Context context = dialog.getContext();
+        int androidDividerId =
+                context.getResources().getIdentifier("titleDividerNoCustom", "id", "android");
+        View divider = androidDividerId != 0 ? dialog.findViewById(androidDividerId) : null;
+        if (divider == null) {
+            divider = dialog.findViewById(androidx.appcompat.R.id.titleDividerNoCustom);
+        }
+        if (divider == null || divider.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        int selectListId =
+                context.getResources().getIdentifier("select_dialog_listview", "id", "android");
+        boolean isListDialog = dialog.findViewById(android.R.id.list) != null
+                || (selectListId != 0 && dialog.findViewById(selectListId) != null)
+                || dialog.findViewById(androidx.appcompat.R.id.select_dialog_listview) != null;
+        if (isListDialog) {
+            divider.setVisibility(View.GONE);
+            return;
+        }
+        int maxDividerHeight = Math.round(4 * context.getResources().getDisplayMetrics().density);
+        ViewGroup.LayoutParams lp = divider.getLayoutParams();
+        if (lp != null && lp.height > maxDividerHeight) {
+            lp.height = maxDividerHeight;
+            divider.setLayoutParams(lp);
+        }
     }
 
     @Nullable

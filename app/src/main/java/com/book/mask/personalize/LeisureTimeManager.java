@@ -14,7 +14,7 @@ public class LeisureTimeManager {
     public static final int RELAXED_LARGE_DAILY_LIMIT = 2;       // 大档每日次数
     public static final int RELAXED_SHORT_DAILY_LIMIT = 1;       // 小档每日次数
     public static final int RELAXED_DAILY_TOTAL = 3;             // 每天总次数
-    private static final long RELAXED_TRIGGER_COOLDOWN_MILLIS = 3 * 60 * 60_000L;
+    static final long RELAXED_TRIGGER_COOLDOWN_MILLIS = 3 * 60 * 60_000L;
     private static final long CLOCK_ROLLBACK_TOLERANCE_MS = 5_000L;
     private static final long MIN_COUNTDOWN_REFRESH_DELAY_MS = 50L;
     private static final long COUNTDOWN_BOUNDARY_CUSHION_MS = 20L;
@@ -115,6 +115,35 @@ public class LeisureTimeManager {
 
         public int getRelaxedTotalLimit() {
             return relaxedTotalLimit;
+        }
+    }
+
+    /** 宽松版免答题余次行的展示信息（含晚间收敛与共享池任选说明）。 */
+    public static final class RelaxedRemainingDisplay {
+        public final int remainingCount;
+        public final int dailyLimit;
+        public final String baseText;
+        public final String suffixText;
+        public final boolean eveningCapped;
+        public final boolean eveningExhausted;
+
+        RelaxedRemainingDisplay(
+                int remainingCount,
+                int dailyLimit,
+                String baseText,
+                String suffixText,
+                boolean eveningCapped,
+                boolean eveningExhausted) {
+            this.remainingCount = remainingCount;
+            this.dailyLimit = dailyLimit;
+            this.baseText = baseText;
+            this.suffixText = suffixText;
+            this.eveningCapped = eveningCapped;
+            this.eveningExhausted = eveningExhausted;
+        }
+
+        public String fullText() {
+            return suffixText.isEmpty() ? baseText : baseText + " · " + suffixText;
         }
     }
 
@@ -711,7 +740,7 @@ public class LeisureTimeManager {
         return wallClockDelay + COUNTDOWN_BOUNDARY_CUSHION_MS;
     }
 
-    /** 将受控 APP 包名记入本次「窗口累计」会话的已解禁集合（去重）。 */
+    /** 将受控 APP 包名记入本次「窗口累计」会话的已解禁集合（去重），并刷新最后停留冷却起点。 */
     public void recordWindowLeisureAppUnlocked(String packageName) {
         if (packageName == null || packageName.isEmpty()) {
             return;
@@ -720,14 +749,26 @@ public class LeisureTimeManager {
             if (!isRelaxedWindowAccumulatedActive()) {
                 return;
             }
+            long now = System.currentTimeMillis();
+            long existingCooldown = mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0L);
+            long updatedCooldown = computeUpdatedCooldownUntil(existingCooldown, now, now);
             String existing = mmkv.getString(KEY_LEISURE_UNLOCKED_PACKAGES, "");
-            if (containsPackage(existing, packageName)) {
+            boolean packageExists = containsPackage(existing, packageName);
+            boolean cooldownChanged = updatedCooldown != existingCooldown;
+            if (packageExists && !cooldownChanged) {
                 return;
             }
-            String updated = (existing == null || existing.isEmpty())
-                    ? packageName
-                    : existing + "\n" + packageName;
-            mmkv.putString(KEY_LEISURE_UNLOCKED_PACKAGES, updated).commit();
+            android.content.SharedPreferences.Editor editor = mmkv.edit();
+            if (!packageExists) {
+                String updated = (existing == null || existing.isEmpty())
+                        ? packageName
+                        : existing + "\n" + packageName;
+                editor.putString(KEY_LEISURE_UNLOCKED_PACKAGES, updated);
+            }
+            if (cooldownChanged) {
+                editor.putLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, updatedCooldown);
+            }
+            editor.commit();
         }
     }
 
@@ -742,7 +783,8 @@ public class LeisureTimeManager {
     /**
      * 切换「窗口累计」会话的额度扣减状态：
      * 置为 {@code true} 时结算离开段耗时并切入原速（1x）累计；
-     * 置为 {@code false} 时结算目标 APP 内耗时并切入离开减速（剩余可用时长 / 剩余窗口时长）倒计时。
+     * 置为 {@code false} 时结算目标 APP 内耗时并切入离开减速（剩余可用时长 / 剩余窗口时长）倒计时，
+     * 并在进出已解禁目标 APP 的边界同步推进弹性计时的 3 小时冷却起算时刻。
      */
     public void setWindowLeisureAccumulating(boolean accumulating) {
         synchronized (LeisureTimeManager.class) {
@@ -760,19 +802,75 @@ public class LeisureTimeManager {
                 if (accumSince > 0L) {
                     return;
                 }
+                long existingCooldown = mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0L);
+                long updatedCooldown = computeUpdatedCooldownUntil(existingCooldown, now, now);
                 mmkv.putLong(KEY_LEISURE_QUOTA_REMAINING_MS, currentQuota)
                         .putLong(KEY_LEISURE_ACCUM_RUNNING_SINCE, now)
                         .putLong(KEY_LEISURE_AWAY_RUNNING_SINCE, 0L)
+                        .putLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, updatedCooldown)
                         .commit();
                 return;
             }
             if (accumSince <= 0L && awaySince > 0L) {
                 return;
             }
-            mmkv.putLong(KEY_LEISURE_QUOTA_REMAINING_MS, currentQuota)
+            android.content.SharedPreferences.Editor editor = mmkv.edit()
+                    .putLong(KEY_LEISURE_QUOTA_REMAINING_MS, currentQuota)
                     .putLong(KEY_LEISURE_ACCUM_RUNNING_SINCE, 0L)
-                    .putLong(KEY_LEISURE_AWAY_RUNNING_SINCE, now)
-                    .commit();
+                    .putLong(KEY_LEISURE_AWAY_RUNNING_SINCE, now);
+            if (accumSince > 0L) {
+                long existingCooldown = mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0L);
+                long updatedCooldown = computeUpdatedCooldownUntil(existingCooldown, now, now);
+                editor.putLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, updatedCooldown);
+            }
+            editor.commit();
+        }
+    }
+
+    /**
+     * 计算弹性计时在目标 APP 内停留直至到期结算时的实际最后停留时刻，
+     * 收敛至 {@code min(now, max(runningSince, min(windowEndAt, runningSince + clampedStoredQuotaMs)))}。
+     */
+    static long resolveWindowInAppLastStayMillis(
+            long now, long windowEndAt, long runningSince, long clampedStoredQuotaMs) {
+        if (runningSince <= 0L) {
+            return 0L;
+        }
+        if (now <= runningSince) {
+            return now;
+        }
+        long quotaEndAt = runningSince + Math.max(0L, clampedStoredQuotaMs);
+        long sessionEndWhileInApp = windowEndAt > 0L
+                ? Math.min(windowEndAt, quotaEndAt)
+                : quotaEndAt;
+        return Math.min(now, Math.max(runningSince, sessionEndWhileInApp));
+    }
+
+    /**
+     * 按最后停留时刻单调推进 3 小时触发冷却截止时间戳，并处理系统时钟回拨钳制。
+     */
+    static long computeUpdatedCooldownUntil(
+            long existingCooldownUntil, long lastStayMillis, long now) {
+        if (lastStayMillis <= 0L) {
+            return existingCooldownUntil;
+        }
+        long maxAllowedUntil = now + RELAXED_TRIGGER_COOLDOWN_MILLIS;
+        long candidateUntil = Math.min(
+                maxAllowedUntil, lastStayMillis + RELAXED_TRIGGER_COOLDOWN_MILLIS);
+        if (existingCooldownUntil > maxAllowedUntil + CLOCK_ROLLBACK_TOLERANCE_MS) {
+            return maxAllowedUntil;
+        }
+        return Math.max(existingCooldownUntil, candidateUntil);
+    }
+
+    private void advanceCooldownFromInAppStay(
+            long now, long windowEndAt, long runningSince, long clampedStoredQuotaMs) {
+        long lastStayAt = resolveWindowInAppLastStayMillis(
+                now, windowEndAt, runningSince, clampedStoredQuotaMs);
+        long existingCooldown = mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0L);
+        long updatedCooldown = computeUpdatedCooldownUntil(existingCooldown, lastStayAt, now);
+        if (updatedCooldown != existingCooldown) {
+            mmkv.putLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, updatedCooldown).commit();
         }
     }
 
@@ -922,6 +1020,61 @@ public class LeisureTimeManager {
         return "已用";
     }
 
+    /** 获取宽松版免答题余次行的当前展示信息（含 20 点后晚间限 1 次与共享池任选提示）。 */
+    public RelaxedRemainingDisplay getRelaxedRemainingDisplayToday() {
+        long now = System.currentTimeMillis();
+        DailyLeisureQuota quota = getDailyQuota(now);
+        String quotaDate = DateUtils.getQuotaDate(now);
+        boolean inEveningCap = DateUtils.isInEveningQuotaCapWindow(now);
+        int postUsed = (inEveningCap && isEightPmSettledOn(quotaDate))
+                ? mmkv.getInt(KEY_LEISURE_POST_EIGHT_PM_SHORT_USED, 0) : 0;
+        return resolveRelaxedRemainingDisplay(
+                quota,
+                isLarge1UsedOn(quotaDate),
+                isLarge2UsedOn(quotaDate),
+                getShortUsedCountOn(quotaDate),
+                inEveningCap,
+                postUsed);
+    }
+
+    static RelaxedRemainingDisplay resolveRelaxedRemainingDisplay(
+            DailyLeisureQuota quota,
+            boolean large1Used,
+            boolean large2Used,
+            int shortUsed,
+            boolean inEveningCap,
+            int postEightPmUsed) {
+        int dailyLimit = quota != null ? quota.getRelaxedTotalLimit() : 0;
+        int largeUsed = (large1Used ? 1 : 0) + (large2Used ? 1 : 0);
+        int daytimeRemaining = computeDaytimeRelaxedRemaining(quota, largeUsed, shortUsed);
+        int totalRemaining = computeTotalRelaxedRemaining(
+                quota, largeUsed, shortUsed, inEveningCap, postEightPmUsed);
+        int availableSlots = 0;
+        for (RelaxedSlot slot : RelaxedSlot.values()) {
+            if (isRelaxedSlotAvailable(
+                    quota, slot, large1Used, large2Used, shortUsed, inEveningCap, postEightPmUsed)) {
+                availableSlots++;
+            }
+        }
+        boolean eveningCapped = inEveningCap && daytimeRemaining > totalRemaining;
+        boolean eveningExhausted = eveningCapped && totalRemaining <= 0;
+        String baseText = "剩余 " + totalRemaining + "/" + dailyLimit + " 次";
+        String suffixText;
+        if (dailyLimit <= 0) {
+            suffixText = "";
+        } else if (eveningCapped && totalRemaining > 0) {
+            suffixText = "20点后限1次，任选1档";
+        } else if (eveningCapped) {
+            suffixText = "20点后限1次，已用完";
+        } else if (totalRemaining > 0 && availableSlots > totalRemaining) {
+            suffixText = "任选" + totalRemaining + "档";
+        } else {
+            suffixText = "";
+        }
+        return new RelaxedRemainingDisplay(
+                totalRemaining, dailyLimit, baseText, suffixText, eveningCapped, eveningExhausted);
+    }
+
     /**
      * 晚间（20:00 ~ 次日 03:00）的宽松休闲额度实时结算（非破坏性，不覆写日间已用次数）。
      * 晚间窗口内若剩余超过 1 次则收敛为最多 1 次，且未使用的槽位均可自由选择。
@@ -1049,23 +1202,37 @@ public class LeisureTimeManager {
     }
 
     public long getRelaxedTriggerCooldownRemainingMillis() {
-        long cooldownUntil = mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0L);
-        if (cooldownUntil <= 0L) {
-            return 0L;
+        synchronized (LeisureTimeManager.class) {
+            long now = System.currentTimeMillis();
+            if (getActiveRelaxedDurationMode() == RelaxedDurationMode.WINDOW_ACCUMULATED) {
+                long remainingQuota = getWindowAccumulatedRemainingMillisAt(now);
+                if (remainingQuota > 0L
+                        && mmkv.getLong(KEY_LEISURE_ACCUM_RUNNING_SINCE, 0L) > 0L) {
+                    long existingCooldown = mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0L);
+                    long updatedCooldown = computeUpdatedCooldownUntil(existingCooldown, now, now);
+                    if (updatedCooldown != existingCooldown) {
+                        mmkv.putLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, updatedCooldown).commit();
+                    }
+                    return RELAXED_TRIGGER_COOLDOWN_MILLIS;
+                }
+            }
+            long cooldownUntil = mmkv.getLong(KEY_LEISURE_RELAXED_COOLDOWN_UNTIL, 0L);
+            if (cooldownUntil <= 0L) {
+                return 0L;
+            }
+            long remaining = cooldownUntil - now;
+            if (remaining <= 0L) {
+                return 0L;
+            }
+            if (remaining > RELAXED_TRIGGER_COOLDOWN_MILLIS + CLOCK_ROLLBACK_TOLERANCE_MS) {
+                // 系统时间回拨时钳制到最大 3 小时冷却，避免长期锁死免答题
+                mmkv.putLong(
+                        KEY_LEISURE_RELAXED_COOLDOWN_UNTIL,
+                        now + RELAXED_TRIGGER_COOLDOWN_MILLIS).commit();
+                return RELAXED_TRIGGER_COOLDOWN_MILLIS;
+            }
+            return Math.min(remaining, RELAXED_TRIGGER_COOLDOWN_MILLIS);
         }
-        long now = System.currentTimeMillis();
-        long remaining = cooldownUntil - now;
-        if (remaining <= 0L) {
-            return 0L;
-        }
-        if (remaining > RELAXED_TRIGGER_COOLDOWN_MILLIS + CLOCK_ROLLBACK_TOLERANCE_MS) {
-            // 系统时间回拨时钳制到最大 3 小时冷却，避免长期锁死免答题
-            mmkv.putLong(
-                    KEY_LEISURE_RELAXED_COOLDOWN_UNTIL,
-                    now + RELAXED_TRIGGER_COOLDOWN_MILLIS).commit();
-            return RELAXED_TRIGGER_COOLDOWN_MILLIS;
-        }
-        return Math.min(remaining, RELAXED_TRIGGER_COOLDOWN_MILLIS);
     }
 
     public boolean isLeisureTimeActive(LeisureMode mode) {
@@ -1409,16 +1576,21 @@ public class LeisureTimeManager {
                 return 0L;
             }
             long windowRemaining = windowEndAt - now;
-            if (windowRemaining <= 0L || windowRemaining > maxWindowMs + CLOCK_ROLLBACK_TOLERANCE_MS) {
+            if (windowRemaining > maxWindowMs + CLOCK_ROLLBACK_TOLERANCE_MS
+                    || storedQuota > maxQuotaMs + CLOCK_ROLLBACK_TOLERANCE_MS) {
                 clearWindowAccumulatedSession();
                 return 0L;
             }
-            if (storedQuota > maxQuotaMs + CLOCK_ROLLBACK_TOLERANCE_MS) {
+            long clampedStoredQuota = Math.min(storedQuota, maxQuotaMs);
+            if (windowRemaining <= 0L) {
+                if (runningSince > 0L && now >= runningSince - CLOCK_ROLLBACK_TOLERANCE_MS) {
+                    advanceCooldownFromInAppStay(
+                            now, windowEndAt, runningSince, clampedStoredQuota);
+                }
                 clearWindowAccumulatedSession();
                 return 0L;
             }
             long clampedWindowRemaining = Math.min(windowRemaining, maxWindowMs);
-            long clampedStoredQuota = Math.min(storedQuota, maxQuotaMs);
             if (runningSince > 0L) {
                 if (now < runningSince - CLOCK_ROLLBACK_TOLERANCE_MS) {
                     clearWindowAccumulatedSession();
@@ -1426,6 +1598,8 @@ public class LeisureTimeManager {
                 }
                 long quotaRemaining = clampedStoredQuota - Math.max(0L, now - runningSince);
                 if (quotaRemaining <= 0L) {
+                    advanceCooldownFromInAppStay(
+                            now, windowEndAt, runningSince, clampedStoredQuota);
                     clearWindowAccumulatedSession();
                     return 0L;
                 }

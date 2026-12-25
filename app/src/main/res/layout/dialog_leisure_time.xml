@@ -14,7 +14,7 @@
         android:focusableInTouchMode="true"
         android:orientation="vertical"
         android:paddingStart="22dp"
-        android:paddingTop="8dp"
+        android:paddingTop="4dp"
         android:paddingEnd="20dp"
         android:paddingBottom="18dp">
 
@@ -144,7 +144,6 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
             android:layout_marginTop="4dp"
-            android:maxLines="1"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 

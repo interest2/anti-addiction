@@ -220,6 +220,172 @@ public class LeisureTimeManagerTest {
         assertEquals(40, LeisureTimeManager.RelaxedSlot.SHORT.getDefaultWindowMinutes());
     }
 
+    @Test
+    public void relaxedRemainingDisplay_coversEveningCapSharedPoolAndNormalCases() {
+        LeisureTimeManager.DailyLeisureQuota allDay =
+                LeisureTimeManager.computeDailyQuota(false, 0);
+        // 全天日间 0/1/2/3 次已用，均无后缀
+        assertRemainingDisplay(allDay, false, false, 0, false, 0, 3, 3, "剩余 3/3 次", "", false, false);
+        assertRemainingDisplay(allDay, true, false, 0, false, 0, 2, 3, "剩余 2/3 次", "", false, false);
+        assertRemainingDisplay(allDay, true, true, 0, false, 0, 1, 3, "剩余 1/3 次", "", false, false);
+        assertRemainingDisplay(allDay, true, true, 1, false, 0, 0, 3, "剩余 0/3 次", "", false, false);
+
+        // 全天晚间：0 已用、大档 1 已用（截图场景）
+        assertRemainingDisplay(
+                allDay, false, false, 0, true, 0, 1, 3,
+                "剩余 1/3 次", "20点后限1次，任选1档", true, false);
+        assertRemainingDisplay(
+                allDay, true, false, 0, true, 0, 1, 3,
+                "剩余 1/3 次", "20点后限1次，任选1档", true, false);
+        // 全天晚间：两大档均已用，仅剩小档，未被晚间进一步压缩
+        assertRemainingDisplay(
+                allDay, true, true, 0, true, 0, 1, 3,
+                "剩余 1/3 次", "", false, false);
+        // 全天晚间：晚间已消费 1 次后
+        assertRemainingDisplay(
+                allDay, true, false, 0, true, 1, 0, 3,
+                "剩余 0/3 次", "20点后限1次，已用完", true, true);
+        // 全天晚间：日间 3 次已全用完
+        assertRemainingDisplay(
+                allDay, true, true, 1, true, 0, 0, 3,
+                "剩余 0/3 次", "", false, false);
+
+        // 1~8h 短时段
+        LeisureTimeManager.DailyLeisureQuota shortQuota =
+                LeisureTimeManager.computeDailyQuota(true, 4 * 60);
+        assertRemainingDisplay(
+                shortQuota, false, false, 0, false, 0, 1, 1,
+                "剩余 1/1 次", "任选1档", false, false);
+        assertRemainingDisplay(
+                shortQuota, false, false, 0, true, 0, 1, 1,
+                "剩余 1/1 次", "任选1档", false, false);
+        assertRemainingDisplay(
+                shortQuota, false, false, 1, true, 1, 0, 1,
+                "剩余 0/1 次", "", false, false);
+
+        // 8~16h 中时段
+        LeisureTimeManager.DailyLeisureQuota mediumQuota =
+                LeisureTimeManager.computeDailyQuota(true, 10 * 60);
+        assertRemainingDisplay(
+                mediumQuota, false, false, 0, false, 0, 2, 2,
+                "剩余 2/2 次", "任选2档", false, false);
+        assertRemainingDisplay(
+                mediumQuota, false, false, 1, false, 0, 1, 2,
+                "剩余 1/2 次", "任选1档", false, false);
+        assertRemainingDisplay(
+                mediumQuota, false, false, 0, true, 0, 1, 2,
+                "剩余 1/2 次", "20点后限1次，任选1档", true, false);
+        assertRemainingDisplay(
+                mediumQuota, true, false, 0, true, 1, 0, 2,
+                "剩余 0/2 次", "20点后限1次，已用完", true, true);
+
+        // 0 分钟时段
+        LeisureTimeManager.DailyLeisureQuota zeroQuota =
+                LeisureTimeManager.computeDailyQuota(true, 0);
+        assertRemainingDisplay(
+                zeroQuota, false, false, 0, false, 0, 0, 0,
+                "剩余 0/0 次", "", false, false);
+    }
+
+    private static void assertRemainingDisplay(
+            LeisureTimeManager.DailyLeisureQuota quota,
+            boolean large1Used,
+            boolean large2Used,
+            int shortUsed,
+            boolean inEveningCap,
+            int postEightPmUsed,
+            int expectedRemaining,
+            int expectedLimit,
+            String expectedBase,
+            String expectedSuffix,
+            boolean expectedEveningCapped,
+            boolean expectedEveningExhausted) {
+        LeisureTimeManager.RelaxedRemainingDisplay display =
+                LeisureTimeManager.resolveRelaxedRemainingDisplay(
+                        quota, large1Used, large2Used, shortUsed, inEveningCap, postEightPmUsed);
+        assertEquals(expectedRemaining, display.remainingCount);
+        assertEquals(expectedLimit, display.dailyLimit);
+        assertEquals(expectedBase, display.baseText);
+        assertEquals(expectedSuffix, display.suffixText);
+        assertEquals(expectedEveningCapped, display.eveningCapped);
+        assertEquals(expectedEveningExhausted, display.eveningExhausted);
+        String expectedFull = expectedSuffix.isEmpty()
+                ? expectedBase
+                : expectedBase + " · " + expectedSuffix;
+        assertEquals(expectedFull, display.fullText());
+    }
+
+    @Test
+    public void elasticCooldown_tracksLastTargetAppStayWithinSession() {
+        long cooldown = LeisureTimeManager.RELAXED_TRIGGER_COOLDOWN_MILLIS;
+        long t0 = 1_700_000_000_000L;
+        long windowEnd = t0 + 60 * 60_000L;
+
+        // 1. 首次激活写入 t0 + 3h；10 分钟后离开目标 APP，推进到 leave1 + 3h
+        long cooldownUntil = t0 + cooldown;
+        long leave1 = t0 + 10 * 60_000L;
+        cooldownUntil = LeisureTimeManager.computeUpdatedCooldownUntil(
+                cooldownUntil, leave1, leave1);
+        assertEquals(leave1 + cooldown, cooldownUntil);
+
+        // 2. 再次进入并在 35 分钟时离开：单调推进到最后一次离开时刻 + 3h
+        long reenter = t0 + 25 * 60_000L;
+        cooldownUntil = LeisureTimeManager.computeUpdatedCooldownUntil(
+                cooldownUntil, reenter, reenter);
+        assertEquals(reenter + cooldown, cooldownUntil);
+        long leave2 = t0 + 35 * 60_000L;
+        cooldownUntil = LeisureTimeManager.computeUpdatedCooldownUntil(
+                cooldownUntil, leave2, leave2);
+        assertEquals(leave2 + cooldown, cooldownUntil);
+        // 若后续未再进入直至窗口在离开态结束，不调用推进时冷却起点严格停留在 leave2
+        assertEquals(leave2 + cooldown, cooldownUntil);
+
+        // 3. 在目标 APP 内用尽剩余可用时长（定时器延迟 50ms 或进程重启延迟 30 分钟结算）：
+        // 精确收敛到 runningSince + clampedStoredQuota，不多算会话结束后的额外时间
+        long runningSince = t0 + 20 * 60_000L;
+        long storedQuotaMs = 15 * 60_000L;
+        long quotaEnd = runningSince + storedQuotaMs;
+        assertEquals(
+                quotaEnd,
+                LeisureTimeManager.resolveWindowInAppLastStayMillis(
+                        quotaEnd + 50L, windowEnd, runningSince, storedQuotaMs));
+        assertEquals(
+                quotaEnd,
+                LeisureTimeManager.resolveWindowInAppLastStayMillis(
+                        quotaEnd + 30 * 60_000L, windowEnd, runningSince, storedQuotaMs));
+        long settledFromQuota = LeisureTimeManager.computeUpdatedCooldownUntil(
+                runningSince + cooldown, quotaEnd, quotaEnd + 30 * 60_000L);
+        assertEquals(quotaEnd + cooldown, settledFromQuota);
+
+        // 4. 在目标 APP 内撞上总窗口截止（剩余额度大于剩余窗口，且结算延迟）：
+        // 精确收敛到 windowEnd
+        long lateRunningSince = t0 + 50 * 60_000L;
+        long generousQuotaMs = 20 * 60_000L;
+        assertEquals(
+                windowEnd,
+                LeisureTimeManager.resolveWindowInAppLastStayMillis(
+                        windowEnd + 10 * 60_000L, windowEnd, lateRunningSince, generousQuotaMs));
+        long settledFromWindow = LeisureTimeManager.computeUpdatedCooldownUntil(
+                lateRunningSince + cooldown, windowEnd, windowEnd + 10 * 60_000L);
+        assertEquals(windowEnd + cooldown, settledFromWindow);
+
+        // 5. 轻微时钟抖动（now < runningSince）与系统时钟大幅回拨钳制
+        long jitterNow = runningSince - 200L;
+        assertEquals(
+                jitterNow,
+                LeisureTimeManager.resolveWindowInAppLastStayMillis(
+                        jitterNow, windowEnd, runningSince, storedQuotaMs));
+        assertEquals(
+                jitterNow + cooldown,
+                LeisureTimeManager.computeUpdatedCooldownUntil(
+                        t0 + cooldown, runningSince, jitterNow));
+        long rollbackNow = t0 - 2 * 60 * 60_000L;
+        assertEquals(
+                rollbackNow + cooldown,
+                LeisureTimeManager.computeUpdatedCooldownUntil(
+                        leave2 + cooldown, rollbackNow, rollbackNow));
+    }
+
     private static void assertSlotAvailability(
             LeisureTimeManager.DailyLeisureQuota quota,
             boolean large1Used,

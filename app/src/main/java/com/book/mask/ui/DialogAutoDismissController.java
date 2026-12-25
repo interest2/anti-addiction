@@ -6,18 +6,30 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.ActionMode;
+import android.view.KeyEvent;
+import android.view.KeyboardShortcutGroup;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.SearchEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
+import androidx.lifecycle.LifecycleOwner;
+
+import com.book.mask.constant.Const;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +54,8 @@ public final class DialogAutoDismissController {
         void dismiss(boolean silent);
     }
 
+    public static final String DEFAULT_ALARM_TAG = "default_dialog_auto_dismiss";
+
     private static volatile Handler mainHandler;
     private static final List<DialogAutoDismissController> ACTIVE_CONTROLLERS = new ArrayList<>();
     private static volatile long earliestDismissAtElapsedMs = Long.MAX_VALUE;
@@ -56,6 +70,7 @@ public final class DialogAutoDismissController {
     private final String alarmTag;
     @Nullable
     private final DismissAction dismissAction;
+    private final boolean defaultController;
     private long dismissAtElapsedMs;
     private boolean started = false;
     private boolean released = false;
@@ -76,7 +91,7 @@ public final class DialogAutoDismissController {
             @Nullable Lifecycle lifecycle,
             long timeoutMs,
             @NonNull String alarmTag) {
-        this(context, dialog, lifecycle, timeoutMs, alarmTag, null);
+        this(context, dialog, lifecycle, timeoutMs, alarmTag, null, false);
     }
 
     public DialogAutoDismissController(
@@ -86,12 +101,24 @@ public final class DialogAutoDismissController {
             long timeoutMs,
             @NonNull String alarmTag,
             @Nullable DismissAction dismissAction) {
+        this(context, dialog, lifecycle, timeoutMs, alarmTag, dismissAction, false);
+    }
+
+    private DialogAutoDismissController(
+            @NonNull Context context,
+            @NonNull Dialog dialog,
+            @Nullable Lifecycle lifecycle,
+            long timeoutMs,
+            @NonNull String alarmTag,
+            @Nullable DismissAction dismissAction,
+            boolean defaultController) {
         Context resolvedAppContext = context.getApplicationContext();
         this.appContext = resolvedAppContext != null ? resolvedAppContext : context;
         this.dialog = dialog;
         this.lifecycle = lifecycle;
         this.alarmTag = alarmTag;
         this.dismissAction = dismissAction;
+        this.defaultController = defaultController;
         this.dismissAtElapsedMs = SystemClock.elapsedRealtime() + timeoutMs;
         this.lifecycleObserver = (source, event) -> {
             switch (event) {
@@ -113,9 +140,16 @@ public final class DialogAutoDismissController {
         if (released || started) {
             return;
         }
+        if (shouldSkipDefaultController(defaultController, hasDedicatedControllerFor(dialog))) {
+            released = true;
+            return;
+        }
         if (lifecycle != null && lifecycle.getCurrentState() == Lifecycle.State.DESTROYED) {
             executeDismiss(true);
             return;
+        }
+        if (!defaultController) {
+            releaseDefaultControllersFor(dialog);
         }
         started = true;
         registerActiveController(this);
@@ -124,6 +158,32 @@ public final class DialogAutoDismissController {
         }
         scheduleAlarm();
         checkNow(false);
+    }
+
+    /**
+     * 为弹窗挂载默认的 10 分钟后台自动关闭控制器（需在 {@link DialogOutsideDismissCoordinator#attach} 之前调用）。
+     * 若弹窗随后或此前已启动专用（自定义时长）控制器，默认控制器会自动让位。
+     */
+    public static void attachDefault(@NonNull Dialog dialog, @Nullable Context context) {
+        attachDefault(dialog, context, Const.DEFAULT_DIALOG_AUTO_DISMISS_MS, DEFAULT_ALARM_TAG);
+    }
+
+    public static void attachDefault(
+            @NonNull Dialog dialog,
+            @Nullable Context context,
+            long timeoutMs,
+            @NonNull String alarmTag) {
+        Window window = dialog.getWindow();
+        if (window == null) {
+            return;
+        }
+        Window.Callback original = window.getCallback();
+        if (original == null || original instanceof AutoDismissWindowCallback) {
+            return;
+        }
+        Context resolvedContext = context != null ? context : dialog.getContext();
+        window.setCallback(new AutoDismissWindowCallback(
+                dialog, resolvedContext, original, timeoutMs, alarmTag));
     }
 
     public void extendTo(long newDismissAtElapsedMs) {
@@ -251,6 +311,10 @@ public final class DialogAutoDismissController {
         return forceSilent || !foregroundResumed;
     }
 
+    static boolean shouldSkipDefaultController(boolean isDefault, boolean hasDedicatedForDialog) {
+        return isDefault && hasDedicatedForDialog;
+    }
+
     static long computeEarliestDeadline(long... deadlines) {
         long earliest = Long.MAX_VALUE;
         if (deadlines == null) {
@@ -350,6 +414,36 @@ public final class DialogAutoDismissController {
         return handler;
     }
 
+    private static boolean hasDedicatedControllerFor(@NonNull Dialog targetDialog) {
+        synchronized (ACTIVE_CONTROLLERS) {
+            for (DialogAutoDismissController controller : ACTIVE_CONTROLLERS) {
+                if (!controller.defaultController && controller.dialog == targetDialog) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static void releaseDefaultControllersFor(@NonNull Dialog targetDialog) {
+        List<DialogAutoDismissController> defaultsToRelease = null;
+        synchronized (ACTIVE_CONTROLLERS) {
+            for (DialogAutoDismissController controller : ACTIVE_CONTROLLERS) {
+                if (controller.defaultController && controller.dialog == targetDialog) {
+                    if (defaultsToRelease == null) {
+                        defaultsToRelease = new ArrayList<>();
+                    }
+                    defaultsToRelease.add(controller);
+                }
+            }
+        }
+        if (defaultsToRelease != null) {
+            for (DialogAutoDismissController controller : defaultsToRelease) {
+                controller.release();
+            }
+        }
+    }
+
     private static void registerActiveController(DialogAutoDismissController controller) {
         synchronized (ACTIVE_CONTROLLERS) {
             if (!ACTIVE_CONTROLLERS.contains(controller)) {
@@ -431,6 +525,183 @@ public final class DialogAutoDismissController {
                 appContext.unregisterReceiver(receiver);
             } catch (RuntimeException ignored) {
                 // 忽略已注销情况
+            }
+        }
+    }
+
+    private static final class AutoDismissWindowCallback implements Window.Callback {
+        private final Dialog dialog;
+        private final Context context;
+        private final Window.Callback wrapped;
+        private final long timeoutMs;
+        private final String alarmTag;
+        @Nullable
+        private DialogAutoDismissController activeController;
+
+        AutoDismissWindowCallback(
+                Dialog dialog,
+                Context context,
+                Window.Callback wrapped,
+                long timeoutMs,
+                String alarmTag) {
+            this.dialog = dialog;
+            this.context = context;
+            this.wrapped = wrapped;
+            this.timeoutMs = timeoutMs;
+            this.alarmTag = alarmTag;
+        }
+
+        @Override
+        public boolean dispatchKeyEvent(KeyEvent event) {
+            return wrapped.dispatchKeyEvent(event);
+        }
+
+        @Override
+        public boolean dispatchKeyShortcutEvent(KeyEvent event) {
+            return wrapped.dispatchKeyShortcutEvent(event);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            return wrapped.dispatchTouchEvent(event);
+        }
+
+        @Override
+        public boolean dispatchTrackballEvent(MotionEvent event) {
+            return wrapped.dispatchTrackballEvent(event);
+        }
+
+        @Override
+        public boolean dispatchGenericMotionEvent(MotionEvent event) {
+            return wrapped.dispatchGenericMotionEvent(event);
+        }
+
+        @Override
+        public boolean dispatchPopulateAccessibilityEvent(AccessibilityEvent event) {
+            return wrapped.dispatchPopulateAccessibilityEvent(event);
+        }
+
+        @Nullable
+        @Override
+        public View onCreatePanelView(int featureId) {
+            return wrapped.onCreatePanelView(featureId);
+        }
+
+        @Override
+        public boolean onCreatePanelMenu(int featureId, @NonNull Menu menu) {
+            return wrapped.onCreatePanelMenu(featureId, menu);
+        }
+
+        @Override
+        public boolean onPreparePanel(int featureId, @Nullable View view, @NonNull Menu menu) {
+            return wrapped.onPreparePanel(featureId, view, menu);
+        }
+
+        @Override
+        public boolean onMenuOpened(int featureId, @NonNull Menu menu) {
+            return wrapped.onMenuOpened(featureId, menu);
+        }
+
+        @Override
+        public boolean onMenuItemSelected(int featureId, @NonNull MenuItem item) {
+            return wrapped.onMenuItemSelected(featureId, item);
+        }
+
+        @Override
+        public void onWindowAttributesChanged(WindowManager.LayoutParams attrs) {
+            wrapped.onWindowAttributesChanged(attrs);
+        }
+
+        @Override
+        public void onContentChanged() {
+            wrapped.onContentChanged();
+        }
+
+        @Override
+        public void onWindowFocusChanged(boolean hasFocus) {
+            wrapped.onWindowFocusChanged(hasFocus);
+        }
+
+        @Override
+        public void onAttachedToWindow() {
+            wrapped.onAttachedToWindow();
+            if (!dialog.isShowing() || hasDedicatedControllerFor(dialog)) {
+                return;
+            }
+            if (activeController != null) {
+                activeController.release();
+                activeController = null;
+            }
+            LifecycleOwner owner = DialogHeaderHelper.findLifecycleOwner(context);
+            Lifecycle lifecycle = owner != null ? owner.getLifecycle() : null;
+            DialogAutoDismissController controller = new DialogAutoDismissController(
+                    context,
+                    dialog,
+                    lifecycle,
+                    timeoutMs,
+                    alarmTag,
+                    null,
+                    true);
+            activeController = controller;
+            controller.start();
+        }
+
+        @Override
+        public void onDetachedFromWindow() {
+            if (activeController != null) {
+                activeController.release();
+                activeController = null;
+            }
+            wrapped.onDetachedFromWindow();
+        }
+
+        @Override
+        public void onPanelClosed(int featureId, @NonNull Menu menu) {
+            wrapped.onPanelClosed(featureId, menu);
+        }
+
+        @Override
+        public boolean onSearchRequested() {
+            return wrapped.onSearchRequested();
+        }
+
+        @Override
+        public boolean onSearchRequested(SearchEvent searchEvent) {
+            return wrapped.onSearchRequested(searchEvent);
+        }
+
+        @Nullable
+        @Override
+        public ActionMode onWindowStartingActionMode(ActionMode.Callback callback) {
+            return wrapped.onWindowStartingActionMode(callback);
+        }
+
+        @Nullable
+        @Override
+        public ActionMode onWindowStartingActionMode(ActionMode.Callback callback, int type) {
+            return wrapped.onWindowStartingActionMode(callback, type);
+        }
+
+        @Override
+        public void onActionModeStarted(ActionMode mode) {
+            wrapped.onActionModeStarted(mode);
+        }
+
+        @Override
+        public void onActionModeFinished(ActionMode mode) {
+            wrapped.onActionModeFinished(mode);
+        }
+
+        @Override
+        public void onProvideKeyboardShortcuts(
+                List<KeyboardShortcutGroup> data, @Nullable Menu menu, int deviceId) {
+            wrapped.onProvideKeyboardShortcuts(data, menu, deviceId);
+        }
+
+        @Override
+        public void onPointerCaptureChanged(boolean hasCapture) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                wrapped.onPointerCaptureChanged(hasCapture);
             }
         }
     }

@@ -339,6 +339,7 @@ public class MainActivity extends AppCompatActivity implements DialogOutsideDism
             permissionDialog = null;
             refreshHomePermissionStatus();
         });
+        DialogAutoDismissController.attachDefault(permissionDialog, this);
         permissionDialog.show();
     }
 

@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.book.mask.constant.Const;
+
 import org.junit.Test;
 
 public class DialogAutoDismissControllerTest {
@@ -35,5 +37,20 @@ public class DialogAutoDismissControllerTest {
         assertEquals(Long.MAX_VALUE, DialogAutoDismissController.computeEarliestDeadline());
         assertEquals(12_000L, DialogAutoDismissController.computeEarliestDeadline(12_000L));
         assertEquals(8_000L, DialogAutoDismissController.computeEarliestDeadline(15_000L, 8_000L, 20_000L));
+    }
+
+    @Test
+    public void shouldSkipDefaultController_onlySkipsWhenDedicatedExists() {
+        assertTrue(DialogAutoDismissController.shouldSkipDefaultController(true, true));
+        assertFalse(DialogAutoDismissController.shouldSkipDefaultController(true, false));
+        assertFalse(DialogAutoDismissController.shouldSkipDefaultController(false, true));
+        assertFalse(DialogAutoDismissController.shouldSkipDefaultController(false, false));
+    }
+
+    @Test
+    public void autoDismissTimeoutConstants_matchExpectedDurations() {
+        assertEquals(10 * 60_000L, Const.DEFAULT_DIALOG_AUTO_DISMISS_MS);
+        assertEquals(5 * 60_000L, Const.LEISURE_DIALOG_AUTO_DISMISS_MS);
+        assertEquals(3 * 60_000L, Const.APP_CONFIG_DIALOG_AUTO_DISMISS_MS);
     }
 }

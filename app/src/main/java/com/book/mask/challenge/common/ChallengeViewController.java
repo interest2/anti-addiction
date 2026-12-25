@@ -78,6 +78,7 @@ final class ChallengeViewController {
     private TextView challengeTitle;
     private TextView rerollHintText;
     private TextView questionText;
+    private View answerRow;
     private EditText answerEdit;
     private Button submitButton;
     private Button cancelButton;
@@ -92,6 +93,8 @@ final class ChallengeViewController {
     private boolean keyboardLayoutListenerRegistered;
     private boolean topInfoVisibilityCaptured;
     private int topInfoVisibilityBeforeChallenge;
+    private ChallengeType currentRenderedType = ChallengeType.ARITHMETIC;
+    private ViewTreeObserver.OnPreDrawListener answerAlignmentPreDrawListener;
 
     private final Runnable focusKeeper = this::keepAnswerInputFocused;
     private final Runnable showKeyboardRunnable = this::showKeyboardAndStartFocusKeeper;
@@ -219,6 +222,7 @@ final class ChallengeViewController {
         setRerollWaitHint(null);
         stopFocusTasks();
         stopKeyboardAwarePositioning();
+        clearAnswerAlignmentPreDrawListener();
         hideKeyboard();
         answerEdit.clearFocus();
         applyQuestionStyle(ChallengeType.ARITHMETIC);
@@ -281,6 +285,7 @@ final class ChallengeViewController {
         challengeTitle = floatingView.findViewById(R.id.tv_challenge_title);
         rerollHintText = floatingView.findViewById(R.id.tv_challenge_reroll_hint);
         questionText = floatingView.findViewById(R.id.tv_math_question);
+        answerRow = floatingView.findViewById(R.id.ll_challenge_answer_row);
         answerEdit = floatingView.findViewById(R.id.et_math_answer);
         resultText = floatingView.findViewById(R.id.tv_math_result);
         questionScrollView = floatingView.findViewById(R.id.sv_math_question);
@@ -291,6 +296,7 @@ final class ChallengeViewController {
         if (challengeLayout == null
                 || challengeCard == null
                 || questionText == null
+                || answerRow == null
                 || answerEdit == null
                 || resultText == null
                 || closeButton == null
@@ -439,11 +445,147 @@ final class ChallengeViewController {
     private void renderQuestion(
             ChallengeType type,
             ChallengeQuestionProvider.Question question) {
+        currentRenderedType = type;
         applyQuestionStyle(type);
         questionText.setText(question.getContent());
+        updateAnswerRowAlignment(type, question.getContent());
         if (questionScrollView != null) {
             questionScrollView.scrollTo(0, 0);
         }
+    }
+
+    private void updateAnswerRowAlignment(ChallengeType type, String questionContent) {
+        clearAnswerAlignmentPreDrawListener();
+        LinearLayout.LayoutParams answerLp =
+                (LinearLayout.LayoutParams) answerEdit.getLayoutParams();
+        LinearLayout.LayoutParams rowLp =
+                (LinearLayout.LayoutParams) answerRow.getLayoutParams();
+        if (type != ChallengeType.ARITHMETIC) {
+            answerLp.width = 0;
+            answerLp.weight = 1f;
+            answerEdit.setPaddingRelative(dpToPx(12), 0, dpToPx(12), 0);
+            answerEdit.setLayoutParams(answerLp);
+            rowLp.leftMargin = 0;
+            rowLp.setMarginStart(0);
+            answerRow.setLayoutParams(rowLp);
+            return;
+        }
+
+        int padH = dpToPx(10);
+        answerEdit.setPaddingRelative(padH, 0, padH, 0);
+        float textNeed = Math.max(
+                answerEdit.getPaint().measureText("输入答案"),
+                answerEdit.getPaint().measureText("88888888"));
+        int inputWidth = Math.max(dpToPx(96), Math.round(textNeed) + padH * 2 + dpToPx(8));
+        answerLp.width = inputWidth;
+        answerLp.weight = 0f;
+        answerEdit.setLayoutParams(answerLp);
+
+        int cardContentWidth = challengeCard.getWidth() > 0
+                ? challengeCard.getWidth() - challengeCard.getPaddingLeft() - challengeCard.getPaddingRight()
+                : (floatingView.getWidth() > 0
+                        ? floatingView.getWidth()
+                        : context.getResources().getDisplayMetrics().widthPixels)
+                        - dpToPx(CHALLENGE_HORIZONTAL_MARGIN_DP) * 2
+                        - dpToPx(CARD_HORIZONTAL_PADDING_DP) * 2;
+        cardContentWidth = Math.max(0, cardContentWidth);
+
+        float maxLineWidth = 0f;
+        if (questionContent != null) {
+            for (String line : questionContent.split("\n")) {
+                maxLineWidth = Math.max(maxLineWidth, questionText.getPaint().measureText(line));
+            }
+        }
+        int measuredStemWidth = Math.min(cardContentWidth, Math.round(maxLineWidth));
+        int stemLeft = Math.max(0, Math.round((cardContentWidth - measuredStemWidth) / 2f));
+
+        int unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        submitButton.measure(unspecified, unspecified);
+        cancelButton.measure(unspecified, unspecified);
+        LinearLayout.LayoutParams submitLp =
+                (LinearLayout.LayoutParams) submitButton.getLayoutParams();
+        LinearLayout.LayoutParams cancelLp =
+                (LinearLayout.LayoutParams) cancelButton.getLayoutParams();
+        int rowNeededWidth = inputWidth
+                + answerLp.getMarginEnd()
+                + submitLp.getMarginStart()
+                + submitButton.getMeasuredWidth()
+                + submitLp.getMarginEnd()
+                + cancelLp.getMarginStart()
+                + cancelButton.getMeasuredWidth()
+                + cancelLp.getMarginEnd();
+
+        int startMargin = Math.min(stemLeft, Math.max(0, cardContentWidth - rowNeededWidth));
+        rowLp.leftMargin = startMargin;
+        rowLp.setMarginStart(startMargin);
+        answerRow.setLayoutParams(rowLp);
+
+        ViewTreeObserver observer = questionText.getViewTreeObserver();
+        if (observer.isAlive()) {
+            answerAlignmentPreDrawListener = () -> {
+                clearAnswerAlignmentPreDrawListener();
+                if (!shown
+                        || currentRenderedType != ChallengeType.ARITHMETIC
+                        || challengeCard.getWidth() <= 0) {
+                    return true;
+                }
+                android.text.Layout layout = questionText.getLayout();
+                if (layout == null || layout.getLineCount() == 0) {
+                    return true;
+                }
+                float minLineLeft = Float.MAX_VALUE;
+                for (int i = 0; i < layout.getLineCount(); i++) {
+                    minLineLeft = Math.min(minLineLeft, layout.getLineLeft(i));
+                }
+                int scrollOffset = questionScrollView == null
+                        ? 0
+                        : questionScrollView.getLeft() - challengeCard.getPaddingLeft();
+                int actualStemLeft = Math.max(
+                        0,
+                        scrollOffset
+                                + questionText.getLeft()
+                                + questionText.getTotalPaddingLeft()
+                                + Math.round(minLineLeft));
+                int actualCardContentWidth = Math.max(
+                        0,
+                        challengeCard.getWidth()
+                                - challengeCard.getPaddingLeft()
+                                - challengeCard.getPaddingRight());
+                int actualRowWidth = inputWidth
+                        + answerLp.getMarginEnd()
+                        + submitLp.getMarginStart()
+                        + submitButton.getMeasuredWidth()
+                        + submitLp.getMarginEnd()
+                        + cancelLp.getMarginStart()
+                        + cancelButton.getMeasuredWidth()
+                        + cancelLp.getMarginEnd();
+                int refinedMargin = Math.min(
+                        actualStemLeft, Math.max(0, actualCardContentWidth - actualRowWidth));
+                LinearLayout.LayoutParams currentRowLp =
+                        (LinearLayout.LayoutParams) answerRow.getLayoutParams();
+                if (Math.abs(refinedMargin - currentRowLp.getMarginStart()) > 1) {
+                    currentRowLp.leftMargin = refinedMargin;
+                    currentRowLp.setMarginStart(refinedMargin);
+                    answerRow.setLayoutParams(currentRowLp);
+                    return false;
+                }
+                return true;
+            };
+            observer.addOnPreDrawListener(answerAlignmentPreDrawListener);
+        }
+    }
+
+    private void clearAnswerAlignmentPreDrawListener() {
+        if (answerAlignmentPreDrawListener == null) {
+            return;
+        }
+        if (questionText != null) {
+            ViewTreeObserver observer = questionText.getViewTreeObserver();
+            if (observer.isAlive()) {
+                observer.removeOnPreDrawListener(answerAlignmentPreDrawListener);
+            }
+        }
+        answerAlignmentPreDrawListener = null;
     }
 
     /** 算术题大字居中；推理 / 混合题题干较长，用小字号并左对齐。 */

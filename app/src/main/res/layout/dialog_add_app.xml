@@ -5,17 +5,17 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:paddingStart="24dp"
-    android:paddingTop="8dp"
+    android:paddingTop="6dp"
     android:paddingEnd="24dp"
     android:paddingBottom="24dp">
 
-    <!-- 从已安装 APP 选择：自动填入 APP 名称与包名 -->
+    <!-- 选择本机 APP：自动填入 APP 名称与包名 -->
     <Button
         android:id="@+id/btn_pick_installed_app"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
-        android:text="从已安装 APP 选择"
+        android:text="选择本机 APP"
         android:textColor="@color/btn_on_colored"
         android:backgroundTint="@color/btn_green"
         app:icon="@drawable/ic_menu_log"

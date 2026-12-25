@@ -17,6 +17,7 @@ import android.text.InputType;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -34,6 +35,7 @@ import androidx.core.content.ContextCompat;
 
 import com.book.mask.R;
 import com.book.mask.constant.Const;
+import com.book.mask.personalize.AppSettingsManager;
 
 import java.util.function.IntConsumer;
 
@@ -50,6 +52,7 @@ public final class MottoColorPickerDialog {
             Context context,
             int initialColor,
             @Nullable String previewText,
+            int previewFontSizeSp,
             IntConsumer onColorConfirmed) {
         if (context == null) {
             return;
@@ -66,7 +69,7 @@ public final class MottoColorPickerDialog {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(
                 dp(density, 20),
-                dp(density, 8),
+                dp(density, 6),
                 dp(density, 20),
                 dp(density, 12));
         scrollView.addView(content, new ScrollView.LayoutParams(
@@ -102,8 +105,11 @@ public final class MottoColorPickerDialog {
         TextView previewMotto = new TextView(context);
         String resolvedPreview = previewText != null ? previewText.trim() : "";
         previewMotto.setText(resolvedPreview.isEmpty() ? Const.DEFAULT_STRICT_REMINDER : resolvedPreview);
-        previewMotto.setTextSize(18);
-        previewMotto.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        int resolvedFontSizeSp = resolvePreviewFontSizeSp(previewFontSizeSp);
+        previewMotto.setTextSize(TypedValue.COMPLEX_UNIT_SP, resolvedFontSizeSp);
+        previewMotto.setTypeface(Typeface.DEFAULT_BOLD);
+        previewMotto.setLetterSpacing(0.06f);
+        previewMotto.setLineSpacing(0f, 1.35f);
         previewMotto.setGravity(Gravity.CENTER);
         previewMotto.setMaxLines(2);
         previewMotto.setEllipsize(TextUtils.TruncateAt.END);
@@ -305,6 +311,15 @@ public final class MottoColorPickerDialog {
         });
 
         dialog.show();
+    }
+
+    static int resolvePreviewFontSizeSp(int fontSizeSp) {
+        if (fontSizeSp <= 0) {
+            return AppSettingsManager.DEFAULT_STRICT_REMINDER_FONT_SIZE;
+        }
+        return Math.max(
+                AppSettingsManager.MIN_STRICT_REMINDER_FONT_SIZE,
+                Math.min(AppSettingsManager.MAX_STRICT_REMINDER_FONT_SIZE, fontSizeSp));
     }
 
     private static int dp(float density, int value) {

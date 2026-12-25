@@ -340,7 +340,7 @@ public class HomeNav extends Fragment implements
 
         TextView messageView = new TextView(requireContext());
         int padding = (int) (20 * getResources().getDisplayMetrics().density);
-        messageView.setPadding(padding, padding, padding, padding);
+        messageView.setPadding(padding, dp(6), padding, padding);
         messageView.setTextSize(16);
         messageView.setLineSpacing(0, 1.3f);
         messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
@@ -418,7 +418,7 @@ public class HomeNav extends Fragment implements
 
         TextView messageView = new TextView(requireContext());
         int padding = (int) (20 * getResources().getDisplayMetrics().density);
-        messageView.setPadding(padding, padding, padding, padding);
+        messageView.setPadding(padding, dp(6), padding, padding);
         messageView.setTextSize(16);
         messageView.setLineSpacing(0, 1.3f);
         messageView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
@@ -505,7 +505,7 @@ public class HomeNav extends Fragment implements
         Button btnSave = dialogView.findViewById(R.id.btn_save);
         Button btnPickInstalledApp = dialogView.findViewById(R.id.btn_pick_installed_app);
 
-        // 已选应用（通过“从已安装 APP 选择”得到），保存前必须已选择
+        // 已选应用（通过“选择本机 APP”得到），保存前必须已选择
         final InstalledAppInfo[] selectedApp = {null};
 
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
@@ -589,7 +589,7 @@ public class HomeNav extends Fragment implements
     }
 
     /**
-     * 已安装 APP 信息（用于“从已安装 APP 选择”选择器）
+     * 已安装 APP 信息（用于“选择本机 APP”选择器）
      */
     private static class InstalledAppInfo {
         final String label;
@@ -631,6 +631,7 @@ public class HomeNav extends Fragment implements
                 .setCancelable(false)
                 .create();
         appPickerLoadingDialog = loadingDialog;
+        DialogAutoDismissController.attachDefault(loadingDialog, requireContext());
         loadingDialog.show();
 
         Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -1267,8 +1268,8 @@ public class HomeNav extends Fragment implements
     }
 
     /**
-     * 宽松版设置弹窗：左列选时长、右列选宽松次数，一次保存。
-     * 宽松次数已用完时禁用时长列（今日无法再进入宽松），但仍可调整次数。
+     * 宽松版设置弹窗：上下多行布局（「时长」在上、「宽松次数」在下），各组选项在同一行横向排列。
+     * 宽松次数已用完时禁用时长行（今日无法再进入宽松），但仍可调整次数。
      */
     private void showRelaxedModeDialog(CustomApp app, Runnable onSelectionChanged) {
         int limitCount = alignRelaxedLimitCount(app, onSelectionChanged);
@@ -1279,7 +1280,7 @@ public class HomeNav extends Fragment implements
         LinearLayout container = new LinearLayout(requireContext());
         container.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(24);
-        container.setPadding(pad, dp(12), pad, dp(20));
+        container.setPadding(pad, dp(6), pad, dp(20));
 
         if (relaxManager.isShortScheduleClampedToday()) {
             TextView clampHint = new TextView(requireContext());
@@ -1290,23 +1291,26 @@ public class HomeNav extends Fragment implements
             container.addView(clampHint);
         }
 
-        LinearLayout root = new LinearLayout(requireContext());
-        root.setOrientation(LinearLayout.HORIZONTAL);
-        container.addView(root);
-
-        RadioGroup durationGroup = buildRelaxedOptionColumn(
-                root,
-                "时长",
-                intervalOptions(intervals),
-                indexOfInterval(intervals, currentInterval),
-                remainingCount > 0);
+        String[] durationOptions = intervalOptions(intervals);
         String[] countOptions = relaxedCountOptions();
-        RadioGroup countGroup = buildRelaxedOptionColumn(
-                root,
+        int columnCount = Math.max(durationOptions.length, countOptions.length);
+
+        RadioGroup durationGroup = buildRelaxedOptionSection(
+                container,
+                "时长",
+                durationOptions,
+                indexOfInterval(intervals, currentInterval),
+                remainingCount > 0,
+                columnCount,
+                0);
+        RadioGroup countGroup = buildRelaxedOptionSection(
+                container,
                 "宽松次数",
                 countOptions,
                 limitCount - 1,
-                true);
+                true,
+                columnCount,
+                dp(16));
 
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
                 .setView(container);
@@ -1360,43 +1364,53 @@ public class HomeNav extends Fragment implements
     }
 
     /**
-     * 构造宽松弹窗的一列单选组：标题 + RadioGroup，加入横向 root 中。
+     * 构造宽松弹窗的一组单选项：标题 + 单行横向 RadioGroup，按统一列数对齐。
      */
-    private RadioGroup buildRelaxedOptionColumn(
-            LinearLayout root,
+    private RadioGroup buildRelaxedOptionSection(
+            LinearLayout parent,
             String title,
             String[] options,
             int checkedIndex,
-            boolean enabled) {
-        LinearLayout column = new LinearLayout(requireContext());
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            boolean enabled,
+            int columnCount,
+            int topMarginPx) {
+        LinearLayout section = new LinearLayout(requireContext());
+        section.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sectionParams.topMargin = topMarginPx;
+        section.setLayoutParams(sectionParams);
 
         TextView titleView = new TextView(requireContext());
         titleView.setText(title);
         titleView.setTextSize(15);
         titleView.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
         titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
-        titleView.setPadding(0, 0, 0, dp(8));
-        column.addView(titleView);
+        titleView.setPadding(0, 0, 0, dp(6));
+        section.addView(titleView);
 
         RadioGroup group = new RadioGroup(requireContext());
-        group.setOrientation(RadioGroup.VERTICAL);
+        group.setOrientation(RadioGroup.HORIZONTAL);
+        group.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        group.setWeightSum(columnCount);
         for (int i = 0; i < options.length; i++) {
             RadioButton rb = new RadioButton(requireContext());
             rb.setText(options[i]);
             rb.setTextSize(15);
+            rb.setSingleLine(true);
+            rb.setMinHeight(dp(44));
             rb.setId(i);
             rb.setEnabled(enabled);
-            group.addView(rb);
+            group.addView(rb, new RadioGroup.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         if (checkedIndex >= 0 && checkedIndex < options.length) {
             group.check(checkedIndex);
         }
         group.setEnabled(enabled);
-        column.addView(group);
-        root.addView(column);
+        section.addView(group);
+        parent.addView(section);
         return group;
     }
 
@@ -1440,7 +1454,7 @@ public class HomeNav extends Fragment implements
 
         LinearLayout content = new LinearLayout(requireContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(8), dp(24), 0);
+        content.setPadding(dp(24), dp(4), dp(24), 0);
         content.addView(input);
         content.addView(inaccurateLink, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1487,7 +1501,7 @@ public class HomeNav extends Fragment implements
 
         LinearLayout content = new LinearLayout(requireContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(16), dp(24), dp(20));
+        content.setPadding(dp(24), dp(6), dp(24), dp(20));
         content.addView(message);
         LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -4,7 +4,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:paddingStart="24dp"
-    android:paddingTop="8dp"
+    android:paddingTop="4dp"
     android:paddingEnd="24dp"
     android:paddingBottom="20dp">
 

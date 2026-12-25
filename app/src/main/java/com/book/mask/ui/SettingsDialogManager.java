@@ -417,7 +417,12 @@ public class SettingsDialogManager {
         int remaining = leisureTimeManager.getLeisureRemainingCountToday(
                 LeisureTimeManager.LeisureMode.RELAXED);
         if (remaining <= 0) {
-            UiFeedback.showError(dialogView, "宽松版今日次数已用完");
+            LeisureTimeManager.RelaxedRemainingDisplay display =
+                    leisureTimeManager.getRelaxedRemainingDisplayToday();
+            String message = display.eveningExhausted
+                    ? "宽松版20点后限用1次，已用完"
+                    : "宽松版今日次数已用完";
+            UiFeedback.showError(dialogView, message);
             refreshLeisureState.run();
             return;
         }
@@ -706,10 +711,28 @@ public class SettingsDialogManager {
         int dailyLimit = leisureTimeManager.getLeisureDailyCount(views.mode);
         int remaining;
         if (views.mode == LeisureTimeManager.LeisureMode.RELAXED) {
-            remaining = refreshRelaxedSlots(views);
-            views.remainingCountText.setText(
-                    "剩余 " + remaining + "/" + dailyLimit + " 次");
-            updateLeisureCountdown(views, remaining);
+            LeisureTimeManager.RelaxedRemainingDisplay display =
+                    leisureTimeManager.getRelaxedRemainingDisplayToday();
+            refreshRelaxedSlots(views);
+            String fullText = display.fullText();
+            if (!fullText.contentEquals(views.remainingCountText.getText())) {
+                if (display.suffixText.isEmpty()) {
+                    views.remainingCountText.setText(display.baseText);
+                } else if (display.eveningCapped) {
+                    SpannableString spannable = new SpannableString(fullText);
+                    int suffixStart = display.baseText.length() + 3;
+                    spannable.setSpan(
+                            new ForegroundColorSpan(
+                                    ContextCompat.getColor(context, R.color.status_warning)),
+                            suffixStart,
+                            fullText.length(),
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    views.remainingCountText.setText(spannable);
+                } else {
+                    views.remainingCountText.setText(fullText);
+                }
+            }
+            updateLeisureCountdown(views, display.remainingCount);
             return;
         }
 
@@ -867,7 +890,7 @@ public class SettingsDialogManager {
         TagFlowLayout targetFlow = new TagFlowLayout(context, dpToPx(8), dpToPx(10));
         targetFlow.setClipChildren(false);
         targetFlow.setClipToPadding(false);
-        targetFlow.setPadding(dpToPx(24), dpToPx(18), dpToPx(24), dpToPx(22));
+        targetFlow.setPadding(dpToPx(24), dpToPx(8), dpToPx(24), dpToPx(20));
 
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
                 .setView(targetFlow);
@@ -1146,7 +1169,7 @@ public class SettingsDialogManager {
         TagFlowLayout styleFlow = new TagFlowLayout(context, dpToPx(8), dpToPx(10));
         styleFlow.setClipChildren(false);
         styleFlow.setClipToPadding(false);
-        styleFlow.setPadding(dpToPx(24), dpToPx(18), dpToPx(24), dpToPx(22));
+        styleFlow.setPadding(dpToPx(24), dpToPx(8), dpToPx(24), dpToPx(20));
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
                 .setView(styleFlow);
         android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, "警示语风格");
@@ -1275,7 +1298,7 @@ public class SettingsDialogManager {
     private LinearLayout createInputContainer(EditText input) {
         int contentPadding = dpToPx(24);
         LinearLayout inputContainer = new LinearLayout(context);
-        inputContainer.setPadding(contentPadding, contentPadding, contentPadding, contentPadding);
+        inputContainer.setPadding(contentPadding, dpToPx(6), contentPadding, dpToPx(16));
         inputContainer.addView(input, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return inputContainer;
@@ -1393,7 +1416,7 @@ public class SettingsDialogManager {
 
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dpToPx(24), dpToPx(8), dpToPx(24), 0);
+        layout.setPadding(dpToPx(24), dpToPx(4), dpToPx(24), 0);
         layout.addView(input);
 
         TextView hint = new TextView(context);
@@ -1464,7 +1487,7 @@ public class SettingsDialogManager {
         // 创建自定义布局
         android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
         layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        layout.setPadding(50, 50, 50, 50);
+        layout.setPadding(dpToPx(20), dpToPx(6), dpToPx(20), dpToPx(16));
 
         // 上边缘设置
         android.widget.TextView topLabel = new android.widget.TextView(context);
@@ -1952,7 +1975,7 @@ public class SettingsDialogManager {
         // 创建自定义布局
         android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
         layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        layout.setPadding(50, 30, 50, 30);
+        layout.setPadding(dpToPx(20), dpToPx(6), dpToPx(20), dpToPx(16));
 
         // 添加说明文字
         android.widget.TextView messageText = new android.widget.TextView(context);
@@ -2026,7 +2049,7 @@ public class SettingsDialogManager {
                 MottoColorUtils.normalizeOpaqueColor(
                         appSettingsManager.getFloatingStrictReminderFontColor())
         };
-        addStrictReminderColorPicker(layout, input, selectedFontColor);
+        addStrictReminderColorPicker(layout, input, fontSizeSlider, selectedFontColor);
 
         final android.app.AlertDialog[] dialogRef = new android.app.AlertDialog[1];
         addStrictReminderActionButtons(
@@ -2110,7 +2133,10 @@ public class SettingsDialogManager {
      * 展示 7 个预设圆形色块 + 1 个自定义色块（点击色块或「自定义」文字可打开自由取色器），选中结果写回 selectedColor[0]。
      */
     private void addStrictReminderColorPicker(
-            LinearLayout parent, EditText reminderInput, final int[] selectedColor) {
+            LinearLayout parent,
+            EditText reminderInput,
+            Slider fontSizeSlider,
+            final int[] selectedColor) {
         float density = context.getResources().getDisplayMetrics().density;
         int swatchSize = (int) (26 * density);
         int swatchMargin = (int) (6 * density);
@@ -2199,10 +2225,14 @@ public class SettingsDialogManager {
             String currentText = reminderInput != null
                     ? reminderInput.getText().toString().trim()
                     : "";
+            int currentFontSizeSp = fontSizeSlider != null
+                    ? Math.round(fontSizeSlider.getValue())
+                    : appSettingsManager.getFloatingStrictReminderFontSize();
             MottoColorPickerDialog.show(
                     context,
                     selectedColor[0],
                     currentText,
+                    currentFontSizeSp,
                     pickedColor -> {
                         selectedColor[0] = MottoColorUtils.normalizeOpaqueColor(pickedColor);
                         refreshColorSelection.run();
@@ -2628,7 +2658,7 @@ public class SettingsDialogManager {
         }
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(18));
+        content.setPadding(dp(20), dp(6), dp(20), dp(18));
 
         content.addView(buildRecordLine("【答题时间】" + DateUtils.formatTime(entry.timestamp),
                 14, ContextCompat.getColor(context, R.color.text_title), 0));
@@ -2729,7 +2759,7 @@ public class SettingsDialogManager {
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(padH, dp(8), padH, 0);
+        content.setPadding(padH, dp(2), padH, 0);
 
         LinearLayout switchRow = new LinearLayout(context);
         switchRow.setOrientation(LinearLayout.HORIZONTAL);

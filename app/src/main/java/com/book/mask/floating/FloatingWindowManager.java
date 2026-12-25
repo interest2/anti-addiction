@@ -726,8 +726,9 @@ public class FloatingWindowManager {
             if (relaxManager != null) {
                 refreshUnlockDurationHint(currentActiveApp);
             }
-            contentText.setText(dynamicText);
-            contentText.setVisibility(dynamicText == null || dynamicText.isEmpty() ? View.GONE : View.VISIBLE);
+            String displayText = dynamicText == null ? "" : dynamicText.trim();
+            contentText.setText(displayText);
+            contentText.setVisibility(displayText.isEmpty() ? View.GONE : View.VISIBLE);
         }
 
         // 更新日常提醒显示

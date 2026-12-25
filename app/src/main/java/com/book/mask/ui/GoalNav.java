@@ -198,7 +198,7 @@ public class GoalNav extends Fragment {
 
         LinearLayout content = new LinearLayout(requireContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp24, dp8, dp24, dp4);
+        content.setPadding(dp24, dp4, dp24, dp4);
 
         TextView messageView = new TextView(requireContext());
         messageView.setText("此警示语将用于所有 APP");
