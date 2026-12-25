@@ -47,33 +47,34 @@ public class LeisureTimeManagerTest {
         LeisureTimeManager.DailyLeisureQuota quota =
                 LeisureTimeManager.computeDailyQuota(true, 6 * 60);
 
-        // 初始共享 1 次，两档均可点选，总剩余必须为 1
+        // 初始共享 1 次，3 个槽位均可选，总剩余必须为 1
         assertRemaining(quota, 0, 0, false, 0, 1, 1, 1);
-        // 消费 1 次大档后，总池归零，两档均不可用
-        assertRemaining(quota, 1, 0, false, 0, 0, 0, 0);
-        // 消费 1 次小档后，总池归零，两档均不可用
-        assertRemaining(quota, 0, 1, false, 0, 0, 0, 0);
+        assertSlotAvailability(quota, false, false, 0, false, 0, true, true, true);
+        // 消费大档 1 或大档 2 或小档任一槽位后，总池归零，3 槽位均不可用
+        assertSlotAvailability(quota, true, false, 0, false, 0, false, false, false);
+        assertSlotAvailability(quota, false, true, 0, false, 0, false, false, false);
+        assertSlotAvailability(quota, false, false, 1, false, 0, false, false, false);
     }
 
     @Test
-    public void sharedPool_eightToSixteenHours_respectsPoolAndTierCaps() {
+    public void sharedPool_eightToSixteenHours_respectsPoolAndSlotCaps() {
         LeisureTimeManager.DailyLeisureQuota quota =
                 LeisureTimeManager.computeDailyQuota(true, 12 * 60);
 
-        // 初始共 2 次：大档余 2 次，小档受单档上限约束余 1 次
         assertRemaining(quota, 0, 0, false, 0, 2, 1, 2);
-        // 用掉 1 次大档 -> 还剩 1 次，大档/小档各可任选 1 次
-        assertRemaining(quota, 1, 0, false, 0, 1, 1, 1);
-        // 用掉 2 次大档 -> 总池归零
-        assertRemaining(quota, 2, 0, false, 0, 0, 0, 0);
-        // 用掉 1 次小档 -> 小档已达单档上限余 0，大档还剩 1 次
-        assertRemaining(quota, 0, 1, false, 0, 1, 0, 1);
-        // 用掉 1 大 + 1 小 -> 总池归零
-        assertRemaining(quota, 1, 1, false, 0, 0, 0, 0);
+        assertSlotAvailability(quota, false, false, 0, false, 0, true, true, true);
+        // 先用掉大档 2 -> 大档 1 与小档仍可用
+        assertSlotAvailability(quota, false, true, 0, false, 0, true, false, true);
+        // 用掉大档 1 + 大档 2 -> 总池归零
+        assertSlotAvailability(quota, true, true, 0, false, 0, false, false, false);
+        // 用掉小档 -> 小档不可用，两个大档任选其一
+        assertSlotAvailability(quota, false, false, 1, false, 0, true, true, false);
+        // 用掉大档 1 + 小档 -> 总池归零
+        assertSlotAvailability(quota, true, false, 1, false, 0, false, false, false);
     }
 
     @Test
-    public void sharedPool_allDayAndLongSchedule_keepTwoLargeOneShort() {
+    public void sharedPool_allDayAndLongSchedule_trackEachSlotIndependently() {
         LeisureTimeManager.DailyLeisureQuota allDay =
                 LeisureTimeManager.computeDailyQuota(false, 0);
         LeisureTimeManager.DailyLeisureQuota longSchedule =
@@ -82,11 +83,13 @@ public class LeisureTimeManagerTest {
         for (LeisureTimeManager.DailyLeisureQuota quota :
                 new LeisureTimeManager.DailyLeisureQuota[] { allDay, longSchedule }) {
             assertRemaining(quota, 0, 0, false, 0, 2, 1, 3);
-            assertRemaining(quota, 1, 0, false, 0, 1, 1, 2);
-            assertRemaining(quota, 2, 0, false, 0, 0, 1, 1);
-            assertRemaining(quota, 0, 1, false, 0, 2, 0, 2);
-            assertRemaining(quota, 1, 1, false, 0, 1, 0, 1);
-            assertRemaining(quota, 2, 1, false, 0, 0, 0, 0);
+            assertSlotAvailability(quota, false, false, 0, false, 0, true, true, true);
+            assertSlotAvailability(quota, true, false, 0, false, 0, false, true, true);
+            assertSlotAvailability(quota, false, true, 0, false, 0, true, false, true);
+            assertSlotAvailability(quota, true, true, 0, false, 0, false, false, true);
+            assertSlotAvailability(quota, false, false, 1, false, 0, true, true, false);
+            assertSlotAvailability(quota, true, false, 1, false, 0, false, true, false);
+            assertSlotAvailability(quota, true, true, 1, false, 0, false, false, false);
         }
     }
 
@@ -94,19 +97,33 @@ public class LeisureTimeManagerTest {
     public void eveningCap_convergesCorrectlyWithSharedPool() {
         LeisureTimeManager.DailyLeisureQuota shortQuota =
                 LeisureTimeManager.computeDailyQuota(true, 4 * 60);
-        // 1~8h 日间已用 1 次大档 -> 总池耗尽，晚间不可再保留小档
+        // 1~8h 日间已用大档 1 -> 总池耗尽，晚间不可再用
         assertRemaining(shortQuota, 1, 0, true, 0, 0, 0, 0);
-        // 1~8h 日间未用 -> 晚间大档禁用，最多保留 1 次小档
-        assertRemaining(shortQuota, 0, 0, true, 0, 0, 1, 1);
-        // 晚间消费 1 次小档后归零
+        assertSlotAvailability(shortQuota, true, false, 0, true, 0, false, false, false);
+        // 1~8h 日间未用 -> 晚间总余次收敛为 1，但三大/小档均可自由选择
+        assertRemaining(shortQuota, 0, 0, true, 0, 1, 1, 1);
+        assertSlotAvailability(shortQuota, false, false, 0, true, 0, true, true, true);
+        // 晚间消费 1 次任意档（此处以小档为例）后总余次与各档可用性全部归零
         assertRemaining(shortQuota, 0, 1, true, 1, 0, 0, 0);
+        assertSlotAvailability(shortQuota, false, false, 1, true, 1, false, false, false);
 
         LeisureTimeManager.DailyLeisureQuota mediumQuota =
                 LeisureTimeManager.computeDailyQuota(true, 10 * 60);
-        // 8~16h 日间已用 1 次小档 -> 仍剩 1 次大档余额，晚间折算为 1 次小档
-        assertRemaining(mediumQuota, 0, 1, true, 0, 0, 1, 1);
-        // 晚间用掉该折算小档后归零
-        assertRemaining(mediumQuota, 0, 2, true, 1, 0, 0, 0);
+        // 8~16h 日间已用小档 -> 仍剩 1 次大档余额，晚间小档不可用、两大档均自由可选
+        assertRemaining(mediumQuota, 0, 1, true, 0, 1, 0, 1);
+        assertSlotAvailability(mediumQuota, false, false, 1, true, 0, true, true, false);
+        // 晚间消费 1 次大档后归零
+        assertRemaining(mediumQuota, 1, 1, true, 1, 0, 0, 0);
+        assertSlotAvailability(mediumQuota, true, false, 1, true, 1, false, false, false);
+
+        LeisureTimeManager.DailyLeisureQuota allDay =
+                LeisureTimeManager.computeDailyQuota(false, 0);
+        // 全天管控日间未用 -> 晚间总余次收敛为 1，但 3 槽位仍均可自由选
+        assertRemaining(allDay, 0, 0, true, 0, 1, 1, 1);
+        assertSlotAvailability(allDay, false, false, 0, true, 0, true, true, true);
+        // 晚间消费 1 次大档 1 后归零
+        assertRemaining(allDay, 1, 0, true, 1, 0, 0, 0);
+        assertSlotAvailability(allDay, true, false, 0, true, 1, false, false, false);
     }
 
     @Test
@@ -114,100 +131,177 @@ public class LeisureTimeManagerTest {
         LeisureTimeManager.DailyLeisureQuota shortQuota =
                 LeisureTimeManager.computeDailyQuota(true, 3 * 60);
         assertRemaining(shortQuota, 2, 0, false, 0, 0, 0, 0);
+        assertSlotAvailability(shortQuota, true, true, 0, false, 0, false, false, false);
     }
 
     @Test
-    public void constraintHints_zeroAndShortSchedule_hideHints() {
+    public void slotStatusHints_distinguishUsedAndPoolEmpty() {
         LeisureTimeManager.DailyLeisureQuota zeroQuota =
                 LeisureTimeManager.computeDailyQuota(true, 0);
-        assertHints(zeroQuota, 0, 0, false, 0, "", "");
+        assertSlotHints(zeroQuota, false, false, 0, false, 0, "", "", "");
 
         LeisureTimeManager.DailyLeisureQuota shortQuota =
                 LeisureTimeManager.computeDailyQuota(true, 6 * 60);
-        // 1~8h 共享 1 次：未用和已用完均不显示多余约束提示
-        assertHints(shortQuota, 0, 0, false, 0, "", "");
-        assertHints(shortQuota, 1, 0, false, 0, "", "");
-        assertHints(shortQuota, 0, 1, false, 0, "", "");
-    }
-
-    @Test
-    public void constraintHints_mediumSchedule_showOnlyStricterTierConstraints() {
-        LeisureTimeManager.DailyLeisureQuota mediumQuota =
-                LeisureTimeManager.computeDailyQuota(true, 16 * 60);
-        // 2/2 未使用：大档无额外限制，小档受单档上限约束显示「最多1次」
-        assertHints(mediumQuota, 0, 0, false, 0, "", "最多1次");
-        // 用掉 1 次大档 -> 剩 1/2，两档均可用完剩余池
-        assertHints(mediumQuota, 1, 0, false, 0, "", "");
-        // 用掉 1 次小档 -> 剩 1/2，小档已达单档上限
-        assertHints(mediumQuota, 0, 1, false, 0, "", "已达上限");
-        // 用完 2/2 -> 总池耗尽不再展示单档提示
-        assertHints(mediumQuota, 2, 0, false, 0, "", "");
-        assertHints(mediumQuota, 1, 1, false, 0, "", "");
-    }
-
-    @Test
-    public void constraintHints_allDayAndLongSchedule_showCapsAndReachedState() {
-        LeisureTimeManager.DailyLeisureQuota allDay =
-                LeisureTimeManager.computeDailyQuota(false, 0);
-        LeisureTimeManager.DailyLeisureQuota longQuota =
-                LeisureTimeManager.computeDailyQuota(true, 18 * 60);
-
-        for (LeisureTimeManager.DailyLeisureQuota quota :
-                new LeisureTimeManager.DailyLeisureQuota[] { allDay, longQuota }) {
-            assertHints(quota, 0, 0, false, 0, "最多2次", "最多1次");
-            assertHints(quota, 1, 0, false, 0, "最多2次", "最多1次");
-            assertHints(quota, 2, 0, false, 0, "已达上限", "");
-            assertHints(quota, 0, 1, false, 0, "", "已达上限");
-        }
-    }
-
-    @Test
-    public void constraintHints_eveningCap_distinguishesEveningBlockFromCapReached() {
-        LeisureTimeManager.DailyLeisureQuota mediumQuota =
-                LeisureTimeManager.computeDailyQuota(true, 16 * 60);
-        // 晚间大档未达单档上限 -> 显示「晚间禁用」
-        assertHints(mediumQuota, 0, 0, true, 0, "晚间禁用", "");
+        assertSlotHints(shortQuota, false, false, 0, false, 0, "", "", "");
+        assertSlotHints(shortQuota, true, false, 0, false, 0, "", "", "");
+        assertSlotHints(shortQuota, false, false, 0, true, 0, "", "", "");
 
         LeisureTimeManager.DailyLeisureQuota allDay =
                 LeisureTimeManager.computeDailyQuota(false, 0);
-        // 晚间大档日间已达单档上限 -> 显示「已达上限」
-        assertHints(allDay, 2, 0, true, 0, "已达上限", "");
-        // 晚间总额度耗尽 -> 两档均隐藏提示
-        assertHints(mediumQuota, 0, 1, true, 1, "", "");
+        assertSlotHints(allDay, false, false, 0, false, 0, "", "", "");
+        assertSlotHints(allDay, true, false, 0, false, 0, "已用", "", "");
+        assertSlotHints(allDay, false, true, 0, false, 0, "", "已用", "");
+        assertSlotHints(allDay, false, false, 1, false, 0, "", "", "已用");
+        assertSlotHints(allDay, true, false, 0, true, 0, "已用", "", "");
+        assertSlotHints(allDay, true, true, 1, false, 0, "", "", "");
     }
 
-    private static void assertHints(
+    @Test
+    public void resolveEffectiveRelaxedSlot_preservesPreferredOrFallsBackInOrder() {
+        LeisureTimeManager.DailyLeisureQuota allDay =
+                LeisureTimeManager.computeDailyQuota(false, 0);
+        assertEquals(
+                LeisureTimeManager.RelaxedSlot.LARGE_2,
+                LeisureTimeManager.resolveEffectiveRelaxedSlot(
+                        allDay, LeisureTimeManager.RelaxedSlot.LARGE_2, false, false, 0, false, 0));
+        // 大档 1 已用，首选大档 1 回退到大档 2
+        assertEquals(
+                LeisureTimeManager.RelaxedSlot.LARGE_2,
+                LeisureTimeManager.resolveEffectiveRelaxedSlot(
+                        allDay, LeisureTimeManager.RelaxedSlot.LARGE_1, true, false, 0, false, 0));
+        // 两大档均已用，回退到小档
+        assertEquals(
+                LeisureTimeManager.RelaxedSlot.SHORT,
+                LeisureTimeManager.resolveEffectiveRelaxedSlot(
+                        allDay, LeisureTimeManager.RelaxedSlot.LARGE_1, true, true, 0, false, 0));
+        // 小档已用，首选小档回退到大档 1
+        assertEquals(
+                LeisureTimeManager.RelaxedSlot.LARGE_1,
+                LeisureTimeManager.resolveEffectiveRelaxedSlot(
+                        allDay, LeisureTimeManager.RelaxedSlot.SHORT, false, false, 1, false, 0));
+        // 晚间窗口不再禁用大档，首选未用的大档 2 仍保持不变
+        assertEquals(
+                LeisureTimeManager.RelaxedSlot.LARGE_2,
+                LeisureTimeManager.resolveEffectiveRelaxedSlot(
+                        allDay, LeisureTimeManager.RelaxedSlot.LARGE_2, false, false, 0, true, 0));
+    }
+
+    @Test
+    public void formatRelaxedSlotSummary_matchesBothModes() {
+        assertEquals(
+                "30分钟 · 连续计时",
+                LeisureTimeManager.formatRelaxedSlotSummary(
+                        30, LeisureTimeManager.RelaxedDurationMode.VALIDITY, 60));
+        assertEquals(
+                "40分钟 · 弹性80分钟",
+                LeisureTimeManager.formatRelaxedSlotSummary(
+                        40, LeisureTimeManager.RelaxedDurationMode.WINDOW_ACCUMULATED, 80));
+    }
+
+    @Test
+    public void relaxedSlotLimits_preserveTwoLarge40AndOneShort20Caps() {
+        assertEquals(15, LeisureTimeManager.RelaxedSlot.LARGE_1.getMinMinutes());
+        assertEquals(40, LeisureTimeManager.RelaxedSlot.LARGE_1.getMaxMinutes());
+        assertEquals(15, LeisureTimeManager.RelaxedSlot.LARGE_2.getMinMinutes());
+        assertEquals(40, LeisureTimeManager.RelaxedSlot.LARGE_2.getMaxMinutes());
+        assertEquals(10, LeisureTimeManager.RelaxedSlot.SHORT.getMinMinutes());
+        assertEquals(20, LeisureTimeManager.RelaxedSlot.SHORT.getMaxMinutes());
+        assertEquals(
+                LeisureTimeManager.RelaxedDurationMode.VALIDITY,
+                LeisureTimeManager.RelaxedSlot.LARGE_1.getDefaultDurationMode());
+        assertEquals(60, LeisureTimeManager.RelaxedSlot.LARGE_1.getDefaultWindowMinutes());
+        assertEquals(
+                LeisureTimeManager.RelaxedDurationMode.WINDOW_ACCUMULATED,
+                LeisureTimeManager.RelaxedSlot.LARGE_2.getDefaultDurationMode());
+        assertEquals(60, LeisureTimeManager.RelaxedSlot.LARGE_2.getDefaultWindowMinutes());
+        assertEquals(
+                LeisureTimeManager.RelaxedDurationMode.VALIDITY,
+                LeisureTimeManager.RelaxedSlot.SHORT.getDefaultDurationMode());
+        assertEquals(40, LeisureTimeManager.RelaxedSlot.SHORT.getDefaultWindowMinutes());
+    }
+
+    private static void assertSlotAvailability(
             LeisureTimeManager.DailyLeisureQuota quota,
-            int largeUsed,
+            boolean large1Used,
+            boolean large2Used,
             int shortUsed,
             boolean inEveningCap,
             int postEightPmShortUsed,
-            String expectedLargeHint,
-            String expectedShortHint) {
-        int totalRemaining = LeisureTimeManager.computeTotalRelaxedRemaining(
-                quota, largeUsed, shortUsed, inEveningCap, postEightPmShortUsed);
-        int largeRemaining = LeisureTimeManager.computeLargeRemaining(
-                quota, largeUsed, shortUsed, inEveningCap);
-        int shortRemaining = LeisureTimeManager.computeShortRemaining(
-                quota, largeUsed, shortUsed, inEveningCap, postEightPmShortUsed);
+            boolean expectedLarge1,
+            boolean expectedLarge2,
+            boolean expectedShort) {
         assertEquals(
-                expectedLargeHint,
-                LeisureTimeManager.resolveRelaxedTierConstraintHint(
-                        totalRemaining,
-                        largeRemaining,
-                        quota.relaxedLargeLimit,
-                        largeUsed,
-                        true,
-                        inEveningCap));
+                expectedLarge1,
+                LeisureTimeManager.isRelaxedSlotAvailable(
+                        quota,
+                        LeisureTimeManager.RelaxedSlot.LARGE_1,
+                        large1Used,
+                        large2Used,
+                        shortUsed,
+                        inEveningCap,
+                        postEightPmShortUsed));
+        assertEquals(
+                expectedLarge2,
+                LeisureTimeManager.isRelaxedSlotAvailable(
+                        quota,
+                        LeisureTimeManager.RelaxedSlot.LARGE_2,
+                        large1Used,
+                        large2Used,
+                        shortUsed,
+                        inEveningCap,
+                        postEightPmShortUsed));
+        assertEquals(
+                expectedShort,
+                LeisureTimeManager.isRelaxedSlotAvailable(
+                        quota,
+                        LeisureTimeManager.RelaxedSlot.SHORT,
+                        large1Used,
+                        large2Used,
+                        shortUsed,
+                        inEveningCap,
+                        postEightPmShortUsed));
+    }
+
+    private static void assertSlotHints(
+            LeisureTimeManager.DailyLeisureQuota quota,
+            boolean large1Used,
+            boolean large2Used,
+            int shortUsed,
+            boolean inEveningCap,
+            int postEightPmShortUsed,
+            String expectedLarge1Hint,
+            String expectedLarge2Hint,
+            String expectedShortHint) {
+        assertEquals(
+                expectedLarge1Hint,
+                LeisureTimeManager.resolveRelaxedSlotStatusHint(
+                        quota,
+                        LeisureTimeManager.RelaxedSlot.LARGE_1,
+                        large1Used,
+                        large2Used,
+                        shortUsed,
+                        inEveningCap,
+                        postEightPmShortUsed));
+        assertEquals(
+                expectedLarge2Hint,
+                LeisureTimeManager.resolveRelaxedSlotStatusHint(
+                        quota,
+                        LeisureTimeManager.RelaxedSlot.LARGE_2,
+                        large1Used,
+                        large2Used,
+                        shortUsed,
+                        inEveningCap,
+                        postEightPmShortUsed));
         assertEquals(
                 expectedShortHint,
-                LeisureTimeManager.resolveRelaxedTierConstraintHint(
-                        totalRemaining,
-                        shortRemaining,
-                        quota.relaxedShortLimit,
+                LeisureTimeManager.resolveRelaxedSlotStatusHint(
+                        quota,
+                        LeisureTimeManager.RelaxedSlot.SHORT,
+                        large1Used,
+                        large2Used,
                         shortUsed,
-                        false,
-                        inEveningCap));
+                        inEveningCap,
+                        postEightPmShortUsed));
     }
 
     private static void assertQuota(
@@ -235,7 +329,7 @@ public class LeisureTimeManagerTest {
         assertEquals(
                 expectedLarge,
                 LeisureTimeManager.computeLargeRemaining(
-                        quota, largeUsed, shortUsed, inEveningCap));
+                        quota, largeUsed, shortUsed, inEveningCap, postEightPmShortUsed));
         assertEquals(
                 expectedShort,
                 LeisureTimeManager.computeShortRemaining(

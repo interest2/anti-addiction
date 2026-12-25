@@ -99,7 +99,7 @@ public class HomeNav extends Fragment implements
     private android.app.AlertDialog appPickerLoadingDialog;
     private android.app.AlertDialog appConfigDialog;
     private android.app.AlertDialog intervalSettingDialog;
-    private AutoDismissController appConfigAutoDismissController;
+    private DialogAutoDismissController appConfigAutoDismissController;
 
     @Nullable
     @Override
@@ -1066,17 +1066,28 @@ public class HomeNav extends Fragment implements
         if (!isAdded() || getView() == null) {
             return;
         }
-        dismissDialogSafely(intervalSettingDialog);
+        DialogAutoDismissController.dismissSafely(intervalSettingDialog);
         intervalSettingDialog = null;
-        dismissDialogSafely(appConfigDialog);
+        DialogAutoDismissController.dismissSafely(appConfigDialog);
         appConfigDialog = null;
         appConfigAutoDismissController = null;
 
         Lifecycle lifecycle = getViewLifecycleOwner().getLifecycle();
-        AutoDismissController autoDismissController = new AutoDismissController(
+        DialogAutoDismissController autoDismissController = new DialogAutoDismissController(
+                requireContext(),
                 dialog,
                 lifecycle,
-                Const.APP_CONFIG_DIALOG_AUTO_DISMISS_MS);
+                Const.APP_CONFIG_DIALOG_AUTO_DISMISS_MS,
+                "app_config_dialog_auto_dismiss",
+                silent -> {
+                    if (silent) {
+                        DialogAutoDismissController.dismissSilently(intervalSettingDialog);
+                        DialogAutoDismissController.dismissSilently(dialog);
+                    } else {
+                        DialogAutoDismissController.dismissSafely(intervalSettingDialog);
+                        DialogAutoDismissController.dismissSafely(dialog);
+                    }
+                });
         LifecycleEventObserver resumeRefreshObserver = (source, event) -> {
             if (event == Lifecycle.Event.ON_RESUME && dialog.isShowing()) {
                 refreshIntervalState.run();
@@ -1088,7 +1099,7 @@ public class HomeNav extends Fragment implements
             if (appConfigDialog == dialog) {
                 appConfigDialog = null;
                 appConfigAutoDismissController = null;
-                dismissDialogSafely(intervalSettingDialog);
+                DialogAutoDismissController.dismissSafely(intervalSettingDialog);
                 intervalSettingDialog = null;
             }
         });
@@ -1104,14 +1115,17 @@ public class HomeNav extends Fragment implements
         if (!isAdded() || getView() == null) {
             return;
         }
-        dismissDialogSafely(intervalSettingDialog);
+        DialogAutoDismissController.dismissSafely(intervalSettingDialog);
         intervalSettingDialog = null;
 
         Lifecycle lifecycle = getViewLifecycleOwner().getLifecycle();
-        AutoDismissController autoDismissController = new AutoDismissController(
+        DialogAutoDismissController autoDismissController = new DialogAutoDismissController(
+                requireContext(),
                 dialog,
                 lifecycle,
-                Const.APP_CONFIG_DIALOG_AUTO_DISMISS_MS);
+                Const.APP_CONFIG_DIALOG_AUTO_DISMISS_MS,
+                "interval_setting_dialog_auto_dismiss",
+                null);
         if (appConfigAutoDismissController != null) {
             appConfigAutoDismissController.extendTo(autoDismissController.getDismissAtElapsedMs());
         }
@@ -1124,104 +1138,6 @@ public class HomeNav extends Fragment implements
         dialog.show();
         intervalSettingDialog = dialog;
         autoDismissController.start();
-    }
-
-    private static void dismissDialogSafely(@Nullable android.app.AlertDialog dialog) {
-        if (dialog == null) {
-            return;
-        }
-        try {
-            if (dialog.isShowing()) {
-                dialog.dismiss();
-            }
-        } catch (RuntimeException ignored) {
-            // 宿主窗口已分离时安全忽略
-        }
-    }
-
-    /**
-     * 基于 elapsedRealtime 与宿主生命周期控制弹窗自动关闭，
-     * 覆盖离开 APP 或设备休眠后返回的场景。
-     */
-    private static final class AutoDismissController {
-        private final android.app.AlertDialog dialog;
-        private final Lifecycle lifecycle;
-        private final Handler handler = new Handler(Looper.getMainLooper());
-        private long dismissAtElapsedMs;
-        private boolean released = false;
-
-        private final Runnable checkAutoDismiss = new Runnable() {
-            @Override
-            public void run() {
-                handler.removeCallbacks(this);
-                if (released || !dialog.isShowing()) {
-                    return;
-                }
-                long remainingMs = dismissAtElapsedMs - SystemClock.elapsedRealtime();
-                if (remainingMs <= 0L) {
-                    dismissDialogSafely(dialog);
-                    return;
-                }
-                handler.postDelayed(this, remainingMs);
-            }
-        };
-
-        private final LifecycleEventObserver lifecycleObserver;
-
-        private AutoDismissController(
-                android.app.AlertDialog dialog,
-                Lifecycle lifecycle,
-                long timeoutMs) {
-            this.dialog = dialog;
-            this.lifecycle = lifecycle;
-            this.dismissAtElapsedMs = SystemClock.elapsedRealtime() + timeoutMs;
-            this.lifecycleObserver = (source, event) -> {
-                switch (event) {
-                    case ON_START:
-                    case ON_RESUME:
-                        checkAutoDismiss.run();
-                        break;
-                    case ON_DESTROY:
-                        release();
-                        dismissDialogSafely(this.dialog);
-                        break;
-                    default:
-                        break;
-                }
-            };
-        }
-
-        private void start() {
-            if (released) {
-                return;
-            }
-            if (lifecycle.getCurrentState() == Lifecycle.State.DESTROYED) {
-                dismissDialogSafely(dialog);
-                return;
-            }
-            lifecycle.addObserver(lifecycleObserver);
-            checkAutoDismiss.run();
-        }
-
-        private void extendTo(long newDismissAtElapsedMs) {
-            if (!released && newDismissAtElapsedMs > dismissAtElapsedMs) {
-                dismissAtElapsedMs = newDismissAtElapsedMs;
-                checkAutoDismiss.run();
-            }
-        }
-
-        private long getDismissAtElapsedMs() {
-            return dismissAtElapsedMs;
-        }
-
-        private void release() {
-            if (released) {
-                return;
-            }
-            released = true;
-            handler.removeCallbacks(checkAutoDismiss);
-            lifecycle.removeObserver(lifecycleObserver);
-        }
     }
 
     private void updateIntervalSettingValues(
@@ -1909,9 +1825,9 @@ public class HomeNav extends Fragment implements
     public void onDestroyView() {
         stopCountdown();
         dismissAppPickerLoadingDialog();
-        dismissDialogSafely(intervalSettingDialog);
+        DialogAutoDismissController.dismissSafely(intervalSettingDialog);
         intervalSettingDialog = null;
-        dismissDialogSafely(appConfigDialog);
+        DialogAutoDismissController.dismissSafely(appConfigDialog);
         appConfigDialog = null;
         appConfigAutoDismissController = null;
         if (itemTouchHelper != null) {

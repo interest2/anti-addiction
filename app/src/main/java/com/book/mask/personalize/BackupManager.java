@@ -63,11 +63,13 @@ public class BackupManager {
             ChallengeSettingsManager.KEY_MATH_DIFFICULTY_MODE, // 算术题难度模式（default / custom）
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLIER_TIER,
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLICAND_TIER,
-            LeisureTimeManager.KEY_LEISURE_RELAXED_TIER,                     // 免答题·宽松版：当前档位
-            LeisureTimeManager.KEY_LEISURE_RELAXED_DURATION_MODE,            // 免答题·宽松版：时长模式（有效期 / 窗口累计）
+            LeisureTimeManager.KEY_LEISURE_RELAXED_SELECTED_SLOT,            // 免答题·宽松版：当前选中槽位
+            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_MODE,             // 免答题·宽松版：大档 1 模式
+            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_MODE,             // 免答题·宽松版：大档 2 模式
+            LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_MODE,          // 免答题·宽松版：小档模式
     };
 
-    // 个性化：整型配置键
+    // 个性化：整型配置键（基础时长必须位于对应窗口时长之前，以便窗口时长按新基准值收敛）
     private static final String[] PERSONALIZE_INT_KEYS = {
             AppSettingsManager.KEY_GLOBAL_HINT_GENERATION,
             AppSettingsManager.KEY_FLOATING_STRICT_REMINDER_FONT_SIZE,            // 座右铭字号
@@ -78,10 +80,12 @@ public class BackupManager {
             ChallengeSettingsManager.KEY_MATH_MULTIPLICATION_MULTIPLICAND_DIGITS, // 算术题难度：被乘数位数
             ChallengeSettingsManager.KEY_REASONING_DIFFICULTY_LEVEL,              // 推理题难度：默认 / 0档 / 1档 / 2档
             ChallengeSettingsManager.KEY_CHALLENGE_SHOW_DELAY_SECONDS,            // 延迟答题秒数
-            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES,                // 免答题·宽松版：大档时长
-            LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES,                 // 免答题·宽松版：小档时长
-            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_WINDOW_MINUTES,         // 免答题·宽松版：大档窗口时长
-            LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_WINDOW_MINUTES,         // 免答题·宽松版：小档窗口时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_MINUTES,               // 免答题·宽松版：大档 1 时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_MINUTES,               // 免答题·宽松版：大档 2 时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_MINUTES,            // 免答题·宽松版：小档时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_WINDOW_MINUTES,        // 免答题·宽松版：大档 1 窗口时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_WINDOW_MINUTES,        // 免答题·宽松版：大档 2 窗口时长
+            LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_WINDOW_MINUTES,     // 免答题·宽松版：小档窗口时长
     };
 
     // 个性化：布尔型配置键
@@ -470,6 +474,7 @@ public class BackupManager {
             importStrings(personalize, PERSONALIZE_STRING_KEYS, result);
             importLegacyCustomMotivationTag(personalize, result);
             importInts(personalize, PERSONALIZE_INT_KEYS, result);
+            importLegacyLeisureSettings(personalize, result);
             importBooleans(personalize, PERSONALIZE_BOOLEAN_KEYS, result);
         }
 
@@ -525,6 +530,7 @@ public class BackupManager {
         com.book.mask.reminder.ReminderTextRepository.getInstance(context).onConfigurationChanged();
         com.book.mask.floating.FloatService.notifySentinelStateRefresh();
         com.book.mask.floating.FloatService.notifyScheduleChanged();
+        com.book.mask.floating.FloatService.notifyLeisureTimeChanged();
         com.book.mask.floating.FloatService.notifyWechatBlockDelayChanged();
         com.book.mask.floating.FloatService.notifyIntervalChanged();
         com.book.mask.floating.FloatService.notifyHintSourceChanged();
@@ -764,12 +770,136 @@ public class BackupManager {
     }
 
     private void importStrings(JsonObject obj, String[] keys, ImportResult result) {
+        LeisureTimeManager leisureTimeManager = new LeisureTimeManager(context);
         for (String key : keys) {
             if (!has(obj, key)) {
                 continue;
             }
             try {
-                settings.putString(key, obj.get(key).getAsString()).commit();
+                String value = obj.get(key).getAsString();
+                if (LeisureTimeManager.KEY_LEISURE_RELAXED_SELECTED_SLOT.equals(key)) {
+                    leisureTimeManager.setSelectedRelaxedSlot(
+                            LeisureTimeManager.RelaxedSlot.fromName(value));
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_MODE.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotDurationMode(
+                            LeisureTimeManager.RelaxedSlot.LARGE_1,
+                            LeisureTimeManager.RelaxedDurationMode.fromPreferenceValue(value));
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_MODE.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotDurationMode(
+                            LeisureTimeManager.RelaxedSlot.LARGE_2,
+                            LeisureTimeManager.RelaxedDurationMode.fromPreferenceValue(value));
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_MODE.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotDurationMode(
+                            LeisureTimeManager.RelaxedSlot.SHORT,
+                            LeisureTimeManager.RelaxedDurationMode.fromPreferenceValue(value));
+                } else {
+                    settings.putString(key, value).commit();
+                }
+                result.imported++;
+            } catch (Exception e) {
+                result.skipped++;
+            }
+        }
+    }
+
+    /** 兼容旧版备份中的宽松版两档配置键：仅在对应新槽位键缺失时写入。 */
+    private void importLegacyLeisureSettings(JsonObject personalize, ImportResult result) {
+        LeisureTimeManager leisureTimeManager = new LeisureTimeManager(context);
+        if (has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_TIER)
+                && !has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_SELECTED_SLOT)) {
+            try {
+                String legacyTier = personalize.get(
+                        LeisureTimeManager.KEY_LEISURE_RELAXED_TIER).getAsString();
+                leisureTimeManager.setSelectedRelaxedSlot(
+                        "SHORT".equals(legacyTier)
+                                ? LeisureTimeManager.RelaxedSlot.SHORT
+                                : LeisureTimeManager.RelaxedSlot.LARGE_1);
+                result.imported++;
+            } catch (Exception e) {
+                result.skipped++;
+            }
+        }
+        if (has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_DURATION_MODE)) {
+            try {
+                LeisureTimeManager.RelaxedDurationMode legacyMode =
+                        LeisureTimeManager.RelaxedDurationMode.fromPreferenceValue(
+                                personalize.get(
+                                        LeisureTimeManager.KEY_LEISURE_RELAXED_DURATION_MODE)
+                                        .getAsString());
+                if (!has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_MODE)) {
+                    leisureTimeManager.setRelaxedSlotDurationMode(
+                            LeisureTimeManager.RelaxedSlot.LARGE_1, legacyMode);
+                    result.imported++;
+                }
+                if (!has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_MODE)) {
+                    leisureTimeManager.setRelaxedSlotDurationMode(
+                            LeisureTimeManager.RelaxedSlot.LARGE_2, legacyMode);
+                    result.imported++;
+                }
+                if (!has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_MODE)) {
+                    leisureTimeManager.setRelaxedSlotDurationMode(
+                            LeisureTimeManager.RelaxedSlot.SHORT, legacyMode);
+                    result.imported++;
+                }
+            } catch (Exception e) {
+                result.skipped++;
+            }
+        }
+        if (has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES)) {
+            try {
+                int minutes = personalize.get(
+                        LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES).getAsInt();
+                if (!has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_MINUTES)) {
+                    leisureTimeManager.setRelaxedSlotMinutes(
+                            LeisureTimeManager.RelaxedSlot.LARGE_1, minutes);
+                    result.imported++;
+                }
+                if (!has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_MINUTES)) {
+                    leisureTimeManager.setRelaxedSlotMinutes(
+                            LeisureTimeManager.RelaxedSlot.LARGE_2, minutes);
+                    result.imported++;
+                }
+            } catch (Exception e) {
+                result.skipped++;
+            }
+        }
+        if (has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES)
+                && !has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_MINUTES)) {
+            try {
+                int minutes = personalize.get(
+                        LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES).getAsInt();
+                leisureTimeManager.setRelaxedSlotMinutes(
+                        LeisureTimeManager.RelaxedSlot.SHORT, minutes);
+                result.imported++;
+            } catch (Exception e) {
+                result.skipped++;
+            }
+        }
+        if (has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_WINDOW_MINUTES)) {
+            try {
+                int windowMinutes = personalize.get(
+                        LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_WINDOW_MINUTES).getAsInt();
+                if (!has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_WINDOW_MINUTES)) {
+                    leisureTimeManager.setRelaxedSlotWindowMinutes(
+                            LeisureTimeManager.RelaxedSlot.LARGE_1, windowMinutes);
+                    result.imported++;
+                }
+                if (!has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_WINDOW_MINUTES)) {
+                    leisureTimeManager.setRelaxedSlotWindowMinutes(
+                            LeisureTimeManager.RelaxedSlot.LARGE_2, windowMinutes);
+                    result.imported++;
+                }
+            } catch (Exception e) {
+                result.skipped++;
+            }
+        }
+        if (has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_WINDOW_MINUTES)
+                && !has(personalize, LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_WINDOW_MINUTES)) {
+            try {
+                int windowMinutes = personalize.get(
+                        LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_WINDOW_MINUTES).getAsInt();
+                leisureTimeManager.setRelaxedSlotWindowMinutes(
+                        LeisureTimeManager.RelaxedSlot.SHORT, windowMinutes);
                 result.imported++;
             } catch (Exception e) {
                 result.skipped++;
@@ -823,14 +953,18 @@ public class BackupManager {
                     challengeSettings.setReasoningDifficultyLevel(value);
                 } else if (ChallengeSettingsManager.KEY_CHALLENGE_SHOW_DELAY_SECONDS.equals(key)) {
                     challengeSettings.setChallengeShowDelaySeconds(value);
-                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_MINUTES.equals(key)) {
-                    leisureTimeManager.setRelaxedTierMinutes(LeisureTimeManager.LeisureTier.LARGE, value);
-                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_MINUTES.equals(key)) {
-                    leisureTimeManager.setRelaxedTierMinutes(LeisureTimeManager.LeisureTier.SHORT, value);
-                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_WINDOW_MINUTES.equals(key)) {
-                    leisureTimeManager.setRelaxedTierWindowMinutes(LeisureTimeManager.LeisureTier.LARGE, value);
-                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_WINDOW_MINUTES.equals(key)) {
-                    leisureTimeManager.setRelaxedTierWindowMinutes(LeisureTimeManager.LeisureTier.SHORT, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotMinutes(LeisureTimeManager.RelaxedSlot.LARGE_1, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotMinutes(LeisureTimeManager.RelaxedSlot.LARGE_2, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotMinutes(LeisureTimeManager.RelaxedSlot.SHORT, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_1_WINDOW_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotWindowMinutes(LeisureTimeManager.RelaxedSlot.LARGE_1, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_LARGE_2_WINDOW_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotWindowMinutes(LeisureTimeManager.RelaxedSlot.LARGE_2, value);
+                } else if (LeisureTimeManager.KEY_LEISURE_RELAXED_SHORT_SLOT_WINDOW_MINUTES.equals(key)) {
+                    leisureTimeManager.setRelaxedSlotWindowMinutes(LeisureTimeManager.RelaxedSlot.SHORT, value);
                 } else {
                     settings.putInt(key, value).commit();
                 }

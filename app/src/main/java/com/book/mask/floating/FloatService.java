@@ -30,6 +30,7 @@ import com.book.mask.config.CustomApp;
 import com.book.mask.network.DeviceInfoReporter;
 import com.book.mask.network.TextFetcher;
 import com.book.mask.ui.AppThemeManager;
+import com.book.mask.ui.DialogAutoDismissController;
 import com.book.mask.util.DateUtils;
 
 /**
@@ -129,6 +130,7 @@ public class FloatService extends AccessibilityService
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        DialogAutoDismissController.checkOverdueIfAny();
         if (appStateManager != null) {
             appStateManager.handleAccessibilityEvent(event);
         }
@@ -236,8 +238,8 @@ public class FloatService extends AccessibilityService
 
             @Override
             public boolean onLeisureTimeCloseRequested(
-                    LeisureTimeManager.LeisureTier tier) {
-                return handleLeisureTimeClose(tier);
+                    LeisureTimeManager.RelaxedSlot slot) {
+                return handleLeisureTimeClose(slot);
             }
 
             @Override
@@ -283,9 +285,9 @@ public class FloatService extends AccessibilityService
     /**
      * 尝试使用一次休闲时刻免答题关闭悬浮窗。
      *
-     * @param tier 宽松版选中的档位；严格版或免答题已激活时传 null
+     * @param slot 宽松版选中的槽位；严格版或免答题已激活时传 null
      */
-    private boolean handleLeisureTimeClose(LeisureTimeManager.LeisureTier tier) {
+    private boolean handleLeisureTimeClose(LeisureTimeManager.RelaxedSlot slot) {
         CustomApp currentActiveApp = resolveTargetAppForClose();
         if (currentActiveApp == null) {
             return false;
@@ -293,7 +295,7 @@ public class FloatService extends AccessibilityService
 
         LeisureTimeManager.LeisureMode leisureMode =
                 leisureTimeManager.activateLeisureTimeForClose(
-                        tier, currentActiveApp.getPackageName());
+                        slot, currentActiveApp.getPackageName());
         if (leisureMode == null) {
             leisureMode = leisureTimeManager.getActiveLeisureMode();
             if (leisureMode == null) {

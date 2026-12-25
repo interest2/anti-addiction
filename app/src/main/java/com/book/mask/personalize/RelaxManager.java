@@ -22,7 +22,7 @@ public class RelaxManager {
     public static final int MIN_RECORDED_CLOSE_INTERVAL_SECONDS = 1;
     public static final int MAX_RECORDED_CLOSE_INTERVAL_SECONDS = Math.max(
             MAX_VALID_INTERVAL_SECONDS,
-            LeisureTimeManager.LeisureTier.LARGE.getMaxMinutes() * 60);
+            LeisureTimeManager.RelaxedSlot.LARGE_1.getMaxMinutes() * 60);
 
     // 每个APP独立的设置键名前缀
     private static final String KEY_DEFAULT_SHOW_INTERVAL = "default_show_interval";

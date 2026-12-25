@@ -673,20 +673,48 @@ public class ScheduleNav extends Fragment {
     }
 
     private void renderLeisureCountdown(long remainingMillis) {
+        leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
         leisureCountdownRunning = remainingMillis > 0;
         long nextRefreshMillis = LEISURE_COUNTDOWN_REFRESH_INTERVAL_MS;
         if (leisureCountdownRunning) {
-            tvLeisureCountdown.setText(DateUtils.formatRemainingTime(remainingMillis));
-            tvLeisureCountdown.setVisibility(View.VISIBLE);
-            nextRefreshMillis = Math.min(nextRefreshMillis, remainingMillis);
+            String countdownText = DateUtils.formatRemainingTime(remainingMillis);
+            if (leisureTimeManager.isRelaxedWindowAccumulatedActive()) {
+                String endText = DateUtils.formatHourMinute(
+                        leisureTimeManager.getRelaxedActiveWindowEndMillis());
+                if (!endText.isEmpty()) {
+                    countdownText = "剩余 " + countdownText + "\n" + endText + " 到期";
+                }
+            }
+            if (!countdownText.contentEquals(tvLeisureCountdown.getText())) {
+                tvLeisureCountdown.setText(countdownText);
+            }
+            if (tvLeisureCountdown.getVisibility() != View.VISIBLE) {
+                tvLeisureCountdown.setVisibility(View.VISIBLE);
+            }
+            long nextTickMillis = leisureTimeManager.getNextCountdownRefreshDelayMillis(
+                    LEISURE_COUNTDOWN_REFRESH_INTERVAL_MS);
+            nextRefreshMillis = nextTickMillis > 0L
+                    ? nextTickMillis
+                    : LEISURE_COUNTDOWN_REFRESH_INTERVAL_MS;
         } else if (leisureTimeManager.isLeisureTimeArmed()) {
-            tvLeisureCountdown.setText("待触发");
-            tvLeisureCountdown.setVisibility(View.VISIBLE);
+            String armedText = "待触发";
+            if (!armedText.contentEquals(tvLeisureCountdown.getText())) {
+                tvLeisureCountdown.setText(armedText);
+            }
+            if (tvLeisureCountdown.getVisibility() != View.VISIBLE) {
+                tvLeisureCountdown.setVisibility(View.VISIBLE);
+            }
         } else {
-            tvLeisureCountdown.setText("");
-            tvLeisureCountdown.setVisibility(View.INVISIBLE);
+            if (tvLeisureCountdown.getText().length() > 0) {
+                tvLeisureCountdown.setText("");
+            }
+            if (tvLeisureCountdown.getVisibility() != View.INVISIBLE) {
+                tvLeisureCountdown.setVisibility(View.INVISIBLE);
+            }
         }
-        leisureCountdownHandler.postDelayed(leisureCountdownTick, nextRefreshMillis);
+        if (isResumed()) {
+            leisureCountdownHandler.postDelayed(leisureCountdownTick, nextRefreshMillis);
+        }
     }
 
     private int dp(int value) {

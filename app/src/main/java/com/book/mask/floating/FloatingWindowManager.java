@@ -121,9 +121,9 @@ public class FloatingWindowManager {
         /**
          * 请求用休闲时刻免答题关闭悬浮窗。
          *
-         * @param tier 宽松版选中的档位（大档/小档）；严格版或免答题已激活时传 null
+         * @param slot 宽松版选中的槽位（大档 1 / 大档 2 / 小档）；严格版或免答题已激活时传 null
          */
-        boolean onLeisureTimeCloseRequested(LeisureTimeManager.LeisureTier tier);
+        boolean onLeisureTimeCloseRequested(LeisureTimeManager.RelaxedSlot slot);
         void onFloatingWindowShownFromHidden();
     }
     
@@ -1288,8 +1288,8 @@ public class FloatingWindowManager {
         }
         if (leisureTimeManager.isLeisureTimeArmed(LeisureTimeManager.LeisureMode.RELAXED)
                 && listener.onLeisureTimeCloseRequested(
-                        leisureTimeManager.getSelectedRelaxedTier())) {
-            Log.d(TAG, "宽松休闲待触发，按设置档位免答题关闭悬浮窗");
+                        leisureTimeManager.getSelectedRelaxedSlot())) {
+            Log.d(TAG, "宽松休闲待触发，按设置槽位免答题关闭悬浮窗");
             return true;
         }
         if (leisureTimeManager.isLeisureTimeArmed()

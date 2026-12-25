@@ -1224,7 +1224,8 @@ public class AppStateManager {
     }
 
     /**
-     * 用户切回本应用（如查看免答题进度）时立即结束当前无遮罩受控 APP 的前台会话并暂停窗口累计。
+     * 用户切回本应用（如查看免答题进度）时立即结束当前无遮罩受控 APP 的前台会话，
+     * 并切入离开减速（剩余可用时长 / 剩余窗口时长）倒计时。
      */
     public void onOwnAppResumed() {
         if (currentActiveApp != null && !Share.isFloatingWindowVisible) {
@@ -1237,7 +1238,8 @@ public class AppStateManager {
 
     /**
      * 同步「窗口累计」免答题的扣减态与单一到期恢复定时器：
-     * 仅在「防沉迷生效时段 + 亮屏已解锁 + 前台处于已点关悬浮窗的受控 APP」时累计扣减可用额度。
+     * 「防沉迷生效时段 + 亮屏已解锁 + 前台处于已点关悬浮窗的受控 APP」时按原速（1x）扣减，
+     * 离开期间按「剩余可用时长 / 剩余窗口时长」减速倒计时。
      */
     public void syncWindowLeisureAccumulation(String reason) {
         if (autoShowHandler != null) {
@@ -1262,18 +1264,16 @@ public class AppStateManager {
             return;
         }
         if (shouldAccumulate) {
-            long remainingMs = leisureTimeManager.getLeisureTimeRemainingMillis(
-                    LeisureTimeManager.LeisureMode.RELAXED);
-            if (remainingMs > 0L) {
-                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, remainingMs + 50L);
+            long expiryDelayMs = leisureTimeManager.getRelaxedWindowExpiryDelayMillis();
+            if (expiryDelayMs > 0L) {
+                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, expiryDelayMs + 50L);
                 Log.d(TAG, "窗口累计计时中(" + reason + ")，APP=" + currentActiveApp.getAppName()
-                        + "，剩余 " + remainingMs + "ms");
+                        + "，剩余 " + expiryDelayMs + "ms");
             }
-        } else if (isDeviceInteractive() && Share.isFloatingWindowVisible) {
-            long windowEndAt = leisureTimeManager.getRelaxedActiveWindowEndMillis();
-            if (windowEndAt > 0L) {
-                long delayMs = Math.max(0L, windowEndAt - System.currentTimeMillis());
-                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, delayMs + 50L);
+        } else if (isDeviceInteractive()) {
+            long expiryDelayMs = leisureTimeManager.getRelaxedWindowExpiryDelayMillis();
+            if (expiryDelayMs > 0L) {
+                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, expiryDelayMs + 50L);
             }
         }
     }
@@ -1285,8 +1285,9 @@ public class AppStateManager {
         long remainingMs = leisureTimeManager.getLeisureTimeRemainingMillis(
                 LeisureTimeManager.LeisureMode.RELAXED);
         if (remainingMs > 0L) {
-            if (autoShowHandler != null) {
-                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, remainingMs + 50L);
+            long expiryDelayMs = leisureTimeManager.getRelaxedWindowExpiryDelayMillis();
+            if (autoShowHandler != null && expiryDelayMs > 0L) {
+                autoShowHandler.postDelayed(windowLeisureExpiryRunnable, expiryDelayMs + 50L);
             }
             return;
         }

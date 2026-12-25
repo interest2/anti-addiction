@@ -474,6 +474,12 @@ public class MainActivity extends AppCompatActivity implements DialogOutsideDism
     }
 
     @Override
+    protected void onRestart() {
+        DialogAutoDismissController.checkActiveControllersForHostReturn();
+        super.onRestart();
+    }
+
+    @Override
     protected void onStart() {
         super.onStart();
         AppThemeManager.applyNightMode(this);
@@ -572,11 +578,11 @@ public class MainActivity extends AppCompatActivity implements DialogOutsideDism
         if (relaxManager == null) {
             relaxManager = new RelaxManager(this);
         }
-        // 休闲-宽松：晚间窗口（20:00 ~ 次日 03:00）非破坏性实时结算为小档 1 次
+        // 休闲-宽松：晚间窗口（20:00 ~ 次日 03:00）非破坏性收敛至最多 1 次
         if (leisureTimeManager == null) {
             leisureTimeManager = new LeisureTimeManager(this);
         }
-        boolean hasChanges = leisureTimeManager.resetRelaxedRemainingToShort();
+        boolean hasChanges = leisureTimeManager.settleAfterEightPmQuota();
 
         CustomAppManager customAppManager = CustomAppManager.getInstance();
         List<CustomApp> allApps = customAppManager.getAllApps();

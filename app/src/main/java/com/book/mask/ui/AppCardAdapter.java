@@ -8,6 +8,7 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.TouchDelegate;
 import android.view.View;
@@ -415,14 +416,17 @@ public class AppCardAdapter extends RecyclerView.Adapter<AppCardAdapter.AppCardV
 
             if (!isEnabled) {
                 tvAppStatus.setText("未开启");
+                tvAppStatus.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 tvAppStatus.setTextColor(
                         ContextCompat.getColor(itemView.getContext(), R.color.text_tertiary));
             } else if (remainingTime > 0 && !leisureActive) {
                 tvAppStatus.setText("解禁 " + DateUtils.formatRemainingTime(remainingTime));
+                tvAppStatus.setGravity(Gravity.CENTER);
                 tvAppStatus.setTextColor(
                         ContextCompat.getColor(itemView.getContext(), R.color.accent_countdown));
             } else {
                 tvAppStatus.setText("宽松剩余 " + remainingCount + " 次");
+                tvAppStatus.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 tvAppStatus.setTextColor(
                         ContextCompat.getColor(itemView.getContext(), R.color.text_secondary));
             }

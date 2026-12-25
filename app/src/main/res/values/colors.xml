@@ -21,9 +21,6 @@
     <color name="bg_dialog">#FFFFFF</color>
     <color name="bg_subtle_box">#F3F5F7</color>
     <color name="bg_input_box">#FFFFFF</color>
-    <color name="bg_segmented_track">#E4E8EE</color>
-    <color name="bg_segmented_selected">#FFFFFF</color>
-    <color name="border_segmented_selected">#D5DCE6</color>
 
     <!-- 边框与分割线 -->
     <color name="border_input_box">#C4C8CE</color>
