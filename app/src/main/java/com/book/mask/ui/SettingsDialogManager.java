@@ -75,6 +75,7 @@ public class SettingsDialogManager {
     private static final long LEISURE_STATE_REFRESH_INTERVAL_MS = 1_000L;
     /** 答题记录弹窗打开期间的自动刷新间隔：答新题后返回弹窗，最新记录能及时出现。 */
     private static final long ANSWER_RECORDS_REFRESH_INTERVAL_MS = 800;
+    private static final int RELAXED_COOLDOWN_DETAILED_THRESHOLD_MINUTES = 30;
 
     private final Context context;
     private final RelaxManager relaxManager;
@@ -236,7 +237,8 @@ public class SettingsDialogManager {
                 dialogView.findViewById(R.id.tv_strict_leisure_countdown),
                 dialogView.findViewById(R.id.tv_strict_leisure_remaining_count));
 
-        description.setText("开启期间，各 APP 关悬浮窗均无需答题");
+        description.setText("开启期间，各 APP 关悬浮窗均无需答题\n每日凌晨 "
+                + DateUtils.DAILY_QUOTA_RESET_HOUR + " 点重置可用次数");
         Runnable updateScheduleNotice = () -> {
             LeisureTimeManager.DailyLeisureQuota quota = leisureTimeManager.getDailyQuota();
             LinearLayout.LayoutParams descLp =
@@ -432,9 +434,10 @@ public class SettingsDialogManager {
             return;
         }
         if (leisureTimeManager.isRelaxedTriggerCoolingDown()) {
-            String cooldownText = formatCooldownRemaining(
-                    leisureTimeManager.getRelaxedTriggerCooldownRemainingMillis());
-            UiFeedback.showError(dialogView, "宽松版仍在触发冷却中（还剩 " + cooldownText + "）");
+            UiFeedback.showError(
+                    dialogView,
+                    buildRelaxedCooldownMessage(
+                            leisureTimeManager.getRelaxedTriggerCooldownRemainingMillis()));
             refreshLeisureState.run();
             return;
         }
@@ -539,7 +542,7 @@ public class SettingsDialogManager {
             int baseForHint = rawBase != null
                     ? slot.clampMinutes(rawBase)
                     : leisureTimeManager.getRelaxedSlotMinutes(slot);
-            windowInput.setHint(baseForHint + "-" + LeisureTimeManager.RELAXED_WINDOW_MAX_MINUTES);
+            windowInput.setHint(baseForHint + "-" + slot.getMaxWindowMinutes());
         };
         updateWindowHint.run();
 
@@ -627,7 +630,7 @@ public class SettingsDialogManager {
                                 windowInput,
                                 windowMinutes,
                                 minWindow,
-                                LeisureTimeManager.RELAXED_WINDOW_MAX_MINUTES,
+                                slot.getMaxWindowMinutes(),
                                 "窗口时长");
                     }
                     if (!valid) {
@@ -697,7 +700,10 @@ public class SettingsDialogManager {
                     && leisureTimeManager.getLeisureRemainingCountToday(
                             LeisureTimeManager.LeisureMode.RELAXED) > 0
                     && leisureTimeManager.isRelaxedTriggerCoolingDown()) {
-                UiFeedback.showError(dialogView, "宽松版仍在 3 小时触发冷却中");
+                UiFeedback.showError(
+                        dialogView,
+                        buildRelaxedCooldownMessage(
+                                leisureTimeManager.getRelaxedTriggerCooldownRemainingMillis()));
             } else {
                 UiFeedback.showError(
                         dialogView,
@@ -732,7 +738,7 @@ public class SettingsDialogManager {
                     views.remainingCountText.setText(fullText);
                 }
             }
-            updateLeisureCountdown(views, display.remainingCount);
+            updateLeisureCountdown(views);
             return;
         }
 
@@ -740,7 +746,7 @@ public class SettingsDialogManager {
         views.remainingCountText.setText(
                 "剩余 " + remaining + "/" + dailyLimit + " 次 · "
                         + LeisureTimeManager.STRICT_LEISURE_DURATION_MINUTES + "分钟");
-        updateLeisureCountdown(views, remaining);
+        updateLeisureCountdown(views);
 
         if (leisureTimeManager.isLeisureTimeActive(views.mode)) {
             views.startButton.setEnabled(false);
@@ -766,13 +772,11 @@ public class SettingsDialogManager {
     /**
      * 更新标题行右侧状态文案：
      * - 进行中：显示倒计时（宽松版弹性计时同时展示窗口到期时刻）；
-     * - 待触发：显式显示「待触发」或「待触发 · 槽位名」；
-     * - 宽松版冷却中且仍有余次：次级色展示剩余冷却时长。
+     * - 待触发：显式显示「待触发」或「待触发 · 槽位名」。
      */
-    private void updateLeisureCountdown(LeisureModeViews views, int remainingCount) {
+    private void updateLeisureCountdown(LeisureModeViews views) {
         long remainingMillis = leisureTimeManager.getLeisureTimeRemainingMillis(views.mode);
         String text = "";
-        boolean isCooldownHint = false;
 
         if (remainingMillis > 0) {
             if (views.mode == LeisureTimeManager.LeisureMode.RELAXED) {
@@ -792,10 +796,6 @@ public class SettingsDialogManager {
             LeisureTimeManager.RelaxedSlot armedSlot = leisureTimeManager.getArmedRelaxedSlot();
             if (armedSlot != null) {
                 text = "待触发 · " + armedSlot.getDisplayName();
-            } else if (remainingCount > 0 && leisureTimeManager.isRelaxedTriggerCoolingDown()) {
-                long cooldownMs = leisureTimeManager.getRelaxedTriggerCooldownRemainingMillis();
-                text = "冷却还剩 " + formatCooldownRemaining(cooldownMs);
-                isCooldownHint = true;
             }
         } else if (leisureTimeManager.isLeisureTimeArmed(LeisureTimeManager.LeisureMode.STRICT)) {
             text = "待触发";
@@ -805,18 +805,20 @@ public class SettingsDialogManager {
             views.countdownText.setVisibility(View.GONE);
             return;
         }
-        int colorRes = isCooldownHint ? R.color.text_secondary : R.color.accent_countdown;
-        views.countdownText.setTextColor(ContextCompat.getColor(context, colorRes));
-        views.countdownText.setTypeface(null, isCooldownHint ? Typeface.NORMAL : Typeface.BOLD);
+        views.countdownText.setTextColor(ContextCompat.getColor(context, R.color.accent_countdown));
+        views.countdownText.setTypeface(null, Typeface.BOLD);
         if (!text.contentEquals(views.countdownText.getText())) {
             views.countdownText.setText(text);
         }
         views.countdownText.setVisibility(View.VISIBLE);
     }
 
-    private String formatCooldownRemaining(long cooldownMs) {
-        int minutes = (int) Math.max(1L, (cooldownMs + 59_999L) / 60_000L);
-        return ScheduleManager.formatDurationChinese(minutes);
+    static String buildRelaxedCooldownMessage(long cooldownRemainingMillis) {
+        int remainingMinutes = (int) Math.max(1L, (cooldownRemainingMillis + 59_999L) / 60_000L);
+        if (remainingMinutes < RELAXED_COOLDOWN_DETAILED_THRESHOLD_MINUTES) {
+            return "距冷却期结束还剩 " + remainingMinutes + " 分钟";
+        }
+        return "还在 3h 冷却期内";
     }
 
     private String getLeisureModeName(LeisureTimeManager.LeisureMode mode) {

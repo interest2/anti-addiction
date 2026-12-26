@@ -2,6 +2,7 @@ package com.book.mask.ui;
 
 import android.app.AlarmManager;
 import android.app.Dialog;
+import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -35,14 +36,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 基于 {@link SystemClock#elapsedRealtime()} 的弹窗自动关闭控制器。
+ * 基于 {@link SystemClock#elapsedRealtime()} 的弹窗后台自动关闭控制器。
+ *
+ * <p>仅在宿主退到后台或锁屏（{@code ON_STOP}）时按完整 {@code timeoutMs} 启动倒计时；
+ * 定时内回到前台（且已解锁）立即取消本次计时，下次退到后台时重新按完整时长计算；
+ * 同一时刻存在父子弹窗叠加时，退后台后父弹窗截止时间会自动向其上方仍显示的子弹窗对齐。
  *
  * <p>通过 5 层触发机制尽量确保弹窗在后台或亮屏时即已静默无动画关闭，避免回到本 APP 时才播放退出动画：
  * <ol>
  *   <li>主线程 {@link Handler#postDelayed(Runnable, long)} 精确定时（CPU 唤醒期间）；</li>
  *   <li>{@link AlarmManager#ELAPSED_REALTIME} 回调兜底（覆盖休眠挂起，无需精确闹钟权限）；</li>
  *   <li>进程级共享亮屏/解锁广播（{@code ACTION_SCREEN_ON}/{@code ACTION_USER_PRESENT}），
- *       仅在存在活跃弹窗时动态注册；未超时也会重校准 Handler，消除休眠期间 {@code uptimeMillis} 漂移；</li>
+ *       仅在存在活跃弹窗时动态注册；亮屏时重校准 Handler 休眠漂移，解锁且宿主在前台时取消倒计时；</li>
  *   <li>{@link #checkOverdueIfAny()} 供无障碍服务在极低开销下于后台触发静默关闭；</li>
  *   <li>{@link #checkActiveControllersForHostReturn()} 供宿主 {@code onRestart()} 及生命周期回调在可见前兜底。</li>
  * </ol>
@@ -55,10 +60,11 @@ public final class DialogAutoDismissController {
     }
 
     public static final String DEFAULT_ALARM_TAG = "default_dialog_auto_dismiss";
+    private static final long NO_DEADLINE = Long.MAX_VALUE;
 
     private static volatile Handler mainHandler;
     private static final List<DialogAutoDismissController> ACTIVE_CONTROLLERS = new ArrayList<>();
-    private static volatile long earliestDismissAtElapsedMs = Long.MAX_VALUE;
+    private static volatile long earliestDismissAtElapsedMs = NO_DEADLINE;
     private static volatile boolean overdueCheckDispatched = false;
     private static Context receiverAppContext;
     private static BroadcastReceiver screenWakeReceiver;
@@ -67,20 +73,22 @@ public final class DialogAutoDismissController {
     private final Dialog dialog;
     @Nullable
     private final Lifecycle lifecycle;
+    private final long timeoutMs;
     private final String alarmTag;
     @Nullable
     private final DismissAction dismissAction;
     private final boolean defaultController;
-    private long dismissAtElapsedMs;
+    private long dismissAtElapsedMs = NO_DEADLINE;
+    private boolean armed = false;
     private boolean started = false;
     private boolean released = false;
     private boolean alarmScheduled = false;
 
-    private final Runnable checkRunnable = () -> checkNow(false);
+    private final Runnable checkRunnable = () -> checkActiveControllers(false);
 
     private final AlarmManager.OnAlarmListener alarmListener = () -> {
         alarmScheduled = false;
-        checkNow(false);
+        checkActiveControllers(false);
     };
 
     private final LifecycleEventObserver lifecycleObserver;
@@ -116,15 +124,20 @@ public final class DialogAutoDismissController {
         this.appContext = resolvedAppContext != null ? resolvedAppContext : context;
         this.dialog = dialog;
         this.lifecycle = lifecycle;
+        this.timeoutMs = Math.max(0L, timeoutMs);
         this.alarmTag = alarmTag;
         this.dismissAction = dismissAction;
         this.defaultController = defaultController;
-        this.dismissAtElapsedMs = SystemClock.elapsedRealtime() + timeoutMs;
         this.lifecycleObserver = (source, event) -> {
             switch (event) {
                 case ON_START:
                 case ON_RESUME:
-                    checkNow(true);
+                    onHostForegroundCandidate();
+                    break;
+                case ON_STOP:
+                    if (!released && !armed) {
+                        armForBackground(SystemClock.elapsedRealtime());
+                    }
                     break;
                 case ON_DESTROY:
                     release();
@@ -156,13 +169,17 @@ public final class DialogAutoDismissController {
         if (lifecycle != null) {
             lifecycle.addObserver(lifecycleObserver);
         }
-        scheduleAlarm();
-        checkNow(false);
+        boolean shouldArmNow = lifecycle == null
+                || !isHostStarted()
+                || (!isForegroundResumed() && isKeyguardLocked(appContext));
+        if (shouldArmNow) {
+            armForBackground(SystemClock.elapsedRealtime());
+        }
     }
 
     /**
-     * 为弹窗挂载默认的 10 分钟后台自动关闭控制器（需在 {@link DialogOutsideDismissCoordinator#attach} 之前调用）。
-     * 若弹窗随后或此前已启动专用（自定义时长）控制器，默认控制器会自动让位。
+     * 为弹窗挂载默认的 10 分钟后台/锁屏自动关闭控制器（需在 {@link DialogOutsideDismissCoordinator#attach} 之前调用）。
+     * 弹窗仅在退到后台或锁屏时开始计时，回到前台且未超时即取消；若弹窗随后或此前已启动专用（自定义时长）控制器，默认控制器会自动让位。
      */
     public static void attachDefault(@NonNull Dialog dialog, @Nullable Context context) {
         attachDefault(dialog, context, Const.DEFAULT_DIALOG_AUTO_DISMISS_MS, DEFAULT_ALARM_TAG);
@@ -187,7 +204,7 @@ public final class DialogAutoDismissController {
     }
 
     public void extendTo(long newDismissAtElapsedMs) {
-        if (released) {
+        if (released || !armed || newDismissAtElapsedMs == NO_DEADLINE) {
             return;
         }
         long updated = computeExtendedDeadline(dismissAtElapsedMs, newDismissAtElapsedMs);
@@ -211,6 +228,8 @@ public final class DialogAutoDismissController {
             return;
         }
         released = true;
+        armed = false;
+        dismissAtElapsedMs = NO_DEADLINE;
         getMainHandler().removeCallbacks(checkRunnable);
         cancelAlarm();
         if (lifecycle != null) {
@@ -328,10 +347,67 @@ public final class DialogAutoDismissController {
         return earliest;
     }
 
+    private void onHostForegroundCandidate() {
+        checkActiveControllers(true);
+        if (!released && armed && isHostStarted() && !isKeyguardLocked(appContext)) {
+            disarmForForeground();
+        }
+    }
+
+    private void armForBackground(long nowElapsedMs) {
+        if (released || !started || armed || !dialog.isShowing()) {
+            return;
+        }
+        List<DialogAutoDismissController> rescheduleList = null;
+        synchronized (ACTIVE_CONTROLLERS) {
+            armed = true;
+            dismissAtElapsedMs = nowElapsedMs + timeoutMs;
+            long maxUpperDeadline = 0L;
+            for (int i = ACTIVE_CONTROLLERS.size() - 1; i >= 0; i--) {
+                DialogAutoDismissController ctrl = ACTIVE_CONTROLLERS.get(i);
+                if (ctrl.released || !ctrl.armed || !ctrl.dialog.isShowing()) {
+                    continue;
+                }
+                if (maxUpperDeadline > ctrl.dismissAtElapsedMs) {
+                    ctrl.dismissAtElapsedMs = maxUpperDeadline;
+                    if (ctrl != this) {
+                        if (rescheduleList == null) {
+                            rescheduleList = new ArrayList<>();
+                        }
+                        rescheduleList.add(ctrl);
+                    }
+                }
+                maxUpperDeadline = Math.max(maxUpperDeadline, ctrl.dismissAtElapsedMs);
+            }
+            recomputeEarliestDeadlineLocked();
+        }
+        rescheduleAlarm();
+        checkNow(false);
+        if (rescheduleList != null) {
+            for (DialogAutoDismissController ctrl : rescheduleList) {
+                ctrl.rescheduleAlarm();
+                ctrl.checkNow(false);
+            }
+        }
+    }
+
+    private void disarmForForeground() {
+        if (!armed) {
+            return;
+        }
+        armed = false;
+        dismissAtElapsedMs = NO_DEADLINE;
+        getMainHandler().removeCallbacks(checkRunnable);
+        cancelAlarm();
+        if (started && !released) {
+            recomputeEarliestDeadline();
+        }
+    }
+
     private void checkNow(boolean forceSilent) {
         Handler handler = getMainHandler();
         handler.removeCallbacks(checkRunnable);
-        if (released || !dialog.isShowing()) {
+        if (released || !dialog.isShowing() || !armed) {
             return;
         }
         long remainingMs = computeRemainingMs(dismissAtElapsedMs, SystemClock.elapsedRealtime());
@@ -344,8 +420,21 @@ public final class DialogAutoDismissController {
         handler.postDelayed(checkRunnable, remainingMs);
     }
 
+    private boolean isHostStarted() {
+        return lifecycle != null && lifecycle.getCurrentState().isAtLeast(Lifecycle.State.STARTED);
+    }
+
     private boolean isForegroundResumed() {
         return lifecycle != null && lifecycle.getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+    }
+
+    private static boolean isKeyguardLocked(@NonNull Context context) {
+        try {
+            KeyguardManager km = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
+            return km != null && km.isKeyguardLocked();
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 
     private void executeDismiss(boolean silent) {
@@ -478,6 +567,44 @@ public final class DialogAutoDismissController {
         earliestDismissAtElapsedMs = computeEarliestDeadline(deadlines);
     }
 
+    private static void handleUserPresent() {
+        checkActiveControllers(true);
+        List<DialogAutoDismissController> snapshot;
+        synchronized (ACTIVE_CONTROLLERS) {
+            if (ACTIVE_CONTROLLERS.isEmpty()) {
+                return;
+            }
+            snapshot = new ArrayList<>(ACTIVE_CONTROLLERS);
+        }
+        for (DialogAutoDismissController ctrl : snapshot) {
+            if (!ctrl.released
+                    && ctrl.armed
+                    && ctrl.isHostStarted()
+                    && !isKeyguardLocked(ctrl.appContext)) {
+                ctrl.disarmForForeground();
+            }
+        }
+    }
+
+    private static void onDialogWindowRegainedFocus(@NonNull Dialog targetDialog) {
+        List<DialogAutoDismissController> matched = null;
+        synchronized (ACTIVE_CONTROLLERS) {
+            for (DialogAutoDismissController ctrl : ACTIVE_CONTROLLERS) {
+                if (ctrl.dialog == targetDialog) {
+                    if (matched == null) {
+                        matched = new ArrayList<>();
+                    }
+                    matched.add(ctrl);
+                }
+            }
+        }
+        if (matched != null) {
+            for (DialogAutoDismissController ctrl : matched) {
+                ctrl.onHostForegroundCandidate();
+            }
+        }
+    }
+
     private static void ensureScreenWakeReceiverLocked(Context appContext) {
         if (screenWakeReceiver != null) {
             return;
@@ -489,9 +616,10 @@ public final class DialogAutoDismissController {
                     return;
                 }
                 String action = intent.getAction();
-                if (Intent.ACTION_SCREEN_ON.equals(action)
-                        || Intent.ACTION_USER_PRESENT.equals(action)) {
+                if (Intent.ACTION_SCREEN_ON.equals(action)) {
                     checkActiveControllers(true);
+                } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
+                    handleUserPresent();
                 }
             }
         };
@@ -620,6 +748,9 @@ public final class DialogAutoDismissController {
         @Override
         public void onWindowFocusChanged(boolean hasFocus) {
             wrapped.onWindowFocusChanged(hasFocus);
+            if (hasFocus) {
+                onDialogWindowRegainedFocus(dialog);
+            }
         }
 
         @Override

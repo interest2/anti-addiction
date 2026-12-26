@@ -99,7 +99,6 @@ public class HomeNav extends Fragment implements
     private android.app.AlertDialog appPickerLoadingDialog;
     private android.app.AlertDialog appConfigDialog;
     private android.app.AlertDialog intervalSettingDialog;
-    private DialogAutoDismissController appConfigAutoDismissController;
 
     @Nullable
     @Override
@@ -310,7 +309,7 @@ public class HomeNav extends Fragment implements
                 message,
                 "1.开机自启",
                 "建议加上，请自行设置");
-        message.append('\n').append("2.忽略电池优化设置").append("：");
+        message.append('\n').append("2.忽略电池优化").append("：");
         int hintStart = message.length();
         message.append("点击开启");
         int hintColor = MaterialColors.getColor(
@@ -1071,7 +1070,6 @@ public class HomeNav extends Fragment implements
         intervalSettingDialog = null;
         DialogAutoDismissController.dismissSafely(appConfigDialog);
         appConfigDialog = null;
-        appConfigAutoDismissController = null;
 
         Lifecycle lifecycle = getViewLifecycleOwner().getLifecycle();
         DialogAutoDismissController autoDismissController = new DialogAutoDismissController(
@@ -1099,14 +1097,12 @@ public class HomeNav extends Fragment implements
             lifecycle.removeObserver(resumeRefreshObserver);
             if (appConfigDialog == dialog) {
                 appConfigDialog = null;
-                appConfigAutoDismissController = null;
                 DialogAutoDismissController.dismissSafely(intervalSettingDialog);
                 intervalSettingDialog = null;
             }
         });
         dialog.show();
         appConfigDialog = dialog;
-        appConfigAutoDismissController = autoDismissController;
         // 先注册自动关闭监听，确保返回时若已超时会先关闭再执行刷新
         autoDismissController.start();
         lifecycle.addObserver(resumeRefreshObserver);
@@ -1127,9 +1123,6 @@ public class HomeNav extends Fragment implements
                 Const.APP_CONFIG_DIALOG_AUTO_DISMISS_MS,
                 "interval_setting_dialog_auto_dismiss",
                 null);
-        if (appConfigAutoDismissController != null) {
-            appConfigAutoDismissController.extendTo(autoDismissController.getDismissAtElapsedMs());
-        }
         dialog.setOnDismissListener(d -> {
             autoDismissController.release();
             if (intervalSettingDialog == dialog) {
@@ -1258,12 +1251,43 @@ public class HomeNav extends Fragment implements
             String[] options,
             int checkedItem,
             IntConsumer onSelected) {
+        LinearLayout container = new LinearLayout(requireContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(24);
+        container.setPadding(pad, dp(6), pad, dp(20));
+
+        RadioGroup group = new RadioGroup(requireContext());
+        group.setOrientation(RadioGroup.HORIZONTAL);
+        group.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        RadioButton[] buttons = new RadioButton[options.length];
+        for (int i = 0; i < options.length; i++) {
+            RadioButton rb = new RadioButton(requireContext());
+            rb.setText(options[i]);
+            rb.setTextSize(15);
+            rb.setSingleLine(true);
+            rb.setMinHeight(dp(44));
+            rb.setId(i);
+            buttons[i] = rb;
+            group.addView(rb, new RadioGroup.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        if (checkedItem >= 0 && checkedItem < options.length) {
+            group.check(checkedItem);
+        }
+        container.addView(group);
+
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(requireContext())
-                .setSingleChoiceItems(options, checkedItem, (dialog, which) -> {
-                    onSelected.accept(which);
-                    dialog.dismiss();
-                });
+                .setView(container);
         android.app.AlertDialog dialog = DialogHeaderHelper.createClosable(builder, title);
+
+        for (int i = 0; i < buttons.length; i++) {
+            final int index = i;
+            buttons[i].setOnClickListener(v -> {
+                onSelected.accept(index);
+                dialog.dismiss();
+            });
+        }
         showIntervalSettingDialog(dialog);
     }
 
@@ -1843,7 +1867,6 @@ public class HomeNav extends Fragment implements
         intervalSettingDialog = null;
         DialogAutoDismissController.dismissSafely(appConfigDialog);
         appConfigDialog = null;
-        appConfigAutoDismissController = null;
         if (itemTouchHelper != null) {
             itemTouchHelper.attachToRecyclerView(null);
             itemTouchHelper = null;

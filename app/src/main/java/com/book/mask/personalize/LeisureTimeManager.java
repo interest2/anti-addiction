@@ -24,6 +24,7 @@ public class LeisureTimeManager {
     public static final int STRICT_LEISURE_DAILY_COUNT = 3;
     // 宽松版「窗口累计」模式的总窗口上限（分钟）
     public static final int RELAXED_WINDOW_MAX_MINUTES = 90;
+    public static final int RELAXED_SHORT_WINDOW_MAX_MINUTES = 60;
 
     // 宽松版旧配置键（迁移与旧版备份兼容使用，请勿复用为新配置键）
     static final String KEY_LEISURE_DURATION_MINUTES = "leisure_duration_minutes";
@@ -192,7 +193,8 @@ public class LeisureTimeManager {
                 KEY_LEISURE_RELAXED_LARGE_1_MODE,
                 RelaxedDurationMode.VALIDITY,
                 KEY_LEISURE_RELAXED_LARGE_1_WINDOW_MINUTES,
-                60),
+                60,
+                RELAXED_WINDOW_MAX_MINUTES),
         LARGE_2(
                 "大档 2",
                 true,
@@ -203,7 +205,8 @@ public class LeisureTimeManager {
                 KEY_LEISURE_RELAXED_LARGE_2_MODE,
                 RelaxedDurationMode.WINDOW_ACCUMULATED,
                 KEY_LEISURE_RELAXED_LARGE_2_WINDOW_MINUTES,
-                60),
+                60,
+                RELAXED_WINDOW_MAX_MINUTES),
         SHORT(
                 "小档",
                 false,
@@ -214,7 +217,8 @@ public class LeisureTimeManager {
                 KEY_LEISURE_RELAXED_SHORT_SLOT_MODE,
                 RelaxedDurationMode.VALIDITY,
                 KEY_LEISURE_RELAXED_SHORT_SLOT_WINDOW_MINUTES,
-                40);
+                40,
+                RELAXED_SHORT_WINDOW_MAX_MINUTES);
 
         private final String displayName;
         private final boolean large;
@@ -226,6 +230,7 @@ public class LeisureTimeManager {
         private final RelaxedDurationMode defaultDurationMode;
         private final String windowMinutesKey;
         private final int defaultWindowMinutes;
+        private final int maxWindowMinutes;
 
         RelaxedSlot(String displayName,
                     boolean large,
@@ -236,7 +241,8 @@ public class LeisureTimeManager {
                     String modeKey,
                     RelaxedDurationMode defaultDurationMode,
                     String windowMinutesKey,
-                    int defaultWindowMinutes) {
+                    int defaultWindowMinutes,
+                    int maxWindowMinutes) {
             this.displayName = displayName;
             this.large = large;
             this.minutesKey = minutesKey;
@@ -247,6 +253,7 @@ public class LeisureTimeManager {
             this.defaultDurationMode = defaultDurationMode;
             this.windowMinutesKey = windowMinutesKey;
             this.defaultWindowMinutes = defaultWindowMinutes;
+            this.maxWindowMinutes = maxWindowMinutes;
         }
 
         public String getDisplayName() {
@@ -273,12 +280,16 @@ public class LeisureTimeManager {
             return defaultWindowMinutes;
         }
 
+        public int getMaxWindowMinutes() {
+            return maxWindowMinutes;
+        }
+
         public int clampMinutes(int minutes) {
             return Math.max(minMinutes, Math.min(maxMinutes, minutes));
         }
 
         private int clampWindowMinutes(int windowMinutes, int baseMinutes) {
-            return Math.max(baseMinutes, Math.min(RELAXED_WINDOW_MAX_MINUTES, windowMinutes));
+            return Math.max(baseMinutes, Math.min(maxWindowMinutes, windowMinutes));
         }
 
         static RelaxedSlot fromName(String value) {
@@ -557,14 +568,15 @@ public class LeisureTimeManager {
         return slot.clampMinutes(mmkv.getInt(slot.minutesKey, slot.defaultMinutes));
     }
 
-    /** 保存宽松版指定槽位的豁免时长；超出允许区间时按边界收敛，并同步提升低于新基准值的窗口时长。 */
+    /** 保存宽松版指定槽位的豁免时长；超出允许区间时按边界收敛，并同步收敛已存的窗口时长。 */
     public void setRelaxedSlotMinutes(RelaxedSlot slot, int minutes) {
         int clampedBase = slot.clampMinutes(minutes);
         android.content.SharedPreferences.Editor editor = mmkv.putInt(slot.minutesKey, clampedBase);
         if (mmkv.contains(slot.windowMinutesKey)) {
             int storedWindow = mmkv.getInt(slot.windowMinutesKey, slot.defaultWindowMinutes);
-            if (storedWindow < clampedBase) {
-                editor.putInt(slot.windowMinutesKey, clampedBase);
+            int clampedWindow = slot.clampWindowMinutes(storedWindow, clampedBase);
+            if (storedWindow != clampedWindow) {
+                editor.putInt(slot.windowMinutesKey, clampedWindow);
             }
         }
         editor.commit();
@@ -582,14 +594,14 @@ public class LeisureTimeManager {
         mmkv.putString(slot.modeKey, safeMode.preferenceValue).commit();
     }
 
-    /** 宽松版指定槽位的窗口累计总时长（分钟），区间收敛在 [该槽位当前基准时长, 90]。 */
+    /** 宽松版指定槽位的窗口累计总时长（分钟），区间收敛在 [该槽位当前基准时长, 该槽位窗口上限（大档 90 / 小档 60）]。 */
     public int getRelaxedSlotWindowMinutes(RelaxedSlot slot) {
         int baseMinutes = getRelaxedSlotMinutes(slot);
         return slot.clampWindowMinutes(
                 mmkv.getInt(slot.windowMinutesKey, slot.defaultWindowMinutes), baseMinutes);
     }
 
-    /** 保存宽松版指定槽位的窗口累计总时长（分钟），区间收敛在 [该槽位当前基准时长, 90]。 */
+    /** 保存宽松版指定槽位的窗口累计总时长（分钟），区间收敛在 [该槽位当前基准时长, 该槽位窗口上限（大档 90 / 小档 60）]。 */
     public void setRelaxedSlotWindowMinutes(RelaxedSlot slot, int windowMinutes) {
         int baseMinutes = getRelaxedSlotMinutes(slot);
         mmkv.putInt(slot.windowMinutesKey, slot.clampWindowMinutes(windowMinutes, baseMinutes))

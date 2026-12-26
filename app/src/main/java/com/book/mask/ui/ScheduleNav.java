@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,6 +19,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.book.mask.R;
 import com.book.mask.floating.FloatService;
@@ -31,6 +36,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.checkbox.MaterialCheckBox;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -62,7 +68,10 @@ public class ScheduleNav extends Fragment {
     private SettingsDialogManager settingsDialogManager;
     private View allDayHeader;
     private View customHeader;
-    private LinearLayout rulesContainer;
+    private RecyclerView rvRules;
+    private ScheduleRuleAdapter ruleAdapter;
+    private ItemTouchHelper ruleItemTouchHelper;
+    private boolean isDraggingRule;
     private View btnAddRule;
     private TextView tvLeisureCountdown;
     private TextView tvLeisureRemainingCount;
@@ -80,13 +89,119 @@ public class ScheduleNav extends Fragment {
 
         allDayHeader = view.findViewById(R.id.mode_all_day);
         customHeader = view.findViewById(R.id.mode_custom);
-        rulesContainer = view.findViewById(R.id.ll_schedule_rules_container);
+        rvRules = view.findViewById(R.id.rv_schedule_rules);
         btnAddRule = view.findViewById(R.id.btn_add_schedule_rule);
         tvLeisureCountdown = view.findViewById(R.id.tv_leisure_time_countdown);
         tvLeisureRemainingCount = view.findViewById(R.id.tv_leisure_remaining_count);
 
+        setupRulesRecyclerView();
         bindListeners(view);
         return view;
+    }
+
+    private void setupRulesRecyclerView() {
+        rvRules.setLayoutManager(new LinearLayoutManager(requireContext()) {
+            @Override
+            public boolean canScrollVertically() {
+                return false;
+            }
+        });
+        if (rvRules.getItemAnimator() instanceof SimpleItemAnimator) {
+            ((SimpleItemAnimator) rvRules.getItemAnimator()).setSupportsChangeAnimations(false);
+        }
+        ruleAdapter = new ScheduleRuleAdapter(
+                (position, rule) -> {
+                    if (!isDraggingRule) {
+                        showRuleEditDialog(new ScheduleRule(rule), position);
+                    }
+                },
+                (position, isChecked) -> {
+                    if (!isDraggingRule) {
+                        handleRuleToggle(position, isChecked);
+                    }
+                });
+        rvRules.setAdapter(ruleAdapter);
+
+        ruleItemTouchHelper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
+            private boolean orderChangedDuringDrag = false;
+
+            @Override
+            public boolean isItemViewSwipeEnabled() {
+                return false;
+            }
+
+            @Override
+            public int getMovementFlags(@NonNull RecyclerView recyclerView,
+                                        @NonNull RecyclerView.ViewHolder viewHolder) {
+                if (ruleAdapter == null || ruleAdapter.getItemCount() <= 1) {
+                    return makeMovementFlags(0, 0);
+                }
+                return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
+            }
+
+            @Override
+            public boolean onMove(@NonNull RecyclerView recyclerView,
+                                  @NonNull RecyclerView.ViewHolder viewHolder,
+                                  @NonNull RecyclerView.ViewHolder target) {
+                if (ruleAdapter == null) {
+                    return false;
+                }
+                boolean moved = ruleAdapter.moveItem(
+                        viewHolder.getBindingAdapterPosition(),
+                        target.getBindingAdapterPosition());
+                if (moved) {
+                    orderChangedDuringDrag = true;
+                }
+                return moved;
+            }
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
+            }
+
+            @Override
+            public void onSelectedChanged(@Nullable RecyclerView.ViewHolder viewHolder,
+                                          int actionState) {
+                super.onSelectedChanged(viewHolder, actionState);
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                    isDraggingRule = true;
+                    orderChangedDuringDrag = false;
+                    View itemView = viewHolder.itemView;
+                    itemView.setPressed(false);
+                    itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    View divider = itemView.findViewById(R.id.view_rule_divider);
+                    if (divider != null) {
+                        divider.setVisibility(View.INVISIBLE);
+                    }
+                    itemView.setBackgroundColor(
+                            ContextCompat.getColor(itemView.getContext(), R.color.bg_subtle_box));
+                    itemView.setTranslationZ(dp(6));
+                    itemView.animate().alpha(0.95f).setDuration(120).start();
+                }
+            }
+
+            @Override
+            public void clearView(@NonNull RecyclerView recyclerView,
+                                  @NonNull RecyclerView.ViewHolder viewHolder) {
+                super.clearView(recyclerView, viewHolder);
+                View itemView = viewHolder.itemView;
+                itemView.animate().cancel();
+                itemView.setAlpha(1f);
+                itemView.setTranslationZ(0f);
+                itemView.setBackgroundColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.bg_card));
+                View divider = itemView.findViewById(R.id.view_rule_divider);
+                if (divider != null) {
+                    divider.setVisibility(View.VISIBLE);
+                }
+                isDraggingRule = false;
+                if (orderChangedDuringDrag && ruleAdapter != null && scheduleManager != null) {
+                    orderChangedDuringDrag = false;
+                    scheduleManager.updateRulesOrder(ruleAdapter.getRules());
+                }
+            }
+        });
+        ruleItemTouchHelper.attachToRecyclerView(rvRules);
     }
 
     private static List<ScheduleRule> copyRules(List<ScheduleRule> source) {
@@ -222,41 +337,147 @@ public class ScheduleNav extends Fragment {
     }
 
     private void renderRulesSection(ScheduleConfig config) {
+        if (isDraggingRule || rvRules == null || ruleAdapter == null) {
+            return;
+        }
         List<ScheduleRule> rules = config.getRules();
         boolean customActive = config.hasEffectiveSchedule();
-        int secondary = requireContext().getColor(R.color.text_secondary);
-        rulesContainer.removeAllViews();
-        LayoutInflater inflater = LayoutInflater.from(requireContext());
-        for (int i = 0; i < rules.size(); i++) {
-            final int index = i;
-            ScheduleRule rule = rules.get(i);
-            View card = inflater.inflate(R.layout.item_schedule_rule, rulesContainer, false);
-            TextView timeRange = card.findViewById(R.id.tv_rule_time_range);
-            TextView daysSummary = card.findViewById(R.id.tv_rule_days_summary);
-            MaterialCheckBox checkbox = card.findViewById(R.id.checkbox_rule);
-
-            timeRange.setText(rule.formatTimeRange());
-            daysSummary.setText(rule.formatDaysSummary());
-            if (!customActive || !rule.isEnabled()) {
-                timeRange.setTextColor(secondary);
-            }
-            if (!customActive) {
-                checkbox.setButtonTintList(ColorStateList.valueOf(secondary));
-            }
-            checkbox.setContentDescription("选用" + daysSummary.getText() + " " + timeRange.getText());
-            checkbox.setChecked(rule.isEnabled());
-            checkbox.setOnCheckedChangeListener((buttonView, isChecked) ->
-                    handleRuleToggle(index, isChecked));
-
-            card.setOnClickListener(v -> showRuleEditDialog(new ScheduleRule(rule), index));
-            card.setOnLongClickListener(v -> {
-                confirmDeleteRule(index, rule);
-                return true;
-            });
-            rulesContainer.addView(card);
-        }
+        rvRules.setVisibility(rules.isEmpty() ? View.GONE : View.VISIBLE);
+        ruleAdapter.updateData(rules, customActive);
         btnAddRule.setVisibility(!rules.isEmpty() && rules.size() < ScheduleManager.MAX_RULES
                 ? View.VISIBLE : View.GONE);
+    }
+
+    private interface OnRuleClickListener {
+        void onRuleClick(int position, ScheduleRule rule);
+    }
+
+    private interface OnRuleToggleListener {
+        void onRuleToggle(int position, boolean isChecked);
+    }
+
+    private static final class ScheduleRuleAdapter
+            extends RecyclerView.Adapter<ScheduleRuleAdapter.RuleViewHolder> {
+
+        private final List<ScheduleRule> rules = new ArrayList<>();
+        private final OnRuleClickListener clickListener;
+        private final OnRuleToggleListener toggleListener;
+        private boolean customActive;
+
+        ScheduleRuleAdapter(OnRuleClickListener clickListener,
+                            OnRuleToggleListener toggleListener) {
+            this.clickListener = clickListener;
+            this.toggleListener = toggleListener;
+        }
+
+        void updateData(List<ScheduleRule> newRules, boolean customActive) {
+            this.rules.clear();
+            this.rules.addAll(copyRules(newRules));
+            this.customActive = customActive;
+            notifyDataSetChanged();
+        }
+
+        List<ScheduleRule> getRules() {
+            return copyRules(rules);
+        }
+
+        boolean moveItem(int fromPosition, int toPosition) {
+            if (fromPosition < 0 || fromPosition >= rules.size()
+                    || toPosition < 0 || toPosition >= rules.size()
+                    || fromPosition == toPosition) {
+                return false;
+            }
+            if (fromPosition < toPosition) {
+                for (int i = fromPosition; i < toPosition; i++) {
+                    Collections.swap(rules, i, i + 1);
+                }
+            } else {
+                for (int i = fromPosition; i > toPosition; i--) {
+                    Collections.swap(rules, i, i - 1);
+                }
+            }
+            notifyItemMoved(fromPosition, toPosition);
+            return true;
+        }
+
+        @NonNull
+        @Override
+        public RuleViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View itemView = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_schedule_rule, parent, false);
+            return new RuleViewHolder(itemView);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull RuleViewHolder holder, int position) {
+            holder.bind(rules.get(position), customActive);
+        }
+
+        @Override
+        public int getItemCount() {
+            return rules.size();
+        }
+
+        final class RuleViewHolder extends RecyclerView.ViewHolder {
+            private final TextView timeRange;
+            private final TextView daysSummary;
+            private final MaterialCheckBox checkbox;
+            private final View divider;
+
+            RuleViewHolder(@NonNull View itemView) {
+                super(itemView);
+                timeRange = itemView.findViewById(R.id.tv_rule_time_range);
+                daysSummary = itemView.findViewById(R.id.tv_rule_days_summary);
+                checkbox = itemView.findViewById(R.id.checkbox_rule);
+                divider = itemView.findViewById(R.id.view_rule_divider);
+
+                itemView.setOnClickListener(v -> {
+                    int pos = getBindingAdapterPosition();
+                    if (pos != RecyclerView.NO_POSITION && pos < rules.size()) {
+                        clickListener.onRuleClick(pos, rules.get(pos));
+                    }
+                });
+            }
+
+            void bind(ScheduleRule rule, boolean isCustomActive) {
+                int titleColor = ContextCompat.getColor(
+                        itemView.getContext(),
+                        (isCustomActive && rule.isEnabled())
+                                ? R.color.text_title : R.color.text_secondary);
+                int secondary = ContextCompat.getColor(
+                        itemView.getContext(), R.color.text_secondary);
+
+                timeRange.setText(rule.formatTimeRange());
+                timeRange.setTextColor(titleColor);
+                daysSummary.setText(rule.formatDaysSummary());
+
+                if (divider != null) {
+                    divider.setVisibility(View.VISIBLE);
+                }
+                itemView.setAlpha(1f);
+                itemView.setTranslationZ(0f);
+                itemView.setBackgroundColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.bg_card));
+
+                if (isCustomActive) {
+                    checkbox.setButtonTintList(null);
+                    checkbox.setUseMaterialThemeColors(true);
+                } else {
+                    checkbox.setUseMaterialThemeColors(false);
+                    checkbox.setButtonTintList(ColorStateList.valueOf(secondary));
+                }
+                checkbox.setContentDescription(
+                        "选用" + daysSummary.getText() + " " + timeRange.getText());
+                checkbox.setOnCheckedChangeListener(null);
+                checkbox.setChecked(rule.isEnabled());
+                checkbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                    int pos = getBindingAdapterPosition();
+                    if (pos != RecyclerView.NO_POSITION && pos < rules.size()) {
+                        toggleListener.onRuleToggle(pos, isChecked);
+                    }
+                });
+            }
+        }
     }
 
     private void handleRuleToggle(int index, boolean isChecked) {
@@ -330,14 +551,6 @@ public class ScheduleNav extends Fragment {
                 .setMessage(message)
                 .setPositiveButton("知道了", null);
         DialogHeaderHelper.createClosable(builder, "时段重叠无法启用").show();
-    }
-
-    private void confirmDeleteRule(int index, ScheduleRule rule) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
-                .setMessage(rule.formatTimeRange() + "（" + rule.formatDaysSummary() + "），确定删除？")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("删除", (dialog, which) -> deleteRuleAt(index));
-        DialogHeaderHelper.createClosable(builder, "删除时段").show();
     }
 
     private void deleteRuleAt(int index) {
@@ -423,96 +636,100 @@ public class ScheduleNav extends Fragment {
         syncLabels.run();
 
         AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
-                .setView(dialogView)
-                .setPositiveButton("确定", null)
-                .setNegativeButton("取消", null);
-        if (replaceIndex >= 0) {
-            builder.setNeutralButton("删除", (d, w) -> deleteRuleAt(replaceIndex));
-        }
+                .setView(dialogView);
 
         AlertDialog dialog = DialogHeaderHelper.createClosable(
                 builder, replaceIndex >= 0 ? "编辑时段" : "添加时段");
-        dialog.setOnShowListener(ignored -> {
-            if (replaceIndex >= 0) {
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
-                        .setTextColor(ContextCompat.getColor(requireContext(), R.color.status_danger));
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                syncLabels.run();
-                ScheduleConfig committed = scheduleManager.getCommittedConfig();
-                List<ScheduleRule> currentRules = copyRules(committed.getRules());
-                if (editingRule.getDurationMinutes() < ScheduleRule.MIN_DURATION_MINUTES) {
-                    tvError.setText("单段时长至少 " + ScheduleRule.MIN_DURATION_MINUTES + " 分钟");
-                    tvError.setVisibility(View.VISIBLE);
-                    return;
-                }
-                if (!editingRule.hasAnyDaySelected()) {
-                    tvError.setText("请至少选择一天");
-                    tvError.setVisibility(View.VISIBLE);
-                    return;
-                }
-                if (hasExactDuplicateRule(currentRules, editingRule, replaceIndex)) {
-                    tvError.setText("已存在完全相同的时段");
-                    tvError.setVisibility(View.VISIBLE);
-                    return;
-                }
-                boolean savedAsDisabledDueToOverlap = false;
-                if (replaceIndex >= 0 && editingRule.isEnabled()) {
-                    ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
-                            currentRules, editingRule, replaceIndex);
-                    if (conflict != null) {
-                        tvError.setText("与已选用的「"
-                                + conflict.formatTimeRange()
-                                + "（" + conflict.formatDaysSummary()
-                                + "）」时间重叠，请先取消勾选或调整时间/重复日期");
-                        tvError.setVisibility(View.VISIBLE);
-                        return;
-                    }
-                } else if (replaceIndex < 0) {
-                    ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
-                            currentRules, editingRule, -1);
-                    if (conflict != null) {
-                        editingRule.setEnabled(false);
-                        savedAsDisabledDueToOverlap = true;
-                    }
-                }
-                boolean wasEmpty = currentRules.isEmpty();
-                List<ScheduleRule> candidateRules = copyRules(currentRules);
-                if (replaceIndex >= 0 && replaceIndex < candidateRules.size()) {
-                    candidateRules.set(replaceIndex, new ScheduleRule(editingRule));
-                } else {
-                    candidateRules.add(new ScheduleRule(editingRule));
-                }
 
-                boolean targetModeEnabled;
-                String message;
-                Runnable cancelCallback = this::renderAll;
-                if (savedAsDisabledDueToOverlap) {
-                    targetModeEnabled = committed.isScheduleModeEnabled();
-                    message = "已添加时段（与已选时段重叠，暂未启用）";
-                } else if (committed.isScheduleModeEnabled()) {
-                    targetModeEnabled = true;
-                    message = replaceIndex >= 0 ? "已更新时段" : "已添加时段";
-                } else if (wasEmpty) {
-                    targetModeEnabled = true;
-                    message = "已启用指定时段";
-                    cancelCallback = () -> {
-                        scheduleManager.commitConfig(new ScheduleConfig(false, candidateRules));
-                        renderAll();
-                    };
-                } else {
-                    targetModeEnabled = false;
-                    message = replaceIndex >= 0
-                            ? "已更新时段（启用指定时段后生效）"
-                            : "已添加时段（启用指定时段后生效）";
-                }
+        MaterialButton btnDelete = dialogView.findViewById(R.id.btn_rule_edit_delete);
+        MaterialButton btnCancel = dialogView.findViewById(R.id.btn_rule_edit_cancel);
+        MaterialButton btnConfirm = dialogView.findViewById(R.id.btn_rule_edit_confirm);
 
+        if (replaceIndex >= 0) {
+            btnDelete.setVisibility(View.VISIBLE);
+            btnDelete.setOnClickListener(v -> {
                 dialog.dismiss();
-                submitConfig(
-                        new ScheduleConfig(targetModeEnabled, candidateRules),
-                        message,
-                        cancelCallback);
+                deleteRuleAt(replaceIndex);
             });
+        } else {
+            btnDelete.setVisibility(View.GONE);
+        }
+        btnCancel.setOnClickListener(v -> dialog.cancel());
+        btnConfirm.setOnClickListener(v -> {
+            syncLabels.run();
+            ScheduleConfig committed = scheduleManager.getCommittedConfig();
+            List<ScheduleRule> currentRules = copyRules(committed.getRules());
+            if (editingRule.getDurationMinutes() < ScheduleRule.MIN_DURATION_MINUTES) {
+                tvError.setText("单段时长至少 " + ScheduleRule.MIN_DURATION_MINUTES + " 分钟");
+                tvError.setVisibility(View.VISIBLE);
+                return;
+            }
+            if (!editingRule.hasAnyDaySelected()) {
+                tvError.setText("请至少选择一天");
+                tvError.setVisibility(View.VISIBLE);
+                return;
+            }
+            if (hasExactDuplicateRule(currentRules, editingRule, replaceIndex)) {
+                tvError.setText("已存在完全相同的时段");
+                tvError.setVisibility(View.VISIBLE);
+                return;
+            }
+            boolean savedAsDisabledDueToOverlap = false;
+            if (replaceIndex >= 0 && editingRule.isEnabled()) {
+                ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
+                        currentRules, editingRule, replaceIndex);
+                if (conflict != null) {
+                    tvError.setText("与已选用的「"
+                            + conflict.formatTimeRange()
+                            + "（" + conflict.formatDaysSummary()
+                            + "）」时间重叠，请先取消勾选或调整时间/重复日期");
+                    tvError.setVisibility(View.VISIBLE);
+                    return;
+                }
+            } else if (replaceIndex < 0) {
+                ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
+                        currentRules, editingRule, -1);
+                if (conflict != null) {
+                    editingRule.setEnabled(false);
+                    savedAsDisabledDueToOverlap = true;
+                }
+            }
+            boolean wasEmpty = currentRules.isEmpty();
+            List<ScheduleRule> candidateRules = copyRules(currentRules);
+            if (replaceIndex >= 0 && replaceIndex < candidateRules.size()) {
+                candidateRules.set(replaceIndex, new ScheduleRule(editingRule));
+            } else {
+                candidateRules.add(new ScheduleRule(editingRule));
+            }
+
+            boolean targetModeEnabled;
+            String message;
+            Runnable cancelCallback = this::renderAll;
+            if (savedAsDisabledDueToOverlap) {
+                targetModeEnabled = committed.isScheduleModeEnabled();
+                message = "已添加时段（与已选时段重叠，暂未启用）";
+            } else if (committed.isScheduleModeEnabled()) {
+                targetModeEnabled = true;
+                message = replaceIndex >= 0 ? "已更新时段" : "已添加时段";
+            } else if (wasEmpty) {
+                targetModeEnabled = true;
+                message = "已启用指定时段";
+                cancelCallback = () -> {
+                    scheduleManager.commitConfig(new ScheduleConfig(false, candidateRules));
+                    renderAll();
+                };
+            } else {
+                targetModeEnabled = false;
+                message = replaceIndex >= 0
+                        ? "已更新时段（启用指定时段后生效）"
+                        : "已添加时段（启用指定时段后生效）";
+            }
+
+            dialog.dismiss();
+            submitConfig(
+                    new ScheduleConfig(targetModeEnabled, candidateRules),
+                    message,
+                    cancelCallback);
         });
         dialog.show();
     }
@@ -741,9 +958,15 @@ public class ScheduleNav extends Fragment {
         statusHandler.removeCallbacks(statusRefreshRunnable);
         statusHandler.removeCallbacks(leisureCountRefresh);
         leisureCountdownHandler.removeCallbacks(leisureCountdownTick);
+        if (ruleItemTouchHelper != null) {
+            ruleItemTouchHelper.attachToRecyclerView(null);
+            ruleItemTouchHelper = null;
+        }
+        ruleAdapter = null;
+        rvRules = null;
+        isDraggingRule = false;
         allDayHeader = null;
         customHeader = null;
-        rulesContainer = null;
         btnAddRule = null;
         tvLeisureCountdown = null;
         tvLeisureRemainingCount = null;

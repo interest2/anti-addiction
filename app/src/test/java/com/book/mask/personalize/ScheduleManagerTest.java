@@ -176,4 +176,31 @@ public class ScheduleManagerTest {
         assertEquals(ScheduleRule.DAYS_MON_TO_SAT,
                 ScheduleManager.suggestDefaultDaysMask(Collections.singletonList(allDays)));
     }
+
+    @Test
+    public void reorderRulesByIds_reordersMatchesAndPreservesUnlistedRules() {
+        ScheduleRule r1 = new ScheduleRule("r1", 18 * 60, 9 * 60, ScheduleRule.DAYS_WORKDAYS, true);
+        ScheduleRule r2 = new ScheduleRule("r2", 22 * 60, 8 * 60, ScheduleRule.DAYS_WEEKEND, true);
+        ScheduleRule r3 = new ScheduleRule("r3", 12 * 60, 14 * 60, ScheduleRule.DAYS_ALL, false);
+        List<ScheduleRule> existing = Arrays.asList(r1, r2, r3);
+
+        List<ScheduleRule> fullReorder = ScheduleManager.reorderRulesByIds(
+                existing, Arrays.asList("r3", "r1", "r2"));
+        assertEquals(3, fullReorder.size());
+        assertEquals("r3", fullReorder.get(0).getId());
+        assertEquals("r1", fullReorder.get(1).getId());
+        assertEquals("r2", fullReorder.get(2).getId());
+
+        List<ScheduleRule> partialWithUnknownAndDuplicates = ScheduleManager.reorderRulesByIds(
+                existing, Arrays.asList("unknown", "r2", "r2", null));
+        assertEquals(3, partialWithUnknownAndDuplicates.size());
+        assertEquals("r2", partialWithUnknownAndDuplicates.get(0).getId());
+        assertEquals("r1", partialWithUnknownAndDuplicates.get(1).getId());
+        assertEquals("r3", partialWithUnknownAndDuplicates.get(2).getId());
+
+        long wednesdayNoon = timeOfWeek(2, 12, 0);
+        ScheduleConfig oldConfig = new ScheduleConfig(true, existing);
+        ScheduleConfig newConfig = new ScheduleConfig(true, fullReorder);
+        assertFalse(ScheduleManager.isLooseningChange(oldConfig, newConfig, wednesdayNoon));
+    }
 }

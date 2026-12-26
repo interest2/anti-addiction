@@ -41,9 +41,9 @@ public class Const {
      */
     public static final int TRANSIENT_FEEDBACK_DURATION_MS = 1000; // 非常驻 UI 提示时长
     public static final long MIN_ANSWER_DELAY_MS = 5000; // 题目展示后最短作答等待时长；5 秒内点确定仅提示不校验
-    public static final long LEISURE_DIALOG_AUTO_DISMISS_MS = 5 * 60_000L; // 休闲时刻弹窗打开后的自动关闭时长（5 分钟）。
-    public static final long APP_CONFIG_DIALOG_AUTO_DISMISS_MS = 3 * 60_000L; // 首页卡片弹窗与解禁时长弹窗打开后的自动关闭时长（3 分钟）。
-    public static final long DEFAULT_DIALOG_AUTO_DISMISS_MS = 10 * 60_000L; // 其他所有弹窗打开后的默认自动关闭时长（10 分钟）。
+    public static final long LEISURE_DIALOG_AUTO_DISMISS_MS = 5 * 60_000L; // 休闲时刻弹窗退到后台或锁屏后的自动关闭时长（5 分钟）。
+    public static final long APP_CONFIG_DIALOG_AUTO_DISMISS_MS = 3 * 60_000L; // 首页卡片弹窗与解禁时长弹窗退到后台或锁屏后的自动关闭时长（3 分钟）。
+    public static final long DEFAULT_DIALOG_AUTO_DISMISS_MS = 10 * 60_000L; // 其他所有弹窗退到后台或锁屏后的默认自动关闭时长（10 分钟）。
     public static final boolean REMINDER_PROVIDER_SETTINGS_ENABLED = true;
     public static final boolean ANSWER_RECORDS_ENABLED = true;
     public static final String DEFAULT_HINT_SOURCE = "大模型";

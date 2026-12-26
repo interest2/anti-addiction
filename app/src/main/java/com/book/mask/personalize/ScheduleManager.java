@@ -474,6 +474,59 @@ public class ScheduleManager {
         return hours + " 小时 " + minutes + " 分钟";
     }
 
+    /**
+     * 按给定的 ID 顺序重排规则列表（消耗式匹配，防止重复 ID 导致重复条目）。
+     * 未出现在 {@code orderedRuleIds} 中的规则会按原顺序追加到末尾，保证不丢失任何规则。
+     */
+    public static List<ScheduleRule> reorderRulesByIds(List<ScheduleRule> existingRules,
+                                                       List<String> orderedRuleIds) {
+        List<ScheduleRule> remaining = sanitizeRules(existingRules);
+        if (orderedRuleIds == null || orderedRuleIds.isEmpty() || remaining.size() <= 1) {
+            return remaining;
+        }
+        List<ScheduleRule> reordered = new ArrayList<>(remaining.size());
+        for (String id : orderedRuleIds) {
+            if (id == null) {
+                continue;
+            }
+            for (int i = 0; i < remaining.size(); i++) {
+                ScheduleRule candidate = remaining.get(i);
+                if (id.equals(candidate.getId())) {
+                    reordered.add(remaining.remove(i));
+                    break;
+                }
+            }
+        }
+        reordered.addAll(remaining);
+        return reordered;
+    }
+
+    /**
+     * 仅按新顺序持久化 {@link #KEY_SCHEDULE_RULES_JSON}，不触碰模式开关与首次免门槛标记。
+     *
+     * @return 顺序实际发生变化并写入成功时返回 {@code true}
+     */
+    public boolean updateRulesOrder(List<ScheduleRule> orderedRules) {
+        List<ScheduleRule> current = getRules();
+        if (orderedRules == null || current.size() <= 1) {
+            return false;
+        }
+        List<String> orderedIds = new ArrayList<>(orderedRules.size());
+        for (ScheduleRule rule : orderedRules) {
+            if (rule != null && rule.getId() != null) {
+                orderedIds.add(rule.getId());
+            }
+        }
+        List<ScheduleRule> reordered = reorderRulesByIds(current, orderedIds);
+        if (reordered.equals(current)) {
+            return false;
+        }
+        mmkv.putString(KEY_SCHEDULE_RULES_JSON, GSON.toJson(reordered));
+        mmkv.commit();
+        Log.d(TAG, "已更新时段顺序: rules=" + reordered.size());
+        return true;
+    }
+
     public static List<ScheduleRule> sanitizeRules(List<ScheduleRule> rawRules) {
         List<ScheduleRule> result = new ArrayList<>();
         if (rawRules == null) {
