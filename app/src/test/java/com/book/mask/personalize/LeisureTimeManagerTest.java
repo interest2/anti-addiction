@@ -13,33 +13,45 @@ public class LeisureTimeManagerTest {
         LeisureTimeManager.DailyLeisureQuota allDay =
                 LeisureTimeManager.computeDailyQuota(false, 0);
         assertFalse(allDay.scheduleModeEnabled);
+        assertFalse(allDay.isRelaxedQuotaReduced());
         assertEquals(ScheduleRule.MINUTES_PER_DAY, allDay.todayScheduledMinutes);
         assertQuota(allDay, 3, 2, 1, 3);
 
         LeisureTimeManager.DailyLeisureQuota zeroMinutes =
                 LeisureTimeManager.computeDailyQuota(true, 0);
         assertTrue(zeroMinutes.scheduleModeEnabled);
+        assertTrue(zeroMinutes.isRelaxedQuotaReduced());
         assertQuota(zeroMinutes, 0, 0, 0, 0);
 
         LeisureTimeManager.DailyLeisureQuota shortMin =
                 LeisureTimeManager.computeDailyQuota(true, 1);
+        assertTrue(shortMin.isRelaxedQuotaReduced());
         assertQuota(shortMin, 1, 1, 1, 3);
 
         LeisureTimeManager.DailyLeisureQuota shortMax =
                 LeisureTimeManager.computeDailyQuota(true, 8 * 60);
+        assertTrue(shortMax.isRelaxedQuotaReduced());
         assertQuota(shortMax, 1, 1, 1, 3);
 
         LeisureTimeManager.DailyLeisureQuota mediumMin =
                 LeisureTimeManager.computeDailyQuota(true, 8 * 60 + 1);
+        assertTrue(mediumMin.isRelaxedQuotaReduced());
         assertQuota(mediumMin, 2, 2, 1, 3);
 
         LeisureTimeManager.DailyLeisureQuota mediumMax =
                 LeisureTimeManager.computeDailyQuota(true, 16 * 60);
+        assertTrue(mediumMax.isRelaxedQuotaReduced());
         assertQuota(mediumMax, 2, 2, 1, 3);
 
         LeisureTimeManager.DailyLeisureQuota longMin =
                 LeisureTimeManager.computeDailyQuota(true, 16 * 60 + 1);
+        assertFalse(longMin.isRelaxedQuotaReduced());
         assertQuota(longMin, 3, 2, 1, 3);
+
+        LeisureTimeManager.DailyLeisureQuota fullDaySchedule =
+                LeisureTimeManager.computeDailyQuota(true, 24 * 60);
+        assertFalse(fullDaySchedule.isRelaxedQuotaReduced());
+        assertQuota(fullDaySchedule, 3, 2, 1, 3);
     }
 
     @Test

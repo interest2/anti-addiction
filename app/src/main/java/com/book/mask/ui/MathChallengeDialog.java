@@ -4,9 +4,9 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewTreeObserver;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -22,6 +22,7 @@ import androidx.lifecycle.LifecycleOwner;
 import com.book.mask.R;
 import com.book.mask.constant.Const;
 import com.book.mask.constant.QuestionConst;
+import com.book.mask.personalize.AnswerRecordRecorder;
 import com.book.mask.util.ArithmeticUtils;
 
 import java.util.function.Supplier;
@@ -30,7 +31,7 @@ import java.util.function.Supplier;
  * 算术题验证弹窗（复用 {@code R.layout.dialog_math_challenge}）。
  *
  * <p>用于时段配置放宽、备份导入放宽时段、关闭屏蔽/全局屏蔽及删除自定义 APP 等高敏感操作；
- * 不可通过休闲时刻免答题抵扣，并自动绑定宿主生命周期防止重建泄漏或回调崩溃。
+ * 不可通过休闲时刻免答题抵扣，答对与答错均会写入答题记录，并自动绑定宿主生命周期防止重建泄漏或回调崩溃。
  */
 public final class MathChallengeDialog {
 
@@ -75,7 +76,6 @@ public final class MathChallengeDialog {
 
         TextView headerText = dialogView.findViewById(R.id.tv_math_header);
         TextView questionText = dialogView.findViewById(R.id.tv_math_question);
-        View answerRow = dialogView.findViewById(R.id.ll_dialog_math_answer_row);
         EditText answerEdit = dialogView.findViewById(R.id.et_math_answer);
         TextView resultText = dialogView.findViewById(R.id.tv_math_result);
         Button submitButton = dialogView.findViewById(R.id.btn_submit_answer);
@@ -86,9 +86,11 @@ public final class MathChallengeDialog {
         }
 
         String question = initialQuestionSupplier.get();
+        final String[] currentQuestion = {question};
         final int[] correctAnswer = {ArithmeticUtils.getMathAnswer(question)};
+        final long[] questionStartElapsedMs = {0L};
         questionText.setText(question);
-        alignAnswerRowWithQuestion(dialogView, questionText, answerRow, answerEdit, submitButton);
+        configureAnswerInputWidth(dialogView, answerEdit);
 
         Handler mainHandler = new Handler(Looper.getMainLooper());
         final boolean[] verified = {false};
@@ -165,6 +167,13 @@ public final class MathChallengeDialog {
                 int answer = Integer.parseInt(userAnswer);
                 if (answer == correctAnswer[0]) {
                     verified[0] = true;
+                    AnswerRecordRecorder.recordArithmetic(
+                            currentQuestion[0],
+                            userAnswer,
+                            String.valueOf(correctAnswer[0]),
+                            true,
+                            questionStartElapsedMs[0]);
+                    questionStartElapsedMs[0] = 0L;
                     submitButton.setEnabled(false);
                     cancelButton.setEnabled(false);
                     DialogHeaderHelper.setCloseButtonEnabled(dialog, false);
@@ -191,6 +200,13 @@ public final class MathChallengeDialog {
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
                 } else {
                     transitioning[0] = true;
+                    AnswerRecordRecorder.recordArithmetic(
+                            currentQuestion[0],
+                            userAnswer,
+                            String.valueOf(correctAnswer[0]),
+                            false,
+                            questionStartElapsedMs[0]);
+                    questionStartElapsedMs[0] = 0L;
                     UiFeedback.showTemporaryText(
                             resultText,
                             "❌ 答案错误，切到下一题",
@@ -202,11 +218,11 @@ public final class MathChallengeDialog {
                             return;
                         }
                         String newQuestion = retryQuestionSupplier.get();
+                        currentQuestion[0] = newQuestion;
                         correctAnswer[0] = ArithmeticUtils.getMathAnswer(newQuestion);
                         questionText.setText(newQuestion);
-                        alignAnswerRowWithQuestion(
-                                dialogView, questionText, answerRow, answerEdit, submitButton);
                         resultText.setVisibility(View.GONE);
+                        questionStartElapsedMs[0] = SystemClock.elapsedRealtime();
                     }, Const.TRANSIENT_FEEDBACK_DURATION_MS);
                 }
             } catch (NumberFormatException e) {
@@ -228,19 +244,12 @@ public final class MathChallengeDialog {
         });
 
         dialog.show();
+        questionStartElapsedMs[0] = SystemClock.elapsedRealtime();
         answerEdit.requestFocus();
         return dialog;
     }
 
-    private static void alignAnswerRowWithQuestion(
-            View dialogView,
-            TextView questionText,
-            View answerRow,
-            EditText answerEdit,
-            Button submitButton) {
-        if (answerRow == null) {
-            return;
-        }
+    private static void configureAnswerInputWidth(View dialogView, EditText answerEdit) {
         float density = dialogView.getResources().getDisplayMetrics().density;
         int padH = Math.round(10 * density);
         float textNeed = Math.max(
@@ -255,54 +264,6 @@ public final class MathChallengeDialog {
         answerLp.width = inputWidth;
         answerLp.weight = 0f;
         answerEdit.setLayoutParams(answerLp);
-
-        ViewTreeObserver observer = questionText.getViewTreeObserver();
-        if (!observer.isAlive()) {
-            return;
-        }
-        final ViewTreeObserver.OnPreDrawListener[] listenerRef =
-                new ViewTreeObserver.OnPreDrawListener[1];
-        listenerRef[0] = () -> {
-            ViewTreeObserver currentObserver = questionText.getViewTreeObserver();
-            if (currentObserver.isAlive() && listenerRef[0] != null) {
-                currentObserver.removeOnPreDrawListener(listenerRef[0]);
-            }
-            if (dialogView.getWidth() <= 0) {
-                return true;
-            }
-            android.text.Layout layout = questionText.getLayout();
-            if (layout == null || layout.getLineCount() == 0) {
-                return true;
-            }
-            float minLineLeft = Float.MAX_VALUE;
-            for (int i = 0; i < layout.getLineCount(); i++) {
-                minLineLeft = Math.min(minLineLeft, layout.getLineLeft(i));
-            }
-            int stemLeft = Math.max(0, questionText.getTotalPaddingLeft() + Math.round(minLineLeft));
-            int contentWidth = Math.max(
-                    0,
-                    dialogView.getWidth()
-                            - dialogView.getPaddingLeft()
-                            - dialogView.getPaddingRight());
-            int submitWidth = submitButton.getMeasuredWidth();
-            if (submitWidth <= 0) {
-                int unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-                submitButton.measure(unspecified, unspecified);
-                submitWidth = submitButton.getMeasuredWidth();
-            }
-            int rowWidth = inputWidth + answerLp.getMarginEnd() + submitWidth;
-            int startMargin = Math.min(stemLeft, Math.max(0, contentWidth - rowWidth));
-            LinearLayout.LayoutParams rowLp =
-                    (LinearLayout.LayoutParams) answerRow.getLayoutParams();
-            if (Math.abs(startMargin - rowLp.getMarginStart()) > 1) {
-                rowLp.leftMargin = startMargin;
-                rowLp.setMarginStart(startMargin);
-                answerRow.setLayoutParams(rowLp);
-                return false;
-            }
-            return true;
-        };
-        observer.addOnPreDrawListener(listenerRef[0]);
     }
 
     private static String createHighestDifficultyQuestion() {

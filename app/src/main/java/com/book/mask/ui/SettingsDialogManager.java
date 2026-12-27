@@ -243,15 +243,13 @@ public class SettingsDialogManager {
             LeisureTimeManager.DailyLeisureQuota quota = leisureTimeManager.getDailyQuota();
             LinearLayout.LayoutParams descLp =
                     (LinearLayout.LayoutParams) description.getLayoutParams();
-            if (quota.scheduleModeEnabled) {
+            String noticeText = buildLeisureScheduleNoticeText(quota);
+            if (!noticeText.isEmpty()) {
                 int targetMargin = dpToPx(6);
                 if (descLp.bottomMargin != targetMargin) {
                     descLp.bottomMargin = targetMargin;
                     description.setLayoutParams(descLp);
                 }
-                String duration = ScheduleManager.formatDurationChinese(quota.todayScheduledMinutes);
-                String noticeText =
-                        "指定时段生效中（今日防沉迷 " + duration + "），免答题额度已按时长适配";
                 if (!noticeText.contentEquals(scheduleNotice.getText())) {
                     scheduleNotice.setText(noticeText);
                 }
@@ -814,6 +812,14 @@ public class SettingsDialogManager {
     static String buildRelaxedWindowExpiryText(long windowEndMillis) {
         String endText = DateUtils.formatHourMinute(windowEndMillis);
         return endText.isEmpty() ? "" : endText + " 到期";
+    }
+
+    static String buildLeisureScheduleNoticeText(LeisureTimeManager.DailyLeisureQuota quota) {
+        if (quota == null || !quota.isRelaxedQuotaReduced()) {
+            return "";
+        }
+        String duration = ScheduleManager.formatDurationChinese(quota.todayScheduledMinutes);
+        return "指定时段生效中（今日防沉迷 " + duration + "），免答题额度已按时长适配";
     }
 
     static String buildRelaxedCooldownMessage(long cooldownRemainingMillis) {
@@ -2665,22 +2671,21 @@ public class SettingsDialogManager {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(6), dp(20), dp(18));
 
-        content.addView(buildRecordLine("【答题时间】" + DateUtils.formatTime(entry.timestamp),
-                14, ContextCompat.getColor(context, R.color.text_title), 0));
+        int lineSp = resolveRecordDetailLineSp(entry.type);
         content.addView(buildRecordLine("【耗时】"
                 + (r.elapsedSeconds > 0 ? formatChallengeDuration(r.elapsedSeconds) : "-"),
-                13, ContextCompat.getColor(context, R.color.text_primary), 0));
-        content.addView(buildRecordLine("【结果】" + (r.passed ? "√" : "×"), 13,
+                lineSp, ContextCompat.getColor(context, R.color.text_primary), 0));
+        content.addView(buildRecordLine("【结果】" + (r.passed ? "√" : "×"), lineSp,
                 ContextCompat.getColor(context,
                         r.passed ? R.color.provider_status_success : R.color.status_danger), 0));
         content.addView(buildRecordLine("【完整题干】 " + r.question,
-                13, ContextCompat.getColor(context, R.color.text_primary), 0));
+                lineSp, ContextCompat.getColor(context, R.color.text_primary), 0));
         if (!r.passed) {
             content.addView(buildRecordLine("【我的答案】 " + r.userAnswer,
-                    13, ContextCompat.getColor(context, R.color.text_primary), 0));
+                    lineSp, ContextCompat.getColor(context, R.color.text_primary), 0));
         }
         content.addView(buildRecordLine("【正确答案】 " + r.correctAnswer,
-                13, ContextCompat.getColor(context, R.color.text_primary), 0));
+                lineSp, ContextCompat.getColor(context, R.color.text_primary), 0));
 
         ScrollView scrollView = new ScrollView(context);
         scrollView.addView(content);
@@ -2690,6 +2695,10 @@ public class SettingsDialogManager {
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context)
                 .setView(scrollView);
         DialogHeaderHelper.createClosable(builder, "答题详情").show();
+    }
+
+    static int resolveRecordDetailLineSp(String recordType) {
+        return AnswerOverviewRecord.TYPE_ARITHMETIC.equals(recordType) ? 14 : 13;
     }
 
     private TextView buildRecordLine(String text, int sp, int color, int maxLines) {

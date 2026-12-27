@@ -2,6 +2,7 @@ package com.book.mask.ui;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.book.mask.constant.Const;
@@ -52,5 +53,26 @@ public class DialogAutoDismissControllerTest {
         assertEquals(10 * 60_000L, Const.DEFAULT_DIALOG_AUTO_DISMISS_MS);
         assertEquals(5 * 60_000L, Const.LEISURE_DIALOG_AUTO_DISMISS_MS);
         assertEquals(3 * 60_000L, Const.APP_CONFIG_DIALOG_AUTO_DISMISS_MS);
+    }
+
+    @Test
+    public void shouldRestoreRecentsScreenshot_requiresCleanForegroundFocusState() {
+        assertTrue(DialogAutoDismissController.shouldRestoreRecentsScreenshot(
+                false, true, true, true, false));
+        assertFalse(DialogAutoDismissController.shouldRestoreRecentsScreenshot(
+                true, true, true, true, false));
+        assertFalse(DialogAutoDismissController.shouldRestoreRecentsScreenshot(
+                false, false, true, true, false));
+        assertFalse(DialogAutoDismissController.shouldRestoreRecentsScreenshot(
+                false, true, false, true, false));
+        assertFalse(DialogAutoDismissController.shouldRestoreRecentsScreenshot(
+                false, true, true, false, false));
+        assertFalse(DialogAutoDismissController.shouldRestoreRecentsScreenshot(
+                false, true, true, true, true));
+    }
+
+    @Test
+    public void findActivity_returnsNullForNullContext() {
+        assertNull(DialogAutoDismissController.findActivity(null));
     }
 }

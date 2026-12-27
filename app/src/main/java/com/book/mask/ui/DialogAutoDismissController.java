@@ -1,10 +1,13 @@
 package com.book.mask.ui;
 
+import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlarmManager;
 import android.app.Dialog;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
@@ -23,8 +26,10 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
@@ -32,8 +37,10 @@ import androidx.lifecycle.LifecycleOwner;
 
 import com.book.mask.constant.Const;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.WeakHashMap;
 
 /**
  * 基于 {@link SystemClock#elapsedRealtime()} 的弹窗后台自动关闭控制器。
@@ -51,6 +58,10 @@ import java.util.List;
  *   <li>{@link #checkOverdueIfAny()} 供无障碍服务在极低开销下于后台触发静默关闭；</li>
  *   <li>{@link #checkActiveControllersForHostReturn()} 供宿主 {@code onRestart()} 及生命周期回调在可见前兜底。</li>
  * </ol>
+ *
+ * <p>同时在弹窗活跃期间（API 33+）临时关闭宿主 Activity 的 {@code recentsScreenshotEnabled}，
+ * 配合与页面背景一致的 {@code TaskDescription} 背景色避免系统缓存带弹窗的旧 {@code TaskSnapshot}；
+ * 并在 {@code ON_STOP} 提前置零弹窗退出动画，消除休眠唤醒后异步 {@code relayoutWindow} 竞态。
  */
 public final class DialogAutoDismissController {
 
@@ -61,15 +72,52 @@ public final class DialogAutoDismissController {
 
     public static final String DEFAULT_ALARM_TAG = "default_dialog_auto_dismiss";
     private static final long NO_DEADLINE = Long.MAX_VALUE;
+    private static final long RESTORE_RECENTS_SCREENSHOT_DELAY_MS = 250L;
 
     private static volatile Handler mainHandler;
     private static final List<DialogAutoDismissController> ACTIVE_CONTROLLERS = new ArrayList<>();
+    private static final WeakHashMap<Activity, HostSnapshotGuardState> HOST_SNAPSHOT_STATES =
+            new WeakHashMap<>();
     private static volatile long earliestDismissAtElapsedMs = NO_DEADLINE;
     private static volatile boolean overdueCheckDispatched = false;
     private static Context receiverAppContext;
     private static BroadcastReceiver screenWakeReceiver;
 
+    private static final class HostSnapshotGuardState {
+        boolean screenshotDisabled = false;
+        boolean hasTaskDescriptionColor = false;
+        int lastTaskDescriptionColor = 0;
+        @Nullable
+        Runnable pendingRestoreRunnable = null;
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private static final class Api33Impl {
+        private Api33Impl() {
+        }
+
+        static void setRecentsScreenshotEnabled(@NonNull Activity activity, boolean enabled) {
+            try {
+                activity.setRecentsScreenshotEnabled(enabled);
+            } catch (RuntimeException ignored) {
+            }
+        }
+
+        static void setTaskDescriptionBackgroundColor(
+                @NonNull Activity activity, @ColorInt int opaqueColor) {
+            try {
+                ActivityManager.TaskDescription taskDescription =
+                        new ActivityManager.TaskDescription.Builder()
+                                .setBackgroundColor(opaqueColor)
+                                .build();
+                activity.setTaskDescription(taskDescription);
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
     private final Context appContext;
+    private final WeakReference<Activity> hostActivityRef;
     private final Dialog dialog;
     @Nullable
     private final Lifecycle lifecycle;
@@ -79,6 +127,8 @@ public final class DialogAutoDismissController {
     private final DismissAction dismissAction;
     private final boolean defaultController;
     private long dismissAtElapsedMs = NO_DEADLINE;
+    private int savedWindowAnimations = 0;
+    private boolean windowAnimationsSuppressed = false;
     private boolean armed = false;
     private boolean started = false;
     private boolean released = false;
@@ -120,6 +170,11 @@ public final class DialogAutoDismissController {
             @NonNull String alarmTag,
             @Nullable DismissAction dismissAction,
             boolean defaultController) {
+        Activity resolvedActivity = findActivity(context);
+        if (resolvedActivity == null) {
+            resolvedActivity = findActivity(dialog.getContext());
+        }
+        this.hostActivityRef = new WeakReference<>(resolvedActivity);
         Context resolvedAppContext = context.getApplicationContext();
         this.appContext = resolvedAppContext != null ? resolvedAppContext : context;
         this.dialog = dialog;
@@ -161,11 +216,11 @@ public final class DialogAutoDismissController {
             executeDismiss(true);
             return;
         }
+        started = true;
+        registerActiveController(this);
         if (!defaultController) {
             releaseDefaultControllersFor(dialog);
         }
-        started = true;
-        registerActiveController(this);
         if (lifecycle != null) {
             lifecycle.addObserver(lifecycleObserver);
         }
@@ -268,6 +323,39 @@ public final class DialogAutoDismissController {
         checkActiveControllers(true);
     }
 
+    /**
+     * 同步宿主 Activity 的 {@code TaskDescription} 背景色（API 33+），确保系统在
+     * {@code SNAPSHOT_MODE_APP_THEME} 兜底模式下使用与当前深浅色页面一致的纯色背景。
+     */
+    public static void syncHostTaskDescriptionBackground(
+            @NonNull Activity activity, @ColorInt int backgroundColor) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        int opaqueColor = backgroundColor | 0xFF000000;
+        synchronized (ACTIVE_CONTROLLERS) {
+            HostSnapshotGuardState state = HOST_SNAPSHOT_STATES.get(activity);
+            if (state == null) {
+                state = new HostSnapshotGuardState();
+                HOST_SNAPSHOT_STATES.put(activity, state);
+            }
+            if (state.hasTaskDescriptionColor && state.lastTaskDescriptionColor == opaqueColor) {
+                return;
+            }
+            state.hasTaskDescriptionColor = true;
+            state.lastTaskDescriptionColor = opaqueColor;
+        }
+        Api33Impl.setTaskDescriptionBackgroundColor(activity, opaqueColor);
+    }
+
+    /**
+     * 供宿主 Activity 在 {@code onResume()} 或重新获得窗口焦点时通知：若当前已无活跃弹窗，
+     * 则延迟恢复最近任务截图能力。
+     */
+    public static void onHostActivityForegroundReady(@NonNull Activity activity) {
+        scheduleRestoreRecentsScreenshotIfEligible(activity);
+    }
+
     public static void checkActiveControllers(boolean forceSilent) {
         List<DialogAutoDismissController> snapshot;
         synchronized (ACTIVE_CONTROLLERS) {
@@ -334,6 +422,35 @@ public final class DialogAutoDismissController {
         return isDefault && hasDedicatedForDialog;
     }
 
+    static boolean shouldRestoreRecentsScreenshot(
+            boolean hasActiveDialogForHost,
+            boolean activityUsable,
+            boolean hostResumed,
+            boolean hasWindowFocus,
+            boolean keyguardLocked) {
+        return !hasActiveDialogForHost
+                && activityUsable
+                && hostResumed
+                && hasWindowFocus
+                && !keyguardLocked;
+    }
+
+    @Nullable
+    static Activity findActivity(@Nullable Context context) {
+        Context current = context;
+        while (current instanceof ContextWrapper) {
+            if (current instanceof Activity) {
+                return (Activity) current;
+            }
+            Context next = ((ContextWrapper) current).getBaseContext();
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        return current instanceof Activity ? (Activity) current : null;
+    }
+
     static long computeEarliestDeadline(long... deadlines) {
         long earliest = Long.MAX_VALUE;
         if (deadlines == null) {
@@ -381,6 +498,7 @@ public final class DialogAutoDismissController {
             }
             recomputeEarliestDeadlineLocked();
         }
+        suppressDialogExitAnimationForBackground();
         rescheduleAlarm();
         checkNow(false);
         if (rescheduleList != null) {
@@ -397,10 +515,42 @@ public final class DialogAutoDismissController {
         }
         armed = false;
         dismissAtElapsedMs = NO_DEADLINE;
+        restoreDialogExitAnimationForForeground();
         getMainHandler().removeCallbacks(checkRunnable);
         cancelAlarm();
         if (started && !released) {
             recomputeEarliestDeadline();
+        }
+    }
+
+    private void suppressDialogExitAnimationForBackground() {
+        if (windowAnimationsSuppressed) {
+            return;
+        }
+        Window window = dialog.getWindow();
+        if (window == null) {
+            return;
+        }
+        WindowManager.LayoutParams attrs = window.getAttributes();
+        if (attrs != null && attrs.windowAnimations != 0) {
+            savedWindowAnimations = attrs.windowAnimations;
+            windowAnimationsSuppressed = true;
+            window.setWindowAnimations(0);
+        }
+    }
+
+    private void restoreDialogExitAnimationForForeground() {
+        if (!windowAnimationsSuppressed) {
+            return;
+        }
+        windowAnimationsSuppressed = false;
+        int restored = savedWindowAnimations;
+        savedWindowAnimations = 0;
+        if (restored != 0 && dialog.isShowing()) {
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setWindowAnimations(restored);
+            }
         }
     }
 
@@ -534,22 +684,134 @@ public final class DialogAutoDismissController {
     }
 
     private static void registerActiveController(DialogAutoDismissController controller) {
+        Activity host = controller.hostActivityRef.get();
+        boolean needDisableScreenshot = false;
+        Runnable restoreToCancel = null;
         synchronized (ACTIVE_CONTROLLERS) {
             if (!ACTIVE_CONTROLLERS.contains(controller)) {
                 ACTIVE_CONTROLLERS.add(controller);
             }
             recomputeEarliestDeadlineLocked();
             ensureScreenWakeReceiverLocked(controller.appContext);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && host != null) {
+                HostSnapshotGuardState state = HOST_SNAPSHOT_STATES.get(host);
+                if (state == null) {
+                    state = new HostSnapshotGuardState();
+                    HOST_SNAPSHOT_STATES.put(host, state);
+                }
+                if (state.pendingRestoreRunnable != null) {
+                    restoreToCancel = state.pendingRestoreRunnable;
+                    state.pendingRestoreRunnable = null;
+                }
+                if (!state.screenshotDisabled && !host.isDestroyed()) {
+                    state.screenshotDisabled = true;
+                    needDisableScreenshot = true;
+                }
+            }
+        }
+        if (restoreToCancel != null) {
+            getMainHandler().removeCallbacks(restoreToCancel);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && needDisableScreenshot && host != null) {
+            applyRecentsScreenshotDisabled(host);
         }
     }
 
     private static void unregisterActiveController(DialogAutoDismissController controller) {
+        Activity host = controller.hostActivityRef.get();
         synchronized (ACTIVE_CONTROLLERS) {
             ACTIVE_CONTROLLERS.remove(controller);
             recomputeEarliestDeadlineLocked();
             if (ACTIVE_CONTROLLERS.isEmpty()) {
                 unregisterScreenWakeReceiverLocked();
             }
+        }
+        scheduleRestoreRecentsScreenshotIfEligible(host);
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private static void applyRecentsScreenshotDisabled(@NonNull Activity host) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            Api33Impl.setRecentsScreenshotEnabled(host, false);
+        } else {
+            WeakReference<Activity> hostRef = new WeakReference<>(host);
+            getMainHandler().post(() -> {
+                Activity target = hostRef.get();
+                if (target != null && !target.isDestroyed()) {
+                    Api33Impl.setRecentsScreenshotEnabled(target, false);
+                }
+            });
+        }
+    }
+
+    private static boolean hasActiveControllerForHostLocked(@NonNull Activity activity) {
+        for (DialogAutoDismissController ctrl : ACTIVE_CONTROLLERS) {
+            if (!ctrl.released && ctrl.hostActivityRef.get() == activity && ctrl.dialog.isShowing()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void scheduleRestoreRecentsScreenshotIfEligible(@Nullable Activity activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || activity == null) {
+            return;
+        }
+        Runnable previousToCancel = null;
+        Runnable scheduled = null;
+        synchronized (ACTIVE_CONTROLLERS) {
+            HostSnapshotGuardState state = HOST_SNAPSHOT_STATES.get(activity);
+            if (state == null || !state.screenshotDisabled) {
+                return;
+            }
+            if (state.pendingRestoreRunnable != null) {
+                previousToCancel = state.pendingRestoreRunnable;
+                state.pendingRestoreRunnable = null;
+            }
+            if (hasActiveControllerForHostLocked(activity)) {
+                // 仍有活跃弹窗时只取消待恢复任务
+            } else {
+                WeakReference<Activity> activityRef = new WeakReference<>(activity);
+                Runnable[] holder = new Runnable[1];
+                holder[0] = () -> {
+                    Activity target = activityRef.get();
+                    if (target == null) {
+                        return;
+                    }
+                    boolean activityUsable = !target.isFinishing() && !target.isDestroyed();
+                    boolean hostResumed = !(target instanceof LifecycleOwner)
+                            || ((LifecycleOwner) target).getLifecycle().getCurrentState()
+                                    .isAtLeast(Lifecycle.State.RESUMED);
+                    boolean hasWindowFocus = target.hasWindowFocus();
+                    boolean keyguardLocked = isKeyguardLocked(target);
+                    boolean shouldApplyEnable = false;
+                    synchronized (ACTIVE_CONTROLLERS) {
+                        HostSnapshotGuardState current = HOST_SNAPSHOT_STATES.get(target);
+                        if (current == null || current.pendingRestoreRunnable != holder[0]) {
+                            return;
+                        }
+                        current.pendingRestoreRunnable = null;
+                        boolean hasActive = hasActiveControllerForHostLocked(target);
+                        if (current.screenshotDisabled && shouldRestoreRecentsScreenshot(
+                                hasActive, activityUsable, hostResumed, hasWindowFocus, keyguardLocked)) {
+                            current.screenshotDisabled = false;
+                            shouldApplyEnable = true;
+                        }
+                    }
+                    if (shouldApplyEnable) {
+                        Api33Impl.setRecentsScreenshotEnabled(target, true);
+                    }
+                };
+                state.pendingRestoreRunnable = holder[0];
+                scheduled = holder[0];
+            }
+        }
+        Handler handler = getMainHandler();
+        if (previousToCancel != null) {
+            handler.removeCallbacks(previousToCancel);
+        }
+        if (scheduled != null) {
+            handler.postDelayed(scheduled, RESTORE_RECENTS_SCREENSHOT_DELAY_MS);
         }
     }
 

@@ -64,6 +64,29 @@ public class ArithmeticUtils {
             MultiplicationTier multiplierTier,
             int multiplicandLen,
             MultiplicationTier multiplicandTier) {
+        return customArithmetic(
+                addendLen,
+                addendLen,
+                subtrahendLen,
+                subtrahendLen,
+                multiplierLen,
+                multiplierTier,
+                multiplicandLen,
+                multiplicandTier);
+    }
+
+    /**
+     * 生成算术题（加减法支持不等位数，乘法支持自定义位数与档位）
+     */
+    public static String customArithmetic(
+            int firstAddendLen,
+            int secondAddendLen,
+            int minuendLen,
+            int subtrahendLen,
+            int multiplierLen,
+            MultiplicationTier multiplierTier,
+            int multiplicandLen,
+            MultiplicationTier multiplicandTier) {
         Random random = new Random();
         int operationType = random.nextInt(3); // 0: 加, 1: 减, 2: 乘
         String[] addTemp;
@@ -72,13 +95,13 @@ public class ArithmeticUtils {
         String operator;
         switch (operationType) {
             case 0: // 加法
-                addTemp = hardAdd(addendLen).split(",");
+                addTemp = hardAdd(firstAddendLen, secondAddendLen).split(",");
                 num1 = Integer.parseInt(addTemp[0]);
                 num2 = Integer.parseInt(addTemp[1]);
                 operator = "+";
                 break;
             case 1: // 减法
-                String[] subTemp = hardSub(subtrahendLen).split(",");
+                String[] subTemp = hardSub(minuendLen, subtrahendLen).split(",");
                 num1 = Integer.parseInt(subTemp[0]);
                 num2 = Integer.parseInt(subTemp[1]);
                 operator = "-";
@@ -94,7 +117,7 @@ public class ArithmeticUtils {
                 operator = "×";
                 break;
             default:
-                addTemp = hardAdd(addendLen).split(",");
+                addTemp = hardAdd(firstAddendLen, secondAddendLen).split(",");
                 num1 = Integer.parseInt(addTemp[0]);
                 num2 = Integer.parseInt(addTemp[1]);
                 operator = "+";
@@ -174,6 +197,46 @@ public class ArithmeticUtils {
         return first + "," + second;
     }
 
+    public static String hardAdd(int firstAddendLen, int secondAddendLen) {
+        int safeFirstLen = Math.max(2, Math.min(9, firstAddendLen));
+        int safeSecondLen = Math.max(2, Math.min(9, secondAddendLen));
+        if (safeFirstLen == safeSecondLen) {
+            return hardAdd(safeFirstLen);
+        }
+        if (safeFirstLen < safeSecondLen) {
+            String[] swapped = hardAdd(safeSecondLen, safeFirstLen).split(",");
+            return swapped[1] + "," + swapped[0];
+        }
+
+        Random random = new Random();
+        int prefixLen = safeFirstLen - safeSecondLen;
+        int commonLen = safeSecondLen;
+        StringBuilder first = new StringBuilder();
+        StringBuilder second = new StringBuilder();
+
+        first.append(random.nextInt(9) + 1);
+        for (int i = 1; i < prefixLen; i++) {
+            first.append(random.nextInt(10));
+        }
+
+        int secondLead = random.nextInt(9) + 1;
+        int firstAlignedLead = random.nextInt(secondLead + 1) + 9 - secondLead;
+        first.append(firstAlignedLead);
+        second.append(secondLead);
+
+        int easyIndex = random.nextInt(4);
+        for (int i = 0; i < commonLen - 1; i++) {
+            int a = random.nextInt(10);
+            int b = random.nextInt(a + 1) + 9 - a;
+            if (i == easyIndex) {
+                b = random.nextInt(10);
+            }
+            first.append(a);
+            second.append(b);
+        }
+        return first + "," + second;
+    }
+
     public static String hardSub(int subLen){
         int safeSubLen = Math.max(2, Math.min(9, subLen));
         Random random = new Random();
@@ -208,6 +271,51 @@ public class ArithmeticUtils {
                 b = a + 1 + random.nextInt(9 - b);
             }
 
+            first.append(a);
+            second.append(b);
+        }
+        return first + "," + second;
+    }
+
+    public static String hardSub(int minuendLen, int subtrahendLen) {
+        int safeMinuendLen = Math.max(2, Math.min(9, minuendLen));
+        int safeSubtrahendLen = Math.max(2, Math.min(safeMinuendLen, subtrahendLen));
+        if (safeMinuendLen == safeSubtrahendLen) {
+            return hardSub(safeMinuendLen);
+        }
+
+        Random random = new Random();
+        int prefixLen = safeMinuendLen - safeSubtrahendLen;
+        int commonLen = safeSubtrahendLen;
+        StringBuilder first = new StringBuilder();
+        StringBuilder second = new StringBuilder();
+
+        int firstInit = random.nextInt(9) + 1;
+        first.append(firstInit);
+        for (int i = 1; i < prefixLen; i++) {
+            first.append(random.nextInt(10));
+        }
+
+        int aLead = random.nextInt(9);
+        int minB = Math.max(1, aLead);
+        int bLead = random.nextInt(10 - minB) + minB;
+        first.append(aLead);
+        second.append(bLead);
+
+        boolean easy = (firstInit + bLead) % 2 == 0;
+        int easyIndex = easy ? random.nextInt(commonLen - 1) : -1;
+
+        for (int i = 0; i < commonLen - 1; i++) {
+            int a = random.nextInt(9);
+            int b;
+            if (i == easyIndex) {
+                b = random.nextInt(a + 1);
+            } else {
+                b = random.nextInt(10 - a) + a;
+            }
+            if (i == commonLen - 2 && a == b) {
+                b = a + 1 + random.nextInt(9 - b);
+            }
             first.append(a);
             second.append(b);
         }

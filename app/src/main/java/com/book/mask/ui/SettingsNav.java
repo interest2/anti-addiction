@@ -2,6 +2,7 @@ package com.book.mask.ui;
 
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.BitmapFactory;
@@ -33,6 +34,7 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.book.mask.R;
+import com.book.mask.challenge.common.ChallengeQuestionProvider;
 import com.book.mask.personalize.BackupManager;
 import com.book.mask.personalize.RelaxManager;
 import com.book.mask.config.Share;
@@ -46,6 +48,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 public class SettingsNav extends Fragment {
     private static final String TAG = "SettingsNav";
@@ -361,11 +364,16 @@ public class SettingsNav extends Fragment {
 
         BackupManager backupManager = new BackupManager(requireContext());
         if (backupManager.wouldLoosenCommittedSchedule(json)) {
+            Context appContext = requireContext().getApplicationContext();
+            Supplier<String> questionSupplier =
+                    () -> ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(appContext);
             MathChallengeDialog.show(
                     requireContext(),
                     getViewLifecycleOwner(),
                     "导入备份验证",
                     "🔢 该备份会减少防沉迷时间或放宽近期管控，答对后导入",
+                    questionSupplier,
+                    questionSupplier,
                     () -> performBackupImport(backupManager, json),
                     null);
             return;

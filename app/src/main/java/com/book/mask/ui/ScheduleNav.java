@@ -1,6 +1,7 @@
 package com.book.mask.ui;
 
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -25,6 +26,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.book.mask.R;
+import com.book.mask.challenge.common.ChallengeQuestionProvider;
 import com.book.mask.floating.FloatService;
 import com.book.mask.personalize.LeisureTimeManager;
 import com.book.mask.personalize.RelaxManager;
@@ -40,14 +42,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * 「模式」导航页。
  *
  * <p>两个模式始终可见，只有实际采用的模式显示「当前模式」。勾选框表示时段是否被选用，
  * 只有指定时段模式启用后才参与管控。
- * 同时选用的时段不允许在整周时间轴上重叠；未勾选的备用时段允许重叠保存，勾选重叠时段时弹窗确认后自动关闭冲突时段。
- * 首次启用指定时段免验证；后续减少防沉迷总时长或放宽 24 小时内管控须立即答对 1 道最高难度算术题。
+ * 同时选用的多个时段允许重叠，实际管控范围按并集生效（仅禁止保存起止时间与重复星期完全相同的时段）。
+ * 首次启用指定时段免验证；后续减少防沉迷总时长或放宽 24 小时内管控须立即答对 1 道算术题（在用户自定义难度与 APP 预设默认难度的更难者基础上再调高一档）。
  */
 public class ScheduleNav extends Fragment {
 
@@ -249,12 +252,6 @@ public class ScheduleNav extends Fragment {
     }
 
     private void enableCustomMode(ScheduleConfig committed) {
-        ScheduleRule[] conflictPair = ScheduleManager.findFirstOverlappingEnabledRulePair(
-                committed.getRules());
-        if (conflictPair != null) {
-            showOverlapConflictDialog(conflictPair[1], conflictPair[0]);
-            return;
-        }
         submitConfig(
                 new ScheduleConfig(true, copyRules(committed.getRules())),
                 "已启用指定时段",
@@ -487,70 +484,20 @@ public class ScheduleNav extends Fragment {
             renderAll();
             return;
         }
-        if (isChecked) {
-            ScheduleRule target = candidateRules.get(index);
-            List<ScheduleRule> conflicts = ScheduleManager.findOverlappingEnabledRules(
-                    candidateRules, target, index);
-            if (!conflicts.isEmpty()) {
-                renderAll();
-                showOverlapConfirmDialog(conflicts, () -> applyRuleToggle(index, true, true));
-                return;
-            }
-        }
-        applyRuleToggle(index, isChecked, false);
-    }
-
-    private void applyRuleToggle(int index, boolean isChecked, boolean autoDisableConflicts) {
-        ScheduleConfig committed = scheduleManager.getCommittedConfig();
-        List<ScheduleRule> candidateRules = copyRules(committed.getRules());
-        if (index < 0 || index >= candidateRules.size()) {
-            renderAll();
-            return;
-        }
         candidateRules.get(index).setEnabled(isChecked);
-        int autoDisabled = 0;
-        if (isChecked && autoDisableConflicts) {
-            autoDisabled = ScheduleManager.disableOverlappingEnabledRules(candidateRules, index);
-        }
         boolean targetModeEnabled = committed.isScheduleModeEnabled();
         ScheduleConfig candidateConfig = new ScheduleConfig(targetModeEnabled, candidateRules);
         String message;
         if (targetModeEnabled && !candidateConfig.hasEffectiveSchedule()) {
             message = "未选用时段，已切回全天管控";
         } else if (isChecked && !targetModeEnabled) {
-            message = autoDisabled > 0
-                    ? "已切换勾选，启用指定时段后生效"
-                    : "已勾选，启用指定时段后生效";
+            message = "已勾选，启用指定时段后生效";
         } else if (isChecked && !committed.hasEffectiveSchedule()) {
             message = "已启用指定时段";
-        } else if (autoDisabled > 0) {
-            message = "已切换时段，冲突时段已自动关闭";
         } else {
             message = isChecked ? "已选用时段" : "已取消勾选";
         }
         submitConfig(candidateConfig, message, this::renderAll);
-    }
-
-    private void showOverlapConfirmDialog(List<ScheduleRule> conflicts, Runnable onConfirm) {
-        ScheduleRule first = conflicts.get(0);
-        String firstLabel = first.formatTimeRange() + "（" + first.formatDaysSummary() + "）";
-        String message = conflicts.size() == 1
-                ? "与「" + firstLabel + "」存在重叠，继续勾选将自动关闭该时段。"
-                : "与「" + firstLabel + "」等 " + conflicts.size() + " 个时段存在重叠，继续勾选将自动关闭冲突时段。";
-        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
-                .setMessage(message)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("继续勾选", (dialog, which) -> onConfirm.run());
-        DialogHeaderHelper.createClosable(builder, "时段重叠").show();
-    }
-
-    private void showOverlapConflictDialog(ScheduleRule first, ScheduleRule second) {
-        String message = "「" + first.formatTimeRange() + "（" + first.formatDaysSummary() + "）」与「"
-                + second.formatTimeRange() + "（" + second.formatDaysSummary() + "）」重叠，请先取消勾选或调整时段。";
-        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
-                .setMessage(message)
-                .setPositiveButton("知道了", null);
-        DialogHeaderHelper.createClosable(builder, "时段重叠无法启用").show();
     }
 
     private void deleteRuleAt(int index) {
@@ -583,16 +530,19 @@ public class ScheduleNav extends Fragment {
 
         setupHourPicker(npStartHour);
         setupMinutePicker(npStartMinute);
-        setupHourPicker(npEndHour);
-        setupMinutePicker(npEndMinute);
+        setupEndHourPicker(npEndHour);
+        npEndMinute.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS);
 
         setPickerTime(npStartHour, npStartMinute, editingRule.getStartMinuteOfDay());
-        setPickerTime(npEndHour, npEndMinute, editingRule.getEndMinuteOfDay());
+        int[] endParts = splitEndMinuteOfDay(editingRule.getEndMinuteOfDay());
+        final int[] preferredEndMinute = new int[]{endParts[1]};
+        npEndHour.setValue(endParts[0]);
+        applyEndMinutePickerForHour(npEndMinute, endParts[0], preferredEndMinute[0]);
 
         final TextView[] dayChips = new TextView[7];
         Runnable syncLabels = () -> {
             int startMin = npStartHour.getValue() * 60 + npStartMinute.getValue() * MINUTE_STEP;
-            int endMin = npEndHour.getValue() * 60 + npEndMinute.getValue() * MINUTE_STEP;
+            int endMin = computeEndMinuteOfDay(npEndHour.getValue(), npEndMinute.getValue());
             editingRule.setStartMinuteOfDay(startMin);
             editingRule.setEndMinuteOfDay(endMin);
 
@@ -610,8 +560,16 @@ public class ScheduleNav extends Fragment {
         };
         npStartHour.setOnValueChangedListener(pickerListener);
         npStartMinute.setOnValueChangedListener(pickerListener);
-        npEndHour.setOnValueChangedListener(pickerListener);
-        npEndMinute.setOnValueChangedListener(pickerListener);
+        npEndHour.setOnValueChangedListener((picker, oldVal, newVal) -> {
+            applyEndMinutePickerForHour(npEndMinute, newVal, preferredEndMinute[0]);
+            tvError.setVisibility(View.GONE);
+            syncLabels.run();
+        });
+        npEndMinute.setOnValueChangedListener((picker, oldVal, newVal) -> {
+            preferredEndMinute[0] = endMinuteIndexToValue(npEndHour.getValue(), newVal);
+            tvError.setVisibility(View.GONE);
+            syncLabels.run();
+        });
 
         for (int i = 0; i < 7; i++) {
             final int dayIndex = i;
@@ -674,26 +632,6 @@ public class ScheduleNav extends Fragment {
                 tvError.setVisibility(View.VISIBLE);
                 return;
             }
-            boolean savedAsDisabledDueToOverlap = false;
-            if (replaceIndex >= 0 && editingRule.isEnabled()) {
-                ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
-                        currentRules, editingRule, replaceIndex);
-                if (conflict != null) {
-                    tvError.setText("与已选用的「"
-                            + conflict.formatTimeRange()
-                            + "（" + conflict.formatDaysSummary()
-                            + "）」时间重叠，请先取消勾选或调整时间/重复日期");
-                    tvError.setVisibility(View.VISIBLE);
-                    return;
-                }
-            } else if (replaceIndex < 0) {
-                ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(
-                        currentRules, editingRule, -1);
-                if (conflict != null) {
-                    editingRule.setEnabled(false);
-                    savedAsDisabledDueToOverlap = true;
-                }
-            }
             boolean wasEmpty = currentRules.isEmpty();
             List<ScheduleRule> candidateRules = copyRules(currentRules);
             if (replaceIndex >= 0 && replaceIndex < candidateRules.size()) {
@@ -705,12 +643,10 @@ public class ScheduleNav extends Fragment {
             boolean targetModeEnabled;
             String message;
             Runnable cancelCallback = this::renderAll;
-            if (savedAsDisabledDueToOverlap) {
-                targetModeEnabled = committed.isScheduleModeEnabled();
-                message = "已添加时段（与已选时段重叠，暂未启用）";
-            } else if (committed.isScheduleModeEnabled()) {
+            String actionLabel = replaceIndex >= 0 ? "已更新时段" : "已添加时段";
+            if (committed.isScheduleModeEnabled()) {
                 targetModeEnabled = true;
-                message = replaceIndex >= 0 ? "已更新时段" : "已添加时段";
+                message = actionLabel;
             } else if (wasEmpty) {
                 targetModeEnabled = true;
                 message = "已启用指定时段";
@@ -720,9 +656,7 @@ public class ScheduleNav extends Fragment {
                 };
             } else {
                 targetModeEnabled = false;
-                message = replaceIndex >= 0
-                        ? "已更新时段（启用指定时段后生效）"
-                        : "已添加时段（启用指定时段后生效）";
+                message = actionLabel + "（启用指定时段后生效）";
             }
 
             dialog.dismiss();
@@ -759,12 +693,104 @@ public class ScheduleNav extends Fragment {
         picker.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS);
     }
 
+    private void setupEndHourPicker(NumberPicker picker) {
+        picker.setMinValue(0);
+        picker.setMaxValue(24);
+        picker.setDisplayedValues(twoDigitLabels(0, 24, 1));
+        picker.setWrapSelectorWheel(true);
+        picker.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS);
+    }
+
     private void setupMinutePicker(NumberPicker picker) {
         picker.setMinValue(0);
         picker.setMaxValue(59 / MINUTE_STEP);
         picker.setDisplayedValues(twoDigitLabels(0, 55, MINUTE_STEP));
         picker.setWrapSelectorWheel(true);
         picker.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS);
+    }
+
+    private void applyEndMinutePickerForHour(NumberPicker picker, int endHour, int preferredMinute) {
+        String[] labels = endMinuteLabelsForHour(endHour);
+        int targetIndex = endMinuteValueToIndex(endHour, preferredMinute);
+        int newMax = labels.length - 1;
+        String[] currentLabels = picker.getDisplayedValues();
+        if (currentLabels == null || currentLabels.length != labels.length) {
+            picker.setDisplayedValues(null);
+            if (picker.getValue() > newMax) {
+                picker.setValue(targetIndex);
+            }
+            picker.setMinValue(0);
+            picker.setMaxValue(newMax);
+            picker.setDisplayedValues(labels);
+            picker.setWrapSelectorWheel(labels.length > 1);
+        }
+        if (picker.getValue() != targetIndex) {
+            picker.setValue(targetIndex);
+        }
+    }
+
+    static String[] endMinuteLabelsForHour(int endHour) {
+        if (endHour >= 24) {
+            return twoDigitLabels(0, 0, MINUTE_STEP);
+        }
+        if (endHour <= 0) {
+            return twoDigitLabels(MINUTE_STEP, 55, MINUTE_STEP);
+        }
+        return twoDigitLabels(0, 55, MINUTE_STEP);
+    }
+
+    static int clampEndMinuteForHour(int endHour, int preferredMinute) {
+        int snapped = Math.max(0, Math.min(55,
+                Math.round(preferredMinute / (float) MINUTE_STEP) * MINUTE_STEP));
+        if (endHour >= 24) {
+            return 0;
+        }
+        if (endHour <= 0) {
+            return Math.max(MINUTE_STEP, snapped);
+        }
+        return snapped;
+    }
+
+    static int endMinuteValueToIndex(int endHour, int preferredMinute) {
+        int clamped = clampEndMinuteForHour(endHour, preferredMinute);
+        if (endHour >= 24) {
+            return 0;
+        }
+        if (endHour <= 0) {
+            return (clamped / MINUTE_STEP) - 1;
+        }
+        return clamped / MINUTE_STEP;
+    }
+
+    static int endMinuteIndexToValue(int endHour, int pickerIndex) {
+        if (endHour >= 24) {
+            return 0;
+        }
+        if (endHour <= 0) {
+            return Math.max(MINUTE_STEP, Math.min(55, (pickerIndex + 1) * MINUTE_STEP));
+        }
+        return Math.max(0, Math.min(55, pickerIndex * MINUTE_STEP));
+    }
+
+    static int computeEndMinuteOfDay(int endHour, int pickerIndex) {
+        if (endHour >= 24) {
+            return ScheduleRule.MINUTES_PER_DAY;
+        }
+        int safeHour = Math.max(0, Math.min(23, endHour));
+        return safeHour * 60 + endMinuteIndexToValue(safeHour, pickerIndex);
+    }
+
+    static int[] splitEndMinuteOfDay(int endMinuteOfDay) {
+        if (endMinuteOfDay == 0 || endMinuteOfDay >= ScheduleRule.MINUTES_PER_DAY) {
+            return new int[]{24, 0};
+        }
+        int snappedTotal = Math.max(MINUTE_STEP, Math.min(
+                ScheduleRule.MINUTES_PER_DAY,
+                Math.round(endMinuteOfDay / (float) MINUTE_STEP) * MINUTE_STEP));
+        if (snappedTotal >= ScheduleRule.MINUTES_PER_DAY) {
+            return new int[]{24, 0};
+        }
+        return new int[]{snappedTotal / 60, snappedTotal % 60};
     }
 
     private void setPickerTime(NumberPicker hourPicker, NumberPicker minutePicker, int minuteOfDay) {
@@ -827,11 +853,16 @@ public class ScheduleNav extends Fragment {
         long now = System.currentTimeMillis();
         boolean isLoosening = ScheduleManager.isLooseningChange(committed, candidate, now);
         if (isLoosening) {
+            Context appContext = requireContext().getApplicationContext();
+            Supplier<String> questionSupplier =
+                    () -> ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(appContext);
             MathChallengeDialog.show(
                     requireContext(),
                     getViewLifecycleOwner(),
                     "修改时段验证",
                     "🔢 缩减管控时长需答题",
+                    questionSupplier,
+                    questionSupplier,
                     () -> applyCommit(candidate, successMessage),
                     () -> {
                         if (!isAdded() || getView() == null) {

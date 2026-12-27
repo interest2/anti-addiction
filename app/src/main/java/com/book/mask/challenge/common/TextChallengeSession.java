@@ -11,9 +11,7 @@ import android.view.WindowManager;
 import com.book.mask.config.ChallengeType;
 import com.book.mask.constant.Const;
 import com.book.mask.personalize.AnswerOverviewRecord;
-import com.book.mask.personalize.AnswerOverviewStore;
-import com.book.mask.personalize.ChallengeRecord;
-import com.book.mask.personalize.ChallengeRecordStore;
+import com.book.mask.personalize.AnswerRecordRecorder;
 
 
 /**
@@ -226,31 +224,16 @@ final class TextChallengeSession implements ChallengeSession {
 
     /**
      * 落地一条答题记录（算术 / 推理 / 混合），供「答题记录」展示；
-     * 详情存 {@link ChallengeRecordStore}，概况存 {@link AnswerOverviewStore}，二者都带实际题型供按题型分组。
+     * 详情与概况由 {@link AnswerRecordRecorder} 统一写入，二者都带实际题型供按题型分组。
      */
     private void recordAnswer(String userAnswer, boolean passed) {
-        try {
-            ChallengeRecord record = new ChallengeRecord();
-            long now = System.currentTimeMillis();
-            record.timestamp = now;
-            record.question = currentQuestion == null ? "" : currentQuestion;
-            record.userAnswer = userAnswer == null ? "" : userAnswer;
-            record.correctAnswer = currentAnswer == null ? "" : currentAnswer;
-            record.passed = passed;
-            record.elapsedSeconds = (int) computeElapsedSeconds();
-            String recordType = overviewTypeOf(currentType);
-            record.type = recordType;
-            new ChallengeRecordStore().addRecord(record);
-            AnswerOverviewRecord overview = new AnswerOverviewRecord();
-            overview.type = recordType;
-            overview.timestamp = now;
-            overview.elapsedSeconds = record.elapsedSeconds;
-            overview.passed = passed;
-            new AnswerOverviewStore().addRecord(overview);
-            Log.d(TAG, "已保存答题记录, 答对=" + passed + ", 耗时=" + record.elapsedSeconds);
-        } catch (Exception e) {
-            Log.e(TAG, "保存答题记录失败", e);
-        }
+        AnswerRecordRecorder.record(
+                overviewTypeOf(currentType),
+                currentQuestion,
+                userAnswer,
+                currentAnswer,
+                passed,
+                questionStartElapsedMs);
     }
 
     private static String overviewTypeOf(ChallengeType type) {
@@ -261,13 +244,6 @@ final class TextChallengeSession implements ChallengeSession {
             return AnswerOverviewRecord.TYPE_MIXED;
         }
         return AnswerOverviewRecord.TYPE_REASONING;
-    }
-
-    private long computeElapsedSeconds() {
-        if (questionStartElapsedMs == 0) {
-            return 0;
-        }
-        return Math.max(0L, (SystemClock.elapsedRealtime() - questionStartElapsedMs) / 1000L);
     }
 
     /** 记录当前题目的开始作答时刻，供最短作答等待与答题记录耗时使用（悬浮窗不展示计时）。 */

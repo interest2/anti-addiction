@@ -70,7 +70,10 @@ public class MainActivity extends AppCompatActivity implements DialogOutsideDism
     private boolean autoOverlayGuided = false;
     private boolean autoAccessibilityGuided = false;
     private final Handler themeSyncHandler = new Handler(Looper.getMainLooper());
-    private final Runnable delayedThemeSync = () -> AppThemeManager.applyNightMode(this);
+    private final Runnable delayedThemeSync = () -> {
+        AppThemeManager.applyNightMode(this);
+        applySystemBarAppearance();
+    };
     private final DialogOutsideDismissCoordinator dialogOutsideDismissCoordinator =
             new DialogOutsideDismissCoordinator();
     private PowerSaveModeDetector.Subscription powerSaveSubscription;
@@ -472,6 +475,8 @@ public class MainActivity extends AppCompatActivity implements DialogOutsideDism
                 controller.setAppearanceLightNavigationBars(!lightIcons);
             }
         }
+        DialogAutoDismissController.syncHostTaskDescriptionBackground(
+                this, ContextCompat.getColor(this, R.color.bg_page));
     }
 
     @Override
@@ -522,6 +527,15 @@ public class MainActivity extends AppCompatActivity implements DialogOutsideDism
         
         // 检测当前时间是否处于晚间宽松额度收敛窗口（20:00 ~ 次日 03:00）
         checkTimeAndPerformAction();
+        DialogAutoDismissController.onHostActivityForegroundReady(this);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            DialogAutoDismissController.onHostActivityForegroundReady(this);
+        }
     }
 
     @Override

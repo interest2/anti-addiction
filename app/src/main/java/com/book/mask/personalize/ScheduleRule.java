@@ -10,8 +10,11 @@ import java.util.UUID;
 /**
  * 单条防沉迷生效时段规则。
  *
- * <p>当 {@code endMinuteOfDay <= startMinuteOfDay} 时表示结束时间落在次日
- * （例如 22:30 - 次日 02:00；起止相同时如 00:00 - 次日 00:00 或 09:00 - 次日 09:00 表示连续 24 小时），
+ * <p>{@code startMinuteOfDay} 取值范围为 {@code [0, 1439]}（00:00 ~ 23:59），
+ * {@code endMinuteOfDay} 取值范围为 {@code [1, 1440]}（00:01 ~ 24:00；历史值 {@code 0} 自动归一为 {@code 1440}）。
+ * 当日全天表示为 {@code 00:00 - 24:00}（不跨次日）；
+ * 当 {@code endMinuteOfDay <= startMinuteOfDay} 时表示结束时间落在次日
+ * （例如 22:30 - 次日 02:00；非零点起止相同时如 09:00 - 次日 09:00 表示跨日连续 24 小时），
  * 归属于开始当天：若勾选周五，则周五 22:30 至周六 02:00（或周五 09:00 至周六 09:00）均生效。
  */
 public class ScheduleRule {
@@ -55,8 +58,8 @@ public class ScheduleRule {
                         int daysOfWeekMask,
                         boolean enabled) {
         this.id = (id == null || id.trim().isEmpty()) ? UUID.randomUUID().toString() : id;
-        this.startMinuteOfDay = clampMinuteOfDay(startMinuteOfDay);
-        this.endMinuteOfDay = clampMinuteOfDay(endMinuteOfDay);
+        this.startMinuteOfDay = clampStartMinuteOfDay(startMinuteOfDay);
+        this.endMinuteOfDay = clampEndMinuteOfDay(endMinuteOfDay);
         this.daysOfWeekMask = daysOfWeekMask & DAYS_ALL;
         this.enabled = enabled;
     }
@@ -84,7 +87,7 @@ public class ScheduleRule {
     }
 
     public void setStartMinuteOfDay(int startMinuteOfDay) {
-        this.startMinuteOfDay = clampMinuteOfDay(startMinuteOfDay);
+        this.startMinuteOfDay = clampStartMinuteOfDay(startMinuteOfDay);
     }
 
     public int getEndMinuteOfDay() {
@@ -92,7 +95,7 @@ public class ScheduleRule {
     }
 
     public void setEndMinuteOfDay(int endMinuteOfDay) {
-        this.endMinuteOfDay = clampMinuteOfDay(endMinuteOfDay);
+        this.endMinuteOfDay = clampEndMinuteOfDay(endMinuteOfDay);
     }
 
     public int getDaysOfWeekMask() {
@@ -136,8 +139,8 @@ public class ScheduleRule {
     public boolean isValid() {
         return startMinuteOfDay >= 0
                 && startMinuteOfDay < MINUTES_PER_DAY
-                && endMinuteOfDay >= 0
-                && endMinuteOfDay < MINUTES_PER_DAY
+                && endMinuteOfDay > 0
+                && endMinuteOfDay <= MINUTES_PER_DAY
                 && getDurationMinutes() >= MIN_DURATION_MINUTES
                 && hasAnyDaySelected();
     }
@@ -156,42 +159,41 @@ public class ScheduleRule {
         if (mask == DAYS_ALL) {
             return "每天";
         }
-        if (mask == DAYS_WORKDAYS) {
-            return "工作日";
-        }
         if (mask == DAYS_WEEKEND) {
             return "周末";
         }
         if (mask == 0) {
             return "未选日期";
         }
-        // 连续 3 天及以上（如周一至周六）用简洁区间文案展示
-        int first = -1;
-        int last = -1;
-        int count = 0;
-        for (int i = 0; i < DAY_LABELS.length; i++) {
-            if ((mask & (1 << i)) != 0) {
-                if (first == -1) {
-                    first = i;
+        List<String> parts = new ArrayList<>();
+        int i = 0;
+        while (i < DAY_LABELS.length) {
+            if ((mask & (1 << i)) == 0) {
+                i++;
+                continue;
+            }
+            int start = i;
+            while (i + 1 < DAY_LABELS.length && (mask & (1 << (i + 1))) != 0) {
+                i++;
+            }
+            int end = i;
+            int len = end - start + 1;
+            if (start == 5 && end == 6) {
+                parts.add("周末");
+            } else if (len >= 3) {
+                parts.add(DAY_LABELS[start] + "至" + DAY_LABELS[end]);
+            } else {
+                for (int d = start; d <= end; d++) {
+                    parts.add(DAY_LABELS[d]);
                 }
-                last = i;
-                count++;
             }
+            i++;
         }
-        if (count >= 3 && (last - first + 1) == count) {
-            return DAY_LABELS[first] + "至" + DAY_LABELS[last];
-        }
-        List<String> selected = new ArrayList<>();
-        for (int i = 0; i < DAY_LABELS.length; i++) {
-            if ((mask & (1 << i)) != 0) {
-                selected.add(DAY_LABELS[i]);
-            }
-        }
-        return String.join("、", selected);
+        return String.join("、", parts);
     }
 
     public static String formatTime(int minuteOfDay) {
-        int clamped = clampMinuteOfDay(minuteOfDay);
+        int clamped = Math.max(0, Math.min(MINUTES_PER_DAY, minuteOfDay));
         return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60);
     }
 
@@ -223,12 +225,25 @@ public class ScheduleRule {
         }
     }
 
-    private static int clampMinuteOfDay(int minuteOfDay) {
+    private static int clampStartMinuteOfDay(int minuteOfDay) {
         if (minuteOfDay < 0) {
             return 0;
         }
         if (minuteOfDay >= MINUTES_PER_DAY) {
             return MINUTES_PER_DAY - 1;
+        }
+        return minuteOfDay;
+    }
+
+    private static int clampEndMinuteOfDay(int minuteOfDay) {
+        if (minuteOfDay == 0) {
+            return MINUTES_PER_DAY;
+        }
+        if (minuteOfDay < 0) {
+            return 1;
+        }
+        if (minuteOfDay > MINUTES_PER_DAY) {
+            return MINUTES_PER_DAY;
         }
         return minuteOfDay;
     }

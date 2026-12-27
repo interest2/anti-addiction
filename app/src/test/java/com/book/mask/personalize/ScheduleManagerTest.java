@@ -2,8 +2,6 @@ package com.book.mask.personalize;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -102,60 +100,6 @@ public class ScheduleManagerTest {
     }
 
     @Test
-    public void doRulesOverlap_detectsCrossMidnightAndWeekdayOverlaps() {
-        // 图 1 场景：周二至周日 18:00-09:00 与 周一至周六 17:00-08:00
-        ScheduleRule tueToSunEvening = new ScheduleRule("r1", 18 * 60, 9 * 60, DAYS_TUE_TO_SUN, true);
-        ScheduleRule monToSatEvening = new ScheduleRule("r2", 17 * 60, 8 * 60, ScheduleRule.DAYS_MON_TO_SAT, true);
-        assertTrue(ScheduleManager.doRulesOverlap(tueToSunEvening, monToSatEvening));
-
-        // 工作日夜间 vs 周末夜间（无交集）
-        ScheduleRule workdayNight = new ScheduleRule("r3", 22 * 60, 8 * 60, ScheduleRule.DAYS_WORKDAYS, true);
-        ScheduleRule weekendNight = new ScheduleRule("r4", 23 * 60, 9 * 60, ScheduleRule.DAYS_WEEKEND, true);
-        assertFalse(ScheduleManager.doRulesOverlap(workdayNight, weekendNight));
-
-        // 周五跨零点至周六 08:00 vs 周六 08:00-12:00（半开区间边界相接不重叠）
-        ScheduleRule fridayNight = new ScheduleRule("r5", 22 * 60, 8 * 60, ScheduleRule.DAY_FRIDAY, true);
-        ScheduleRule saturdayMorningAdjacent = new ScheduleRule("r6", 8 * 60, 12 * 60, ScheduleRule.DAY_SATURDAY, true);
-        ScheduleRule saturdayMorningOverlap = new ScheduleRule("r7", 7 * 60 + 30, 12 * 60, ScheduleRule.DAY_SATURDAY, true);
-        assertFalse(ScheduleManager.doRulesOverlap(fridayNight, saturdayMorningAdjacent));
-        assertTrue(ScheduleManager.doRulesOverlap(fridayNight, saturdayMorningOverlap));
-
-        // 同日首尾相接不重叠
-        ScheduleRule morning = new ScheduleRule("r8", 8 * 60, 12 * 60, ScheduleRule.DAYS_WORKDAYS, true);
-        ScheduleRule afternoon = new ScheduleRule("r9", 12 * 60, 18 * 60, ScheduleRule.DAYS_WORKDAYS, true);
-        assertFalse(ScheduleManager.doRulesOverlap(morning, afternoon));
-    }
-
-    @Test
-    public void findOverlappingEnabledRules_respectsEnabledState() {
-        ScheduleRule enabledEvening = new ScheduleRule("r1", 18 * 60, 9 * 60, DAYS_TUE_TO_SUN, true);
-        ScheduleRule disabledOverlap = new ScheduleRule("r2", 17 * 60, 8 * 60, ScheduleRule.DAYS_MON_TO_SAT, false);
-        ScheduleRule enabledMidday = new ScheduleRule("r3", 12 * 60, 14 * 60, ScheduleRule.DAYS_ALL, true);
-        List<ScheduleRule> rules = Arrays.asList(enabledEvening, disabledOverlap, enabledMidday);
-
-        // 已关闭的规则不阻塞查找（仅与 disabledOverlap 重叠的周一 17:00-18:00 返回 null），忽略自身也不阻塞
-        ScheduleRule overlapsOnlyDisabled = new ScheduleRule("r0", 17 * 60, 18 * 60, ScheduleRule.DAY_MONDAY, true);
-        assertNull(ScheduleManager.findFirstOverlappingEnabledRule(rules, overlapsOnlyDisabled, -1));
-        assertNull(ScheduleManager.findFirstOverlappingEnabledRule(rules, enabledEvening, 0));
-
-        // 与已开启规则重叠的候选会被找到
-        ScheduleRule candidate = new ScheduleRule("r4", 19 * 60, 21 * 60, ScheduleRule.DAY_WEDNESDAY, true);
-        ScheduleRule conflict = ScheduleManager.findFirstOverlappingEnabledRule(rules, candidate, -1);
-        assertNotNull(conflict);
-        assertEquals("r1", conflict.getId());
-
-        // 重叠规则处于关闭状态时，不存在互相重叠的已开启规则对
-        assertNull(ScheduleManager.findFirstOverlappingEnabledRulePair(rules));
-
-        // 重叠规则也开启后，应检测到 r1 与 r2 冲突
-        disabledOverlap.setEnabled(true);
-        ScheduleRule[] conflictPair = ScheduleManager.findFirstOverlappingEnabledRulePair(rules);
-        assertNotNull(conflictPair);
-        assertEquals("r1", conflictPair[0].getId());
-        assertEquals("r2", conflictPair[1].getId());
-    }
-
-    @Test
     public void suggestDefaultDaysMask_prefersUncoveredWeekdays() {
         assertEquals(ScheduleRule.DAYS_MON_TO_SAT,
                 ScheduleManager.suggestDefaultDaysMask(Collections.emptyList()));
@@ -202,5 +146,181 @@ public class ScheduleManagerTest {
         ScheduleConfig oldConfig = new ScheduleConfig(true, existing);
         ScheduleConfig newConfig = new ScheduleConfig(true, fullReorder);
         assertFalse(ScheduleManager.isLooseningChange(oldConfig, newConfig, wednesdayNoon));
+    }
+
+    @Test
+    public void overlappingEnabledRules_addingAlreadyCoveredDayKeepsAllEnabledWithoutLoosening() {
+        ScheduleRule oldR1 = new ScheduleRule("r1", 0, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAYS_WORKDAYS | ScheduleRule.DAY_SUNDAY, true);
+        ScheduleRule oldR2 = new ScheduleRule("r2", 0, 11 * 60, ScheduleRule.DAY_SATURDAY, true);
+        ScheduleRule oldR3 = new ScheduleRule("r3", 18 * 60, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_SATURDAY, true);
+        ScheduleConfig oldConfig = new ScheduleConfig(true, Arrays.asList(oldR1, oldR2, oldR3));
+
+        ScheduleRule newR1 = new ScheduleRule("r1", 0, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAYS_WORKDAYS | ScheduleRule.DAY_SUNDAY, true);
+        ScheduleRule newR2 = new ScheduleRule("r2", 0, 11 * 60, ScheduleRule.DAY_SATURDAY, true);
+        ScheduleRule newR3 = new ScheduleRule("r3", 18 * 60, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_SATURDAY | ScheduleRule.DAY_SUNDAY, true);
+        ScheduleConfig newConfig = new ScheduleConfig(true, Arrays.asList(newR1, newR2, newR3));
+
+        assertTrue(newR1.isEnabled());
+        assertTrue(newR2.isEnabled());
+        assertTrue(newR3.isEnabled());
+        assertEquals(ScheduleManager.buildWeekBitSet(oldConfig),
+                ScheduleManager.buildWeekBitSet(newConfig));
+        assertEquals(9660, ScheduleManager.buildWeekBitSet(newConfig).cardinality());
+
+        long saturdayEvening = timeOfWeek(5, 20, 0);
+        long sundayNoon = timeOfWeek(6, 12, 28);
+        assertFalse(ScheduleManager.isLooseningChange(oldConfig, newConfig, saturdayEvening));
+        assertFalse(ScheduleManager.isLooseningChange(oldConfig, newConfig, sundayNoon));
+        assertEquals(1440, ScheduleManager.computeTodayScheduledMinutes(newConfig, sundayNoon));
+    }
+
+    @Test
+    public void overlappingEnabledRules_unionMergesDailyMinutesAndNextBoundary() {
+        ScheduleRule morning = new ScheduleRule("r1", 8 * 60, 14 * 60,
+                ScheduleRule.DAY_SATURDAY, true);
+        ScheduleRule afternoon = new ScheduleRule("r2", 12 * 60, 18 * 60,
+                ScheduleRule.DAY_SATURDAY, true);
+        ScheduleConfig config = new ScheduleConfig(true, Arrays.asList(morning, afternoon));
+
+        long saturdayMorning = timeOfWeek(5, 10, 0);
+        long saturdayEnd = timeOfWeek(5, 18, 0);
+        assertEquals(600, ScheduleManager.computeTodayScheduledMinutes(config, saturdayMorning));
+        assertEquals(saturdayEnd, ScheduleManager.computeNextBoundaryMillis(config, saturdayMorning));
+    }
+
+    @Test
+    public void overlappingEnabledRules_uncheckingRedundantRuleDoesNotLoosenWhileUniquePartStillLoosens() {
+        ScheduleRule full = new ScheduleRule("r1", 0, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAYS_WORKDAYS | ScheduleRule.DAY_SUNDAY, true);
+        ScheduleRule redundant = new ScheduleRule("r2", 18 * 60, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_SUNDAY, true);
+        ScheduleRule redundantOff = new ScheduleRule("r2", 18 * 60, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_SUNDAY, false);
+        long sundayEvening = timeOfWeek(6, 20, 0);
+        assertFalse(ScheduleManager.isLooseningChange(
+                new ScheduleConfig(true, Arrays.asList(full, redundant)),
+                new ScheduleConfig(true, Arrays.asList(full, redundantOff)),
+                sundayEvening));
+
+        ScheduleRule withUnique = new ScheduleRule("r3", 18 * 60, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_SATURDAY | ScheduleRule.DAY_SUNDAY, true);
+        ScheduleRule withUniqueOff = new ScheduleRule("r3", 18 * 60, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_SATURDAY | ScheduleRule.DAY_SUNDAY, false);
+        assertTrue(ScheduleManager.isLooseningChange(
+                new ScheduleConfig(true, Arrays.asList(full, withUnique)),
+                new ScheduleConfig(true, Arrays.asList(full, withUniqueOff)),
+                sundayEvening));
+    }
+
+    @Test
+    public void twentyFourHourEndTime_formatsWithoutNextDayAndValidatesDuration() {
+        ScheduleRule fullDay = new ScheduleRule("full", 0, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAYS_WORKDAYS, true);
+        assertTrue(fullDay.isValid());
+        assertFalse(fullDay.isCrossMidnight());
+        assertEquals(1440, fullDay.getDurationMinutes());
+        assertEquals("00:00 - 24:00", fullDay.formatTimeRange());
+
+        ScheduleRule eveningToMidnight = new ScheduleRule("eve", 18 * 60, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_SUNDAY, true);
+        assertTrue(eveningToMidnight.isValid());
+        assertFalse(eveningToMidnight.isCrossMidnight());
+        assertEquals(360, eveningToMidnight.getDurationMinutes());
+        assertEquals("18:00 - 24:00", eveningToMidnight.formatTimeRange());
+
+        ScheduleRule tooShort = new ScheduleRule("short", 23 * 60 + 50, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_MONDAY, true);
+        assertFalse(tooShort.isValid());
+
+        ScheduleRule exactMin = new ScheduleRule("min", 23 * 60 + 45, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_MONDAY, true);
+        assertTrue(exactMin.isValid());
+        assertEquals(15, exactMin.getDurationMinutes());
+    }
+
+    @Test
+    public void legacyZeroEndMinute_normalizesTo1440WithIdenticalBitSet() {
+        ScheduleRule fromConstructor = new ScheduleRule("c1", 0, 0, ScheduleRule.DAYS_MON_TO_SAT, true);
+        assertEquals(ScheduleRule.MINUTES_PER_DAY, fromConstructor.getEndMinuteOfDay());
+        assertFalse(fromConstructor.isCrossMidnight());
+        assertEquals("00:00 - 24:00", fromConstructor.formatTimeRange());
+
+        String legacyJson = "[{\"id\":\"legacy\",\"startMinuteOfDay\":1080,\"endMinuteOfDay\":0,"
+                + "\"daysOfWeekMask\":" + ScheduleRule.DAY_SUNDAY + ",\"enabled\":true}]";
+        List<ScheduleRule> parsed = ScheduleManager.parseRulesJson(legacyJson);
+        assertEquals(1, parsed.size());
+        ScheduleRule migrated = parsed.get(0);
+        assertEquals(ScheduleRule.MINUTES_PER_DAY, migrated.getEndMinuteOfDay());
+        assertEquals("18:00 - 24:00", migrated.formatTimeRange());
+
+        ScheduleRule explicit = new ScheduleRule("explicit", 1080, ScheduleRule.MINUTES_PER_DAY,
+                ScheduleRule.DAY_SUNDAY, true);
+        assertEquals(
+                ScheduleManager.buildRuleWeekBitSet(explicit),
+                ScheduleManager.buildRuleWeekBitSet(migrated));
+
+        long sundayNoon = timeOfWeek(6, 12, 0);
+        ScheduleConfig oldConfig = new ScheduleConfig(true, Collections.singletonList(migrated));
+        ScheduleConfig newConfig = new ScheduleConfig(true, Collections.singletonList(explicit));
+        assertFalse(ScheduleManager.isLooseningChange(oldConfig, newConfig, sundayNoon));
+        assertFalse(ScheduleManager.isTighteningChange(oldConfig, newConfig));
+    }
+
+    @Test
+    public void crossMidnightRules_keepNextDayFormatting() {
+        ScheduleRule overnight = new ScheduleRule("r1", 18 * 60, 9 * 60, ScheduleRule.DAYS_WORKDAYS, true);
+        assertTrue(overnight.isCrossMidnight());
+        assertEquals("18:00 - 次日 09:00", overnight.formatTimeRange());
+
+        ScheduleRule pastMidnight = new ScheduleRule("r2", 23 * 60 + 30, 5, ScheduleRule.DAY_FRIDAY, true);
+        assertTrue(pastMidnight.isCrossMidnight());
+        assertEquals("23:30 - 次日 00:05", pastMidnight.formatTimeRange());
+
+        ScheduleRule rolling24h = new ScheduleRule("r3", 9 * 60, 9 * 60, ScheduleRule.DAY_SATURDAY, true);
+        assertTrue(rolling24h.isCrossMidnight());
+        assertEquals(1440, rolling24h.getDurationMinutes());
+        assertEquals("09:00 - 次日 09:00", rolling24h.formatTimeRange());
+    }
+
+    @Test
+    public void formatDaysSummary_formatsWorkdaysWeekendRangesAndDiscreteDays() {
+        assertDaysSummary("未选日期", 0);
+        assertDaysSummary("每天", ScheduleRule.DAYS_ALL);
+        assertDaysSummary("周一至周五", ScheduleRule.DAYS_WORKDAYS);
+        assertDaysSummary("周末", ScheduleRule.DAYS_WEEKEND);
+        assertDaysSummary("周一至周五、周日", ScheduleRule.DAYS_WORKDAYS | ScheduleRule.DAY_SUNDAY);
+        assertDaysSummary("周一至周六", ScheduleRule.DAYS_MON_TO_SAT);
+        assertDaysSummary("周二至周日", DAYS_TUE_TO_SUN);
+        assertDaysSummary("周一至周四",
+                ScheduleRule.DAY_MONDAY | ScheduleRule.DAY_TUESDAY
+                        | ScheduleRule.DAY_WEDNESDAY | ScheduleRule.DAY_THURSDAY);
+        assertDaysSummary("周五至周日",
+                ScheduleRule.DAY_FRIDAY | ScheduleRule.DAY_SATURDAY | ScheduleRule.DAY_SUNDAY);
+        assertDaysSummary("周一至周四、周六",
+                ScheduleRule.DAY_MONDAY | ScheduleRule.DAY_TUESDAY
+                        | ScheduleRule.DAY_WEDNESDAY | ScheduleRule.DAY_THURSDAY
+                        | ScheduleRule.DAY_SATURDAY);
+        assertDaysSummary("周一至周四、周末",
+                ScheduleRule.DAY_MONDAY | ScheduleRule.DAY_TUESDAY
+                        | ScheduleRule.DAY_WEDNESDAY | ScheduleRule.DAY_THURSDAY
+                        | ScheduleRule.DAYS_WEEKEND);
+        assertDaysSummary("周一至周三、周五至周日",
+                ScheduleRule.DAY_MONDAY | ScheduleRule.DAY_TUESDAY | ScheduleRule.DAY_WEDNESDAY
+                        | ScheduleRule.DAY_FRIDAY | ScheduleRule.DAY_SATURDAY
+                        | ScheduleRule.DAY_SUNDAY);
+        assertDaysSummary("周一、周末", ScheduleRule.DAY_MONDAY | ScheduleRule.DAYS_WEEKEND);
+        assertDaysSummary("周一、周三、周五",
+                ScheduleRule.DAY_MONDAY | ScheduleRule.DAY_WEDNESDAY | ScheduleRule.DAY_FRIDAY);
+        assertDaysSummary("周一、周二", ScheduleRule.DAY_MONDAY | ScheduleRule.DAY_TUESDAY);
+        assertDaysSummary("周日", ScheduleRule.DAY_SUNDAY);
+    }
+
+    private static void assertDaysSummary(String expected, int daysMask) {
+        ScheduleRule rule = new ScheduleRule("test", 9 * 60, 18 * 60, daysMask, true);
+        assertEquals(expected, rule.formatDaysSummary());
     }
 }

@@ -124,6 +124,10 @@ public class ScheduleManager {
     }
 
     public int getTodayScheduledMinutes(ScheduleConfig config, long timeMillis) {
+        return computeTodayScheduledMinutes(config, timeMillis);
+    }
+
+    static int computeTodayScheduledMinutes(ScheduleConfig config, long timeMillis) {
         if (config == null || !config.hasEffectiveSchedule()) {
             return ScheduleRule.MINUTES_PER_DAY;
         }
@@ -161,8 +165,11 @@ public class ScheduleManager {
      * 全天模式、无启用时段或整周无状态翻转时返回 {@code -1L}。
      */
     public long getNextBoundaryMillis(long nowMillis) {
-        ScheduleConfig config = getCommittedConfig();
-        if (!config.hasEffectiveSchedule()) {
+        return computeNextBoundaryMillis(getCommittedConfig(), nowMillis);
+    }
+
+    static long computeNextBoundaryMillis(ScheduleConfig config, long nowMillis) {
+        if (config == null || !config.hasEffectiveSchedule()) {
             return -1L;
         }
         BitSet weekBits = buildWeekBitSet(config);
@@ -271,7 +278,7 @@ public class ScheduleManager {
                 int to = day * ScheduleRule.MINUTES_PER_DAY + endMin;
                 bits.set(from, to);
             } else {
-                // 结束在次日（含起止相同表示连续 24 小时）：归属开始当天，覆盖 [start, 24:00) 和次日 [00:00, end)
+                // 结束在次日（含非零点起止相同如 09:00 - 次日 09:00 表示跨日连续 24 小时）：归属开始当天，覆盖 [start, 24:00) 和次日 [00:00, end)
                 int dayStart = day * ScheduleRule.MINUTES_PER_DAY;
                 bits.set(dayStart + startMin, dayStart + ScheduleRule.MINUTES_PER_DAY);
                 int nextDay = (day + 1) % 7;
@@ -282,109 +289,6 @@ public class ScheduleManager {
             }
         }
         return bits;
-    }
-
-    /**
-     * 判断两条规则在整周半开分钟区间上是否存在交集（首尾相接或不同星期不视为重叠）。
-     */
-    public static boolean doRulesOverlap(ScheduleRule first, ScheduleRule second) {
-        if (first == null || second == null || !first.isValid() || !second.isValid()) {
-            return false;
-        }
-        return buildRuleWeekBitSet(first).intersects(buildRuleWeekBitSet(second));
-    }
-
-    /**
-     * 查找列表中除 {@code ignoreIndex} 外第一条与 {@code candidate} 重叠的已开启规则。
-     */
-    public static ScheduleRule findFirstOverlappingEnabledRule(List<ScheduleRule> rules,
-                                                               ScheduleRule candidate,
-                                                               int ignoreIndex) {
-        if (rules == null || candidate == null) {
-            return null;
-        }
-        for (int i = 0; i < rules.size(); i++) {
-            if (i == ignoreIndex) {
-                continue;
-            }
-            ScheduleRule existing = rules.get(i);
-            if (existing != null && existing.isEnabled() && doRulesOverlap(candidate, existing)) {
-                return existing;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * 查找列表中除 {@code ignoreIndex} 外所有与 {@code candidate} 重叠的已开启规则。
-     */
-    public static List<ScheduleRule> findOverlappingEnabledRules(List<ScheduleRule> rules,
-                                                                 ScheduleRule candidate,
-                                                                 int ignoreIndex) {
-        List<ScheduleRule> result = new ArrayList<>();
-        if (rules == null || candidate == null) {
-            return result;
-        }
-        for (int i = 0; i < rules.size(); i++) {
-            if (i == ignoreIndex) {
-                continue;
-            }
-            ScheduleRule existing = rules.get(i);
-            if (existing != null && existing.isEnabled() && doRulesOverlap(candidate, existing)) {
-                result.add(existing);
-            }
-        }
-        return result;
-    }
-
-    /**
-     * 保留 {@code keepEnabledIndex} 指向的规则开启，自动关闭列表中与之重叠的其他已开启规则。
-     *
-     * @return 自动关闭的规则数量
-     */
-    public static int disableOverlappingEnabledRules(List<ScheduleRule> rules, int keepEnabledIndex) {
-        if (rules == null || keepEnabledIndex < 0 || keepEnabledIndex >= rules.size()) {
-            return 0;
-        }
-        ScheduleRule target = rules.get(keepEnabledIndex);
-        if (target == null || !target.isValid()) {
-            return 0;
-        }
-        int disabledCount = 0;
-        for (int i = 0; i < rules.size(); i++) {
-            if (i == keepEnabledIndex) {
-                continue;
-            }
-            ScheduleRule existing = rules.get(i);
-            if (existing != null && existing.isEnabled() && doRulesOverlap(target, existing)) {
-                existing.setEnabled(false);
-                disabledCount++;
-            }
-        }
-        return disabledCount;
-    }
-
-    /**
-     * 查找列表中第一对互相重叠的已开启有效规则；无冲突时返回 {@code null}。
-     */
-    public static ScheduleRule[] findFirstOverlappingEnabledRulePair(List<ScheduleRule> rules) {
-        if (rules == null || rules.size() < 2) {
-            return null;
-        }
-        for (int i = 0; i < rules.size(); i++) {
-            ScheduleRule first = rules.get(i);
-            if (first == null || !first.isEnabled() || !first.isValid()) {
-                continue;
-            }
-            for (int j = i + 1; j < rules.size(); j++) {
-                ScheduleRule second = rules.get(j);
-                if (second != null && second.isEnabled() && second.isValid()
-                        && doRulesOverlap(first, second)) {
-                    return new ScheduleRule[]{first, second};
-                }
-            }
-        }
-        return null;
     }
 
     /**

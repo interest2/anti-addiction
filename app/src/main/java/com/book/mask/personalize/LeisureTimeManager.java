@@ -117,6 +117,14 @@ public class LeisureTimeManager {
         public int getRelaxedTotalLimit() {
             return relaxedTotalLimit;
         }
+
+        /** 当日是否因启用指定时段而缩减了免答题宽松版次数上限。 */
+        public boolean isRelaxedQuotaReduced() {
+            return scheduleModeEnabled
+                    && (relaxedTotalLimit < RELAXED_DAILY_TOTAL
+                            || relaxedLargeLimit < RELAXED_LARGE_DAILY_LIMIT
+                            || relaxedShortLimit < RELAXED_SHORT_DAILY_LIMIT);
+        }
     }
 
     /** 宽松版免答题余次行的展示信息（含晚间收敛与共享池任选说明）。 */
@@ -408,7 +416,7 @@ public class LeisureTimeManager {
         return computeDailyQuota(scheduleEnabled, minutes);
     }
 
-    static DailyLeisureQuota computeDailyQuota(boolean scheduleEnabled, int todayScheduledMinutes) {
+    public static DailyLeisureQuota computeDailyQuota(boolean scheduleEnabled, int todayScheduledMinutes) {
         if (!scheduleEnabled) {
             return new DailyLeisureQuota(
                     ScheduleRule.MINUTES_PER_DAY,
