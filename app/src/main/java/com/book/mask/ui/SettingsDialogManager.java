@@ -771,7 +771,7 @@ public class SettingsDialogManager {
 
     /**
      * 更新标题行右侧状态文案：
-     * - 进行中：显示倒计时（宽松版弹性计时同时展示窗口到期时刻）；
+     * - 进行中：宽松版窗口累计仅展示窗口到期时刻，其余模式显示倒计时；
      * - 待触发：显式显示「待触发」或「待触发 · 槽位名」。
      */
     private void updateLeisureCountdown(LeisureModeViews views) {
@@ -782,10 +782,8 @@ public class SettingsDialogManager {
             if (views.mode == LeisureTimeManager.LeisureMode.RELAXED) {
                 if (leisureTimeManager.getActiveRelaxedDurationMode()
                         == LeisureTimeManager.RelaxedDurationMode.WINDOW_ACCUMULATED) {
-                    String endText = DateUtils.formatHourMinute(
+                    text = buildRelaxedWindowExpiryText(
                             leisureTimeManager.getRelaxedActiveWindowEndMillis());
-                    text = "可用 " + DateUtils.formatRemainingTime(remainingMillis)
-                            + " · " + endText + "到期";
                 } else {
                     text = "剩余 " + DateUtils.formatRemainingTime(remainingMillis);
                 }
@@ -811,6 +809,11 @@ public class SettingsDialogManager {
             views.countdownText.setText(text);
         }
         views.countdownText.setVisibility(View.VISIBLE);
+    }
+
+    static String buildRelaxedWindowExpiryText(long windowEndMillis) {
+        String endText = DateUtils.formatHourMinute(windowEndMillis);
+        return endText.isEmpty() ? "" : endText + " 到期";
     }
 
     static String buildRelaxedCooldownMessage(long cooldownRemainingMillis) {

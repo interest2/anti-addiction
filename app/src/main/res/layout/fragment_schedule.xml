@@ -54,12 +54,12 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:minHeight="56dp"
+                android:minHeight="50dp"
                 android:orientation="horizontal"
                 android:paddingStart="20dp"
-                android:paddingTop="8dp"
+                android:paddingTop="6dp"
                 android:paddingEnd="18dp"
-                android:paddingBottom="8dp">
+                android:paddingBottom="6dp">
 
                 <TextView
                     android:layout_width="wrap_content"

@@ -258,10 +258,42 @@ public class GoalNav extends Fragment {
                 ? "默认"
                 : provider.getModel());
 
-        String strictReminder = appSettingsManager.getFloatingStrictReminder();
-        tvFloatingStrictReminderValue.setText(strictReminder.isEmpty()
-                ? Const.DEFAULT_STRICT_REMINDER
-                : strictReminder);
+        tvFloatingStrictReminderValue.setText(
+                formatStrictReminderPreview(appSettingsManager.getFloatingStrictReminder()));
+    }
+
+    static String formatStrictReminderPreview(@Nullable String strictReminder) {
+        if (strictReminder == null) {
+            return Const.DEFAULT_STRICT_REMINDER;
+        }
+        String firstLine = null;
+        String secondLine = null;
+        boolean hasMoreLines = false;
+        String[] lines = strictReminder.split("\\r\\n|\\n|\\r");
+        for (String rawLine : lines) {
+            String trimmed = rawLine.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (firstLine == null) {
+                firstLine = trimmed;
+            } else if (secondLine == null) {
+                secondLine = trimmed;
+            } else {
+                hasMoreLines = true;
+                break;
+            }
+        }
+        if (firstLine == null) {
+            return Const.DEFAULT_STRICT_REMINDER;
+        }
+        if (secondLine == null) {
+            return firstLine;
+        }
+        if (hasMoreLines && !secondLine.endsWith("…") && !secondLine.endsWith("...")) {
+            secondLine = secondLine + "…";
+        }
+        return firstLine + "\n" + secondLine;
     }
 
     private void bindGoalChip(TextView chip, String value, String placeholder) {
