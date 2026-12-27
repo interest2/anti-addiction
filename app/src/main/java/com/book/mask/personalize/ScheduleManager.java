@@ -24,7 +24,7 @@ public class ScheduleManager {
 
     private static final String TAG = "ScheduleManager";
 
-    public static final int MAX_RULES = 5;
+    public static final int MAX_RULES = 30;
     public static final int SHORT_SCHEDULE_MAX_MINUTES = 8 * 60;
     public static final int MEDIUM_SCHEDULE_MAX_MINUTES = 16 * 60;
     /** 放宽判定中的近期保护窗口（24 小时 = 1440 分钟）：窗口内任一受控分钟被移除仍视为放宽。 */

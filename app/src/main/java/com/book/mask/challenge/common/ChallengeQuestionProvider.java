@@ -80,11 +80,14 @@ public final class ChallengeQuestionProvider {
     }
 
     /**
-     * 指定时段相关验证算术题：先取「用户自定义难度」与「APP 预设默认难度」二者的更难者作为基准，
-     * 再在该基准上调高一档（加减法仅一个数增加 1 位，乘法仅较小乘数升 1 档，封顶不超过设置上限）。
+     * 指定时段相关验证算术题：统一固定难度（加减法的位数均为 6，乘法为 3 位数相乘），不受用户算术难度设置影响。
      */
-    public static String generateScheduleArithmeticQuestionText(Context context) {
-        return generateScheduleArithmeticQuestionText(new ChallengeSettingsManager(context));
+    public static String generateScheduleArithmeticQuestionText() {
+        return ArithmeticUtils.customArithmetic(
+                QuestionConst.ADD_LEN_SCHEDULE,
+                QuestionConst.SUB_LEN_SCHEDULE,
+                QuestionConst.MUL_FIRST_SCHEDULE,
+                QuestionConst.MUL_SECOND_SCHEDULE);
     }
 
     static String generateArithmeticQuestionText(ChallengeSettingsManager settingsManager) {
@@ -122,143 +125,6 @@ public final class ChallengeQuestionProvider {
         return generateDefaultArithmeticQuestionText();
     }
 
-    static String generateScheduleArithmeticQuestionText(ChallengeSettingsManager settingsManager) {
-        String difficultyMode = settingsManager.getMathDifficultyMode();
-        if (!"custom".equals(difficultyMode)) {
-            return generateScheduleArithmeticQuestionText(
-                    "default",
-                    QuestionConst.ADD_LEN_DEFAULT,
-                    QuestionConst.SUB_LEN_DEFAULT,
-                    QuestionConst.MUL_FIRST_LEN_DEFAULT,
-                    ArithmeticUtils.MultiplicationTier.UPPER_HALF,
-                    QuestionConst.MUL_SECOND_LEN_DEFAULT,
-                    ArithmeticUtils.MultiplicationTier.LOWER_HALF);
-        }
-        return generateScheduleArithmeticQuestionText(
-                difficultyMode,
-                settingsManager.getMathAdditionDigits(),
-                settingsManager.getMathSubtractionDigits(),
-                settingsManager.getMathMultiplicationMultiplierDigits(),
-                settingsManager.getMathMultiplicationMultiplierTier(),
-                settingsManager.getMathMultiplicationMultiplicandDigits(),
-                settingsManager.getMathMultiplicationMultiplicandTier());
-    }
-
-    static String generateScheduleArithmeticQuestionText(
-            String difficultyMode,
-            int additionDigits,
-            int subtractionDigits,
-            int multiplierDigits,
-            ArithmeticUtils.MultiplicationTier multiplierTier,
-            int multiplicandDigits,
-            ArithmeticUtils.MultiplicationTier multiplicandTier) {
-        int baseAddDigits;
-        int baseSubDigits;
-        MulFactor baseMul1;
-        MulFactor baseMul2;
-
-        if (!"custom".equals(difficultyMode)) {
-            baseAddDigits = QuestionConst.ADD_LEN_DEFAULT;
-            baseSubDigits = QuestionConst.SUB_LEN_DEFAULT;
-            baseMul1 = new MulFactor(
-                    QuestionConst.MUL_FIRST_LEN_DEFAULT,
-                    ArithmeticUtils.MultiplicationTier.UPPER_HALF);
-            baseMul2 = new MulFactor(
-                    QuestionConst.MUL_SECOND_LEN_DEFAULT,
-                    ArithmeticUtils.MultiplicationTier.LOWER_HALF);
-        } else {
-            baseAddDigits = Math.min(
-                    QuestionConst.ADD_LEN_MAX,
-                    Math.max(additionDigits, QuestionConst.ADD_LEN_DEFAULT));
-            baseSubDigits = Math.min(
-                    QuestionConst.ADD_LEN_MAX,
-                    Math.max(subtractionDigits, QuestionConst.SUB_LEN_DEFAULT));
-            if (isMultiplicationAtLeastDefault(
-                    multiplierDigits,
-                    multiplierTier,
-                    multiplicandDigits,
-                    multiplicandTier)) {
-                baseMul1 = new MulFactor(multiplierDigits, multiplierTier);
-                baseMul2 = new MulFactor(multiplicandDigits, multiplicandTier);
-            } else {
-                boolean firstIsHarder = compareMultiplicationFactor(
-                        multiplierDigits,
-                        multiplierTier,
-                        multiplicandDigits,
-                        multiplicandTier) >= 0;
-                MulFactor hard = firstIsHarder
-                        ? new MulFactor(multiplierDigits, multiplierTier)
-                        : new MulFactor(multiplicandDigits, multiplicandTier);
-                MulFactor easy = firstIsHarder
-                        ? new MulFactor(multiplicandDigits, multiplicandTier)
-                        : new MulFactor(multiplierDigits, multiplierTier);
-
-                MulFactor defaultHard = new MulFactor(
-                        QuestionConst.MUL_FIRST_LEN_DEFAULT,
-                        ArithmeticUtils.MultiplicationTier.UPPER_HALF);
-                MulFactor defaultEasy = new MulFactor(
-                        QuestionConst.MUL_SECOND_LEN_DEFAULT,
-                        ArithmeticUtils.MultiplicationTier.LOWER_HALF);
-
-                baseMul1 = compareMultiplicationFactor(
-                        hard.digits, hard.tier, defaultHard.digits, defaultHard.tier) < 0
-                        ? defaultHard : hard;
-                baseMul2 = compareMultiplicationFactor(
-                        easy.digits, easy.tier, defaultEasy.digits, defaultEasy.tier) < 0
-                        ? defaultEasy : easy;
-            }
-        }
-
-        int firstAddDigits = Math.min(QuestionConst.ADD_LEN_MAX, baseAddDigits + 1);
-        int secondAddDigits = baseAddDigits;
-        int minuendDigits = Math.min(QuestionConst.ADD_LEN_MAX, baseSubDigits + 1);
-        int subtrahendDigits = baseSubDigits;
-
-        MulFactor finalMul1 = baseMul1;
-        MulFactor finalMul2 = baseMul2;
-        if (compareMultiplicationFactor(
-                baseMul1.digits, baseMul1.tier, baseMul2.digits, baseMul2.tier) <= 0) {
-            finalMul1 = raiseMultiplicationFactor(baseMul1);
-        } else {
-            finalMul2 = raiseMultiplicationFactor(baseMul2);
-        }
-
-        return ArithmeticUtils.customArithmetic(
-                firstAddDigits,
-                secondAddDigits,
-                minuendDigits,
-                subtrahendDigits,
-                finalMul1.digits,
-                finalMul1.tier,
-                finalMul2.digits,
-                finalMul2.tier);
-    }
-
-    private static MulFactor raiseMultiplicationFactor(MulFactor factor) {
-        int safeDigits = Math.max(
-                QuestionConst.MUL_LEN_MIN,
-                Math.min(QuestionConst.MUL_LEN_MAX, factor.digits));
-        if (factor.tier != ArithmeticUtils.MultiplicationTier.UPPER_HALF) {
-            return new MulFactor(safeDigits, ArithmeticUtils.MultiplicationTier.UPPER_HALF);
-        }
-        if (safeDigits < QuestionConst.MUL_LEN_MAX) {
-            return new MulFactor(safeDigits + 1, ArithmeticUtils.MultiplicationTier.LOWER_HALF);
-        }
-        return new MulFactor(
-                QuestionConst.MUL_LEN_MAX,
-                ArithmeticUtils.MultiplicationTier.UPPER_HALF);
-    }
-
-    private static final class MulFactor {
-        final int digits;
-        final ArithmeticUtils.MultiplicationTier tier;
-
-        MulFactor(int digits, ArithmeticUtils.MultiplicationTier tier) {
-            this.digits = digits;
-            this.tier = tier;
-        }
-    }
-
     private static String generateDefaultArithmeticQuestionText() {
         return ArithmeticUtils.customArithmetic(
                 QuestionConst.ADD_LEN_DEFAULT,
@@ -267,57 +133,6 @@ public final class ChallengeQuestionProvider {
                 ArithmeticUtils.MultiplicationTier.UPPER_HALF,
                 QuestionConst.MUL_SECOND_LEN_DEFAULT,
                 ArithmeticUtils.MultiplicationTier.LOWER_HALF);
-    }
-
-    private static boolean isMultiplicationAtLeastDefault(
-            int multiplierDigits,
-            ArithmeticUtils.MultiplicationTier multiplierTier,
-            int multiplicandDigits,
-            ArithmeticUtils.MultiplicationTier multiplicandTier) {
-        boolean firstIsHarder = compareMultiplicationFactor(
-                multiplierDigits,
-                multiplierTier,
-                multiplicandDigits,
-                multiplicandTier) >= 0;
-        int hardDigits = firstIsHarder ? multiplierDigits : multiplicandDigits;
-        ArithmeticUtils.MultiplicationTier hardTier =
-                firstIsHarder ? multiplierTier : multiplicandTier;
-        int easyDigits = firstIsHarder ? multiplicandDigits : multiplierDigits;
-        ArithmeticUtils.MultiplicationTier easyTier =
-                firstIsHarder ? multiplicandTier : multiplierTier;
-
-        return compareMultiplicationFactor(
-                hardDigits,
-                hardTier,
-                QuestionConst.MUL_FIRST_LEN_DEFAULT,
-                ArithmeticUtils.MultiplicationTier.UPPER_HALF) >= 0
-                && compareMultiplicationFactor(
-                easyDigits,
-                easyTier,
-                QuestionConst.MUL_SECOND_LEN_DEFAULT,
-                ArithmeticUtils.MultiplicationTier.LOWER_HALF) >= 0;
-    }
-
-    private static int compareMultiplicationFactor(
-            int firstDigits,
-            ArithmeticUtils.MultiplicationTier firstTier,
-            int secondDigits,
-            ArithmeticUtils.MultiplicationTier secondTier) {
-        int digitsDiff = Integer.compare(firstDigits, secondDigits);
-        if (digitsDiff != 0) {
-            return digitsDiff;
-        }
-        return Integer.compare(tierDifficultyRank(firstTier), tierDifficultyRank(secondTier));
-    }
-
-    private static int tierDifficultyRank(ArithmeticUtils.MultiplicationTier tier) {
-        if (tier == ArithmeticUtils.MultiplicationTier.LOWER_HALF) {
-            return 0;
-        }
-        if (tier == ArithmeticUtils.MultiplicationTier.UPPER_HALF) {
-            return 2;
-        }
-        return 1;
     }
 
     private final Context context;

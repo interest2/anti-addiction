@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
@@ -317,6 +318,21 @@ public class ScheduleManagerTest {
                 ScheduleRule.DAY_MONDAY | ScheduleRule.DAY_WEDNESDAY | ScheduleRule.DAY_FRIDAY);
         assertDaysSummary("周一、周二", ScheduleRule.DAY_MONDAY | ScheduleRule.DAY_TUESDAY);
         assertDaysSummary("周日", ScheduleRule.DAY_SUNDAY);
+    }
+
+    @Test
+    public void sanitizeRules_respectsMaxRulesLimitOf30() {
+        assertEquals(30, ScheduleManager.MAX_RULES);
+
+        List<ScheduleRule> raw = new ArrayList<>();
+        for (int i = 0; i < 35; i++) {
+            raw.add(new ScheduleRule("r" + i, 9 * 60, 18 * 60, ScheduleRule.DAYS_WORKDAYS, true));
+        }
+
+        List<ScheduleRule> sanitized = ScheduleManager.sanitizeRules(raw);
+        assertEquals(30, sanitized.size());
+        assertEquals("r0", sanitized.get(0).getId());
+        assertEquals("r29", sanitized.get(29).getId());
     }
 
     private static void assertDaysSummary(String expected, int daysMask) {

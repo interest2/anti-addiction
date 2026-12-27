@@ -106,13 +106,4 @@ public class FloatingWindowTypographyLogicTest {
         assertFalse(FloatingWindowManager.shouldShowStrictReminder(true, true));
         assertFalse(FloatingWindowManager.shouldShowUnlockDurationHint(true, true));
     }
-
-    @Test
-    public void leisureFirstCloseDelay_appliesOnlyToArmedFirstApp() {
-        assertEquals(5, FloatingWindowManager.LEISURE_FIRST_CLOSE_DELAY_SECONDS);
-        assertFalse(FloatingWindowManager.shouldRequireLeisureCloseDelay(false, false));
-        assertTrue(FloatingWindowManager.shouldRequireLeisureCloseDelay(true, false));
-        assertFalse(FloatingWindowManager.shouldRequireLeisureCloseDelay(false, true));
-        assertFalse(FloatingWindowManager.shouldRequireLeisureCloseDelay(true, true));
-    }
 }

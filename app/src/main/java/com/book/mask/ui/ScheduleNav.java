@@ -1,7 +1,6 @@
 package com.book.mask.ui;
 
 import android.app.AlertDialog;
-import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -42,7 +41,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.function.Supplier;
 
 /**
  * 「模式」导航页。
@@ -50,7 +48,7 @@ import java.util.function.Supplier;
  * <p>两个模式始终可见，只有实际采用的模式显示「当前模式」。勾选框表示时段是否被选用，
  * 只有指定时段模式启用后才参与管控。
  * 同时选用的多个时段允许重叠，实际管控范围按并集生效（仅禁止保存起止时间与重复星期完全相同的时段）。
- * 首次启用指定时段免验证；后续减少防沉迷总时长或放宽 24 小时内管控须立即答对 1 道算术题（在用户自定义难度与 APP 预设默认难度的更难者基础上再调高一档）。
+ * 首次启用指定时段免验证；后续减少防沉迷总时长或放宽 24 小时内管控须立即答对 1 道固定难度算术题（加减法位数均为 6，乘法为 3 位数相乘）。
  */
 public class ScheduleNav extends Fragment {
 
@@ -853,16 +851,13 @@ public class ScheduleNav extends Fragment {
         long now = System.currentTimeMillis();
         boolean isLoosening = ScheduleManager.isLooseningChange(committed, candidate, now);
         if (isLoosening) {
-            Context appContext = requireContext().getApplicationContext();
-            Supplier<String> questionSupplier =
-                    () -> ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(appContext);
             MathChallengeDialog.show(
                     requireContext(),
                     getViewLifecycleOwner(),
                     "修改时段验证",
                     "🔢 缩减管控时长需答题",
-                    questionSupplier,
-                    questionSupplier,
+                    ChallengeQuestionProvider::generateScheduleArithmeticQuestionText,
+                    ChallengeQuestionProvider::generateScheduleArithmeticQuestionText,
                     () -> applyCommit(candidate, successMessage),
                     () -> {
                         if (!isAdded() || getView() == null) {

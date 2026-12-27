@@ -73,214 +73,29 @@ public class ChallengeQuestionProviderTest {
     }
 
     @Test
-    public void schedule_defaultAndUnknownModes_raiseOneTierAboveDefault() {
-        String[] modes = {"default", "unknown", ""};
-        for (String mode : modes) {
-            for (int i = 0; i < SAMPLE_COUNT; i++) {
-                String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(
-                        mode,
-                        QuestionConst.ADD_LEN_MAX,
-                        QuestionConst.ADD_LEN_MAX,
-                        QuestionConst.MUL_LEN_MAX,
-                        MultiplicationTier.UPPER_HALF,
-                        QuestionConst.MUL_LEN_MAX,
-                        MultiplicationTier.UPPER_HALF);
-                assertQuestionMatches(
-                        question,
-                        6,
-                        5,
-                        6,
-                        5,
-                        2,
-                        3,
-                        9,
-                        2,
-                        3,
-                        9);
+    public void schedule_unifiedDifficulty_usesSixDigitAddSubAndThreeDigitMul() {
+        assertEquals(6, QuestionConst.ADD_LEN_SCHEDULE);
+        assertEquals(6, QuestionConst.SUB_LEN_SCHEDULE);
+        assertEquals(3, QuestionConst.MUL_FIRST_SCHEDULE);
+        assertEquals(3, QuestionConst.MUL_SECOND_SCHEDULE);
+
+        boolean seenAdd = false;
+        boolean seenSub = false;
+        boolean seenMul = false;
+        for (int i = 0; i < SAMPLE_COUNT; i++) {
+            String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText();
+            assertQuestionMatches(question, 6, 6, 6, 6, 3, 2, 9, 3, 2, 9);
+            if (question.contains(" + ")) {
+                seenAdd = true;
+            } else if (question.contains(" - ")) {
+                seenSub = true;
+            } else if (question.contains(" × ")) {
+                seenMul = true;
             }
         }
-    }
-
-    @Test
-    public void schedule_customAllEasier_raisesOneTierAboveDefault() {
-        for (int i = 0; i < SAMPLE_COUNT; i++) {
-            String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(
-                    "custom",
-                    4,
-                    4,
-                    2,
-                    MultiplicationTier.LOWER_HALF,
-                    2,
-                    MultiplicationTier.LOWER_HALF);
-            assertQuestionMatches(
-                    question,
-                    6,
-                    5,
-                    6,
-                    5,
-                    2,
-                    3,
-                    9,
-                    2,
-                    3,
-                    9);
-        }
-    }
-
-    @Test
-    public void schedule_customSwappedEquivalentMultiplication_raisesSmallerToUpper() {
-        for (int i = 0; i < SAMPLE_COUNT; i++) {
-            String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(
-                    "custom",
-                    5,
-                    5,
-                    2,
-                    MultiplicationTier.LOWER_HALF,
-                    2,
-                    MultiplicationTier.UPPER_HALF);
-            assertQuestionMatches(
-                    question,
-                    6,
-                    5,
-                    6,
-                    5,
-                    2,
-                    3,
-                    9,
-                    2,
-                    3,
-                    9);
-        }
-    }
-
-    @Test
-    public void schedule_customBothUpperMultiplication_raisesFirstFactorToThreeLower() {
-        for (int i = 0; i < SAMPLE_COUNT; i++) {
-            String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(
-                    "custom",
-                    5,
-                    5,
-                    2,
-                    MultiplicationTier.UPPER_HALF,
-                    2,
-                    MultiplicationTier.UPPER_HALF);
-            assertQuestionMatches(
-                    question,
-                    6,
-                    5,
-                    6,
-                    5,
-                    3,
-                    1,
-                    2,
-                    2,
-                    3,
-                    9);
-        }
-    }
-
-    @Test
-    public void schedule_customMixedFirstSmaller_raisesOnlySmallerFactor() {
-        for (int i = 0; i < SAMPLE_COUNT; i++) {
-            String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(
-                    "custom",
-                    4,
-                    6,
-                    2,
-                    MultiplicationTier.LOWER_HALF,
-                    3,
-                    MultiplicationTier.LOWER_HALF);
-            assertQuestionMatches(
-                    question,
-                    6,
-                    5,
-                    7,
-                    6,
-                    2,
-                    3,
-                    9,
-                    3,
-                    1,
-                    2);
-        }
-    }
-
-    @Test
-    public void schedule_customThreeLowerTimesTwoUpper_raisesTwoUpperToThreeLower() {
-        for (int i = 0; i < SAMPLE_COUNT; i++) {
-            String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(
-                    "custom",
-                    5,
-                    5,
-                    3,
-                    MultiplicationTier.LOWER_HALF,
-                    2,
-                    MultiplicationTier.UPPER_HALF);
-            assertQuestionMatches(
-                    question,
-                    6,
-                    5,
-                    6,
-                    5,
-                    3,
-                    1,
-                    2,
-                    3,
-                    1,
-                    2);
-        }
-    }
-
-    @Test
-    public void schedule_customNearMax_capsAddSubAtSevenAndRaisesMulToBothUpper() {
-        for (int i = 0; i < SAMPLE_COUNT; i++) {
-            String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(
-                    "custom",
-                    6,
-                    7,
-                    4,
-                    MultiplicationTier.UPPER_HALF,
-                    4,
-                    MultiplicationTier.LOWER_HALF);
-            assertQuestionMatches(
-                    question,
-                    7,
-                    6,
-                    7,
-                    7,
-                    4,
-                    3,
-                    9,
-                    4,
-                    3,
-                    9);
-        }
-    }
-
-    @Test
-    public void schedule_customAtMax_staysCapped() {
-        for (int i = 0; i < SAMPLE_COUNT; i++) {
-            String question = ChallengeQuestionProvider.generateScheduleArithmeticQuestionText(
-                    "custom",
-                    7,
-                    7,
-                    4,
-                    MultiplicationTier.UPPER_HALF,
-                    4,
-                    MultiplicationTier.UPPER_HALF);
-            assertQuestionMatches(
-                    question,
-                    7,
-                    7,
-                    7,
-                    7,
-                    4,
-                    3,
-                    9,
-                    4,
-                    3,
-                    9);
-        }
+        assertTrue("expected addition questions in sample", seenAdd);
+        assertTrue("expected subtraction questions in sample", seenSub);
+        assertTrue("expected multiplication questions in sample", seenMul);
     }
 
     @Test

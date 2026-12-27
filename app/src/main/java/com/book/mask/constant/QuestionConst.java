@@ -22,6 +22,11 @@ public final class QuestionConst {
     public static final int SUB_LEN_CARD = 7;
     public static final int MUL_FIRST_CARD = 4;
     public static final int MUL_SECOND_CARD = 4;
+    // 算术题-指定时段难度
+    public static final int ADD_LEN_SCHEDULE = 6;
+    public static final int SUB_LEN_SCHEDULE = 6;
+    public static final int MUL_FIRST_SCHEDULE = 3;
+    public static final int MUL_SECOND_SCHEDULE = 3;
     // 答题记录：各题型（算术 / 推理 / 混合）「详情」各自最多保留的记录条数，新的在前，超过上限丢弃最旧
     public static final int CHALLENGE_RECORD_MAX = 2;
     // 答题记录：各题型「概况」各自最多保留的记录条数，为详情量的 10 倍（仅存概要字段，内存占用低）
